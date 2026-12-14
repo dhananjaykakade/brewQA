@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add opt-in local JSON, event and HTML reports with `test --save`. Use `retest --run ID --only TASK` to repeat approved assertions and their prerequisites.
+
 - Preview Espresso plans offline with `plan` and require an exact origin and reviewed digest for `test`.
 - Add bounded HTTP dependencies, task results, verdicts and a second shared contract example.
 

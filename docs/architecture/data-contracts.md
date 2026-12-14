@@ -16,7 +16,15 @@ The v1 preview hash is lowercase SHA-256 over compact UTF-8 JSON emitted by Go f
 
 This change adds execution policy without changing the 1.0 wire format. The hash pins the plan, excluding the local file location and app state. Re-review after changing any assertion, dependency, timeout, origin or task order. Reject unsupported versions. Add explicit migration tests and fresh approval before changing normalization or accepting a new wire version.
 
-## Proposed records
+## Local run records
+
+The Espresso plan contract and its hash are unchanged. The CLI report adds `totalTasks` and, when applicable, `runId`, `retestOf` and `selected`. Only a saved run receives a new ID. The selected IDs describe the explicit request. Results include freshly executed prerequisites and blocked tasks in execution order.
+
+Local summary schema 1 is a Go CLI storage format under `.brewqa/runs/<run-id>/`. It is separate from the shared plan schema. The JSON contains `schemaVersion`, `engineVersion`, UTC start and finish timestamps, the report and a lowercase SHA-256 checksum over the compact Go JSON with the checksum field omitted. Keep the original bytes. Readers reject altered encodings, unsupported versions, mismatched IDs and summaries over 64 KiB. A checksum detects accidental edits. Anyone with write access can recompute it.
+
+Each JSON line in `events.jsonl` contains the run ID, sequence starting at 1, time and type. The `started` event includes the reviewed hash and any parent ID. Each `result` carries a single task result. The `finished` event records the verdict. The HTML view and log are never read as instructions. Retests resolve task IDs against a freshly validated and explicitly approved plan, compare the original hash, required flags and expected statuses, and use no cached outcomes.
+
+## Planned extensions
 
 - A run links a plan hash, engine version, app fingerprint, environment, timestamps and coverage.
 - A result tracks attempts, elapsed time, expected and observed behavior, typed errors and evidence references.

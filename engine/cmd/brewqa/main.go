@@ -14,6 +14,7 @@ import (
 
 	"github.com/dhananjaykakade/brewQA/engine/internal/discovery"
 	"github.com/dhananjaykakade/brewQA/engine/internal/doctor"
+	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
@@ -27,13 +28,16 @@ const (
   brewqa discover [--root DIR] [--json]
   brewqa espresso --target http://127.0.0.1:PORT [--path /] [--expect 200] [--json]
   brewqa plan --root DIR --plan FILE.json [--json]
-  brewqa test --root DIR --plan FILE.json --target ORIGIN --approve SHA256 [--profile espresso] [--json]
+  brewqa test --root DIR --plan FILE.json --target ORIGIN --approve SHA256 [--profile espresso] [--save] [--json]
+  brewqa retest --root DIR --plan FILE.json --target ORIGIN --approve SHA256 --run ID --only TASK [--only TASK...] [--save] [--json]
   brewqa --version
 
 Doctor and discover never start your app. Espresso makes one GET to an authorized
 local test server. Use an explicit port and a literal path. Redirects stop the check.
 Plan previews every GET without contacting the app. Test requires the reviewed
 hash and exact loopback origin. Never approve a plan without reviewing it.
+Retest runs selected checks and their prerequisites with the original assertions.
+Use --save to write a new local record under .brewqa/runs/ in the approved root.
 Exit codes: 0 completed, 1 required assertion failed, 2 incomplete or invalid, 3 review.`
 )
 
@@ -45,7 +49,7 @@ type output struct {
 	Project      *discovery.Project   `json:"project,omitempty"`
 	Result       *httpcheck.Result    `json:"result,omitempty"`
 	Review       *plan.Review         `json:"review,omitempty"`
-	Report       *plan.Report         `json:"report,omitempty"`
+	Report       *evidence.Report     `json:"report,omitempty"`
 }
 
 func main() {
@@ -114,7 +118,7 @@ func emit(w io.Writer, s string, code int) int {
 func execute(ctx context.Context, args []string, jsonMode *bool) output {
 	out := output{Version: version, Command: "unknown"}
 	command := args[0]
-	if command == "plan" || command == "test" {
+	if command == "plan" || command == "test" || command == "retest" {
 		return planCommand(ctx, args, jsonMode)
 	}
 	if command != "doctor" && command != "discover" && command != "espresso" {
