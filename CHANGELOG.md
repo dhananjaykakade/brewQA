@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a Next.js quickstart, an interactive browser-check replay and a local viewer for version 1 run summaries. Configure the web workspace for Vercel.
+
 - Run approved Americano 1.1 interactions in local Chromium. Fill text, click controls, verify visible text and retest with the same plan and browser.
 
 - Add opt-in local JSON, event and HTML reports with `test --save`. Use `retest --run ID --only TASK` to repeat approved assertions and their prerequisites.
