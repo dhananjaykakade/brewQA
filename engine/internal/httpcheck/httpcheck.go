@@ -59,6 +59,12 @@ func endpoint(target, route string) (address, host string) {
 	return "http://" + net.JoinHostPort(ip, u.Port()) + route, u.Host
 }
 
+// Allowed applies the same loopback and path policy during preflight and execution.
+func Allowed(target, route string) bool {
+	address, _ := endpoint(target, route)
+	return address != ""
+}
+
 func Run(parent context.Context, target, route string, expected int) (result Result) {
 	start := time.Now()
 	defer func() { result.DurationMS = time.Since(start).Milliseconds() }()

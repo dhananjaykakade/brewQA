@@ -16,7 +16,7 @@ export const planSchema = z.strictObject({
   schemaVersion: z.literal('1.0'),
   planId: z.string().min(1),
   // Keep user information, paths and query strings out of the origin field.
-  // Authorization and DNS checks belong to the future local policy layer.
+  // The Go runner enforces a narrower loopback policy before approving a run.
   target: z.string().regex(/^https?:\/\/(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9:.]+\])(?::[0-9]{1,5})?\/?$/),
   profile: z.literal('espresso'),
   tasks: z.array(task).min(1),

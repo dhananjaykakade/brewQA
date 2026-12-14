@@ -38,6 +38,17 @@ if (!staged) {
       throw new Error('BrewQA did not recognize the Next.js preview home page.');
     }
     console.info('Verified native CLI discovery on apps/web.');
+    const plan = 'packages/contracts/examples/espresso-dependencies.v1.json';
+    const preview = JSON.parse(
+      execFileSync(cli, ['plan', '--root', '.', '--plan', plan, '--json'], { encoding: 'utf8' }),
+    );
+    if (
+      !/^[a-f0-9]{64}$/.test(preview.review.sha256) ||
+      preview.review.executionOrder.join(',') !== 'home,missing-page'
+    ) {
+      throw new Error('The CLI did not produce the expected dependency preview.');
+    }
+    console.info('Verified offline plan preview.');
   } finally {
     rmSync(output, { recursive: true, force: true });
   }

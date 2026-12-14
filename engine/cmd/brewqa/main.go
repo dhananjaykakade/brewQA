@@ -15,6 +15,7 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/discovery"
 	"github.com/dhananjaykakade/brewQA/engine/internal/doctor"
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
+	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
 const (
@@ -25,11 +26,15 @@ const (
   brewqa doctor [--root DIR] [--json]
   brewqa discover [--root DIR] [--json]
   brewqa espresso --target http://127.0.0.1:PORT [--path /] [--expect 200] [--json]
+  brewqa plan --root DIR --plan FILE.json [--json]
+  brewqa test --root DIR --plan FILE.json --target ORIGIN --approve SHA256 [--profile espresso] [--json]
   brewqa --version
 
 Doctor and discover never start your app. Espresso makes one GET to an authorized
 local test server. Use an explicit port and a literal path. Redirects stop the check.
-Exit codes: 0 completed, 1 assertion failed, 2 blocked, unavailable or invalid.`
+Plan previews every GET without contacting the app. Test requires the reviewed
+hash and exact loopback origin. Never approve a plan without reviewing it.
+Exit codes: 0 completed, 1 required assertion failed, 2 incomplete or invalid, 3 review.`
 )
 
 type output struct {
@@ -39,6 +44,8 @@ type output struct {
 	Capabilities *doctor.Capabilities `json:"capabilities,omitempty"`
 	Project      *discovery.Project   `json:"project,omitempty"`
 	Result       *httpcheck.Result    `json:"result,omitempty"`
+	Review       *plan.Review         `json:"review,omitempty"`
+	Report       *plan.Report         `json:"report,omitempty"`
 }
 
 func main() {
@@ -61,6 +68,18 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	code := 0
 	if result.Error != "" {
 		code = 2
+	}
+	if result.Report != nil {
+		switch result.Report.Verdict {
+		case plan.Passed:
+			code = 0
+		case plan.NotReady:
+			code = 1
+		case plan.ReviewNeeded:
+			code = 3
+		default:
+			code = 2
+		}
 	}
 	if result.Result != nil {
 		switch result.Result.Outcome {
@@ -95,6 +114,9 @@ func emit(w io.Writer, s string, code int) int {
 func execute(ctx context.Context, args []string, jsonMode *bool) output {
 	out := output{Version: version, Command: "unknown"}
 	command := args[0]
+	if command == "plan" || command == "test" {
+		return planCommand(ctx, args, jsonMode)
+	}
 	if command != "doctor" && command != "discover" && command != "espresso" {
 		out.Error = "UNKNOWN_COMMAND"
 		return out
@@ -150,6 +172,9 @@ func execute(ctx context.Context, args []string, jsonMode *bool) output {
 }
 
 func (o output) text() string {
+	if o.Review != nil || o.Report != nil {
+		return o.planText()
+	}
 	if c := o.Capabilities; c != nil {
 		browser := c.Browser
 		if browser == "" {

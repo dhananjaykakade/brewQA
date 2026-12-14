@@ -1,0 +1,268 @@
+package plan
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+const example = `{"schemaVersion":"1.0","planId":"smoke","target":"http://localhost:3000","profile":"espresso","tasks":[{"id":"home","kind":"http","method":"GET","path":"/","expect":{"status":200},"timeoutMs":5000,"dependsOn":[],"required":true}]}`
+
+func fixture(t *testing.T, target string) Document {
+	t.Helper()
+	var p Document
+	if err := json.Unmarshal([]byte(example), &p); err != nil {
+		t.Fatal(err)
+	}
+	p.Target = target
+	return p
+}
+
+func write(t *testing.T, dir string, p Document) {
+	t.Helper()
+	data, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "plan.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStrictJSON(t *testing.T) {
+	for _, pair := range [][2]string{
+		{`"schemaVersion":"1.0"`, `"schemaVersion":"2.0"`}, {`"profile":"espresso"`, `"profile":"other"`},
+		{`"required":true`, `"required":null`}, {`,"required":true`, ""},
+		{`"required":true`, `"required":true,"required":false`},
+		{`"status":200`, `"status":500,"stat\u0075s":200`},
+		{`"status":200`, `"Status":200`}, {`"status":200`, `"status":200,"extra":1`},
+		{`"timeoutMs":5000`, `"timeoutMs":5001`}, {`"timeoutMs":5000`, `"timeoutMs":0`},
+		{`"status":200`, `"status":199`}, {`"status":200`, `"status":600`},
+		{`"method":"GET"`, `"method":"POST"`}, {`"kind":"http"`, `"kind":"browser"`},
+		{`"dependsOn":[]`, `"dependsOn":null`}, {`"id":"home"`, `"id":"bad\nname"`},
+		{"http://localhost:3000", "https://example.invalid:3000"}, {"http://localhost:3000", "HTTP://localhost:3000"},
+		{`"path":"/"`, `"path":"/?private-input"`}, {`"path":"/"`, `"path":"/%2F"`},
+	} {
+		input := strings.Replace(example, pair[0], pair[1], 1)
+		if _, err := parse([]byte(input)); err == nil {
+			t.Errorf("accepted %q", pair[1])
+		}
+	}
+	for _, bad := range []string{"null", "[", example + example, example + " garbage", strings.Repeat("[", 400), "\xff"} {
+		if _, err := parse([]byte(bad)); err == nil {
+			t.Error("bad input accepted")
+		}
+	}
+}
+
+func TestCanonicalHash(t *testing.T) {
+	r, err := parse([]byte(example))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var formatted bytes.Buffer
+	if err := json.Indent(&formatted, []byte(strings.Replace(example, `"schemaVersion":"1.0","planId":"smoke"`, `"planId":"smoke","schemaVersion":"1.0"`, 1)), "", "  "); err != nil {
+		t.Fatal(err)
+	}
+	other, err := parse(formatted.Bytes())
+	if err != nil || r.Hash != other.Hash || len(other.Hash) != 64 {
+		t.Fatalf("unstable hash: %v", err)
+	}
+	for _, pair := range [][2]string{{"200", "201"}, {"5000", "4000"}, {"true", "false"}, {"3000", "3001"}, {"home", "other"}} {
+		changed, err := parse([]byte(strings.Replace(example, pair[0], pair[1], 1)))
+		if err != nil || r.Hash == changed.Hash {
+			t.Errorf("did not bind %s: %v", pair[0], err)
+		}
+	}
+}
+
+func TestReadBoundaries(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "approved")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, root, fixture(t, "http://localhost:3000"))
+	for _, path := range []string{"../plan.json", filepath.Join(root, "plan.json"), "sub/../plan.json", "file.txt", "", "missing.json"} {
+		if _, err := Load(dir, path); err == nil {
+			t.Errorf("accepted %q", path)
+		}
+	}
+	if _, err := Load("", "plan.json"); err == nil {
+		t.Fatal("accepted implicit scope")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "big.json"), bytes.Repeat([]byte(" "), maxPlanBytes+1), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(dir, "big.json"); !errors.Is(err, errLimit) {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "folder.json"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(dir, "folder.json"); !errors.Is(err, errInput) {
+		t.Fatal(err)
+	}
+	p := fixture(t, "http://localhost:3000")
+	for len(p.Tasks) <= maxTasks {
+		p.Tasks = append(p.Tasks, p.Tasks[0])
+	}
+	write(t, dir, p)
+	if _, err := Load(dir, "plan.json"); !errors.Is(err, errLimit) {
+		t.Fatal(err)
+	}
+}
+
+func TestInvalidDependencies(t *testing.T) {
+	for _, tasks := range [][]Task{
+		{{ID: "a"}, {ID: "a"}},
+		{{ID: "a", DependsOn: []string{"missing"}}},
+		{{ID: "a", DependsOn: []string{"a"}}},
+		{{ID: "a"}, {ID: "b", DependsOn: []string{"a", "a"}}},
+		{{ID: "a", DependsOn: []string{"b"}}, {ID: "b", DependsOn: []string{"a"}}},
+	} {
+		if _, err := schedule(tasks); !errors.Is(err, errGraph) {
+			t.Errorf("got %v", err)
+		}
+	}
+}
+
+func TestApprovalBeforeNetwork(t *testing.T) {
+	var count atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { count.Add(1) }))
+	defer server.Close()
+	dir := t.TempDir()
+	p := fixture(t, server.URL)
+	write(t, dir, p)
+	r, err := Load(dir, "plan.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(target, hash string) error {
+		_, err := Run(t.Context(), dir, "plan.json", target, hash)
+		return err
+	}
+	if run(server.URL, "") == nil || run("", r.Hash) == nil || run(server.URL+"/", r.Hash) == nil || run(server.URL, "wrong") == nil {
+		t.Fatal("invalid scope accepted")
+	}
+	p.Tasks[0].Expect.Status = 201
+	write(t, dir, p)
+	if run(server.URL, r.Hash) == nil {
+		t.Fatal("stale authorization accepted")
+	}
+	unsafe := p.Tasks[0]
+	unsafe.ID = "second"
+	unsafe.Path = "//outside.invalid"
+	p.Tasks = append(p.Tasks, unsafe)
+	write(t, dir, p)
+	if err := run(server.URL, r.Hash); err == nil || err.Error() != "TARGET_DENIED" {
+		t.Errorf("got %v", err)
+	}
+	if count.Load() != 0 {
+		t.Fatal("network during preview or denied run")
+	}
+}
+
+func TestExecutionOrderAndBlocking(t *testing.T) {
+	var mu sync.Mutex
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		if r.URL.Path == "/fail" {
+			http.Error(w, "private-input", 503)
+			return
+		}
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+	p := fixture(t, srv.URL)
+	dir := t.TempDir()
+	task := func(id string, depends []string) Task {
+		task := p.Tasks[0]
+		task.ID = id
+		task.Path = "/" + id
+		task.DependsOn = depends
+		return task
+	}
+	p.Tasks = []Task{task("child", []string{"fail"}), task("fail", []string{"first"}), task("first", []string{}), task("other", []string{})}
+	write(t, dir, p)
+	r, err := Load(dir, "plan.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := Run(t.Context(), dir, "plan.json", srv.URL, r.Hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Equal(paths, []string{"/first", "/fail", "/other"}) || report.Verdict != NotReady || len(report.Results) != 4 {
+		t.Fatalf("paths %v report %+v", paths, report)
+	}
+	if report.Results[2].Code != "PREREQUISITE_FAILED" || report.Results[2].Outcome != "BLOCKED" || report.Results[3].Outcome != "PASS" {
+		t.Fatal(report)
+	}
+}
+
+func TestCancellationAndTimeout(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(2 * time.Second):
+		}
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	p := fixture(t, srv.URL)
+	p.Tasks[0].TimeoutMS = 40
+	write(t, dir, p)
+	r, err := Load(dir, "plan.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	canceled, stop := context.WithCancel(t.Context())
+	stop()
+	for _, tc := range []struct {
+		ctx  context.Context
+		want string
+	}{{canceled, "CANCELLED"}, {t.Context(), "TEST_TIMEOUT"}} {
+		report, err := Run(tc.ctx, dir, "plan.json", srv.URL, r.Hash)
+		if err != nil || report.Verdict != Incomplete || report.Results[0].Code != tc.want {
+			t.Errorf("error %v report %+v", err, report)
+		}
+	}
+}
+
+func TestVerdictPrecedence(t *testing.T) {
+	result := func(required bool, outcome string) TaskResult {
+		var row TaskResult
+		row.Required = required
+		row.Outcome = outcome
+		return row
+	}
+	pass, fail, blocked, optional := result(true, "PASS"), result(true, "FAIL"), result(true, "BLOCKED"), result(false, "FAIL")
+	for _, tc := range []struct {
+		rows []TaskResult
+		want string
+	}{
+		{[]TaskResult{pass}, Passed}, {[]TaskResult{pass, optional}, ReviewNeeded}, {[]TaskResult{result(false, "PASS")}, ReviewNeeded},
+		{[]TaskResult{blocked, optional}, Incomplete}, {[]TaskResult{optional, blocked, fail}, NotReady},
+	} {
+		if v := verdict(tc.rows); v != tc.want {
+			t.Errorf("%s, want %s", v, tc.want)
+		}
+	}
+}
