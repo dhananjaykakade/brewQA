@@ -10,4 +10,4 @@ The primary assets are source code, the authorized workspace, test accounts, app
 | A report leaks secrets or runs active markup     | Redact before writing, escape HTML, restrict evidence paths | A synthetic canary and inert markup stay out of rendered output                              |
 | A cancelled run leaves processes behind          | Track ownership, deadlines and cleanup                      | Terminate owned children and preserve a pre-existing service                                 |
 
-These are design requirements for later phases. Current controls cover the repository and example format only.
+The CLI confines project inspection to a chosen root, omits script bodies and limits HTTP to one direct loopback GET. Tests cover rejected origins, credential-bearing inputs, redirects and cancellation. Plan approval, browser controls and evidence handling remain future work.

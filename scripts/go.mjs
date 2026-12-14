@@ -21,10 +21,23 @@ if (!staged) {
   go('vet', './...');
   go('test', '-count=1', './...');
   go('build', './...');
-  // The bootstrap module has tests only. Compile the test binary explicitly.
   const output = mkdtempSync(join(tmpdir(), 'brewqa-check-'));
   try {
-    go('test', '-c', '-o', join(output, 'contract.test'), '.');
+    const cli = join(output, process.platform === 'win32' ? 'brewqa.exe' : 'brewqa');
+    go('build', '-trimpath', '-o', cli, './cmd/brewqa');
+    execFileSync(cli, ['--version'], { stdio: 'inherit' });
+    const inventory = JSON.parse(
+      execFileSync(cli, ['discover', '--root', 'apps/web', '--json'], { encoding: 'utf8' }),
+    );
+    if (
+      inventory.project.framework !== 'Next.js' ||
+      !inventory.project.candidateRoutes.some(
+        (route) => route.path === '/' && route.kind === 'page',
+      )
+    ) {
+      throw new Error('BrewQA did not recognize the Next.js preview home page.');
+    }
+    console.info('Verified native CLI discovery on apps/web.');
   } finally {
     rmSync(output, { recursive: true, force: true });
   }

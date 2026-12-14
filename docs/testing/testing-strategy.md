@@ -1,6 +1,6 @@
 # Test strategy
 
-The foundation exercises real repository rules, cross-language JSON decoding, accepted and rejected contract shapes and a production build. No browser or product assertions are currently executed.
+The foundation exercises real repository rules, cross-language JSON decoding, accepted and rejected contract shapes and a production build. Go tests exercise CLI output, bounded project inspection, transport failures and status assertions on disposable loopback servers. Browser checks are planned.
 
 For the runner, define the expected outcome before examining observed behavior. Pair each deliberately defective app with an equivalent clean fixture. Include broken navigation, an incorrect expected total, console errors, a denied protected route and approved test sign-in. Record expected verdict, evidence and cleanup for each. Use a disposable database per mutable suite.
 

@@ -2,7 +2,7 @@
 
 Keep main stable. Use `feat/name`, `fix/name`, `docs/name`, `refactor/name`, `test/name` or `chore/name` with a lowercase hyphenated slug. Start from the reviewed base. Check for remote history before reconciling an initial branch.
 
-Use a subject such as `chore(repo): configure verification`. Allowed types are feat, fix, docs, refactor, test, chore, ci and build. A scope and a breaking-change marker are optional. Use a matching PR title.
+Use a subject such as `chore(repo): configure verification`. Allowed types are feat, fix, docs, refactor, test, chore, ci and build. A scope and a breaking-change marker are optional. Use a matching PR title. For example, a branch named `feat/local-discovery` can use `feat(local-discovery): add local discovery support`. Editing the PR triggers a fresh validation with the updated title. A manual rerun of a failed job can still see the previous title.
 
 | Gate           | Checks                                                                                   |
 | -------------- | ---------------------------------------------------------------------------------------- |
