@@ -1,0 +1,164 @@
+package evidence
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
+)
+
+func project(t *testing.T) *os.Root {
+	t.Helper()
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return root
+}
+
+func TestInterruptedRunKeepsWholeEvents(t *testing.T) {
+	root := project(t)
+	w, err := Begin(root, strings.Repeat("a", 64), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := TaskResult{ID: "one", Required: true, Result: httpcheck.Result{Outcome: "PASS", Expected: 200, Actual: 200}}
+	if err := w.Record(row); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an interrupted write. A leftover file must not be overwritten
+	// or expose a partially written JSON line as the last event.
+	if err := w.dir.WriteFile("events.jsonl.tmp", []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Record(row); !errors.Is(err, ErrWrite) {
+		t.Fatalf("expected a write error, got %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Read(root, w.id); !errors.Is(err, ErrRead) {
+		t.Fatal("unfinished run accepted")
+	}
+	data, err := root.ReadFile(filepath.Join(".brewqa", "runs", w.id, "events.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.Split(bytes.TrimSpace(data), []byte("\n"))
+	if len(lines) != 2 {
+		t.Fatalf("%d events", len(lines))
+	}
+	for i, line := range lines {
+		var entry struct {
+			RunID    string
+			Sequence int
+			Type     string
+			Result   *TaskResult
+		}
+		if err := json.Unmarshal(line, &entry); err != nil || entry.RunID != w.id || entry.Sequence != i+1 {
+			t.Fatalf("bad event %q", line)
+		}
+		if i == 0 && entry.Type != "started" || i == 1 && (entry.Type != "result" || entry.Result == nil || *entry.Result != row) {
+			t.Fatalf("bad event payload %q", line)
+		}
+	}
+}
+
+func TestSummaryAndEscapedReport(t *testing.T) {
+	root := project(t)
+	w, err := Begin(root, strings.Repeat("a", 64), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := TaskResult{ID: "<script>alert(1)</script>", Result: httpcheck.Result{Outcome: "BLOCKED", Code: "CANCELLED", Expected: 200}}
+	r := Report{Hash: strings.Repeat("a", 64), PlanID: "check", TotalTasks: 1, Verdict: "INCOMPLETE", Results: []TaskResult{row}}
+	if err := w.Record(row); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Finish(&r, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Read(root, r.RunID)
+	if err != nil || got.RunID != r.RunID || got.Hash != r.Hash || len(got.Results) != 1 || got.Results[0] != row {
+		t.Fatalf("round trip %+v %v", got, err)
+	}
+	dir := filepath.Join(".brewqa", "runs", r.RunID)
+	html, err := root.ReadFile(filepath.Join(dir, "report.html"))
+	if err != nil || bytes.Contains(html, []byte("<script>")) || !bytes.Contains(html, []byte("&lt;script&gt;")) || !bytes.Contains(html, []byte("CANCELLED")) {
+		t.Fatal("missing or unescaped HTML", err)
+	}
+	events, err := root.ReadFile(filepath.Join(dir, "events.jsonl"))
+	if err != nil || !bytes.Contains(events, []byte(`"type":"finished","verdict":"INCOMPLETE"`)) {
+		t.Fatal("missing finish event", err)
+	}
+	name := filepath.Join(dir, "summary.json")
+	data, err := root.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]byte{
+		data[:len(data)/2], append(bytes.Clone(data), data...),
+		bytes.Replace(data, []byte(`"expectedStatus":200`), []byte(`"expectedStatus":503`), 1),
+		bytes.Replace(data, []byte(`"schemaVersion":1`), []byte(`"schemaVersion":2`), 1),
+		bytes.Replace(data, []byte(`"engineVersion"`), []byte(`"engineVersion":"other","engineVersion"`), 1),
+		bytes.Repeat([]byte("x"), maxSummaryBytes+1),
+	} {
+		if err := root.WriteFile(name, bad, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Read(root, r.RunID); !errors.Is(err, ErrRead) {
+			t.Error("accepted invalid summary")
+		}
+	}
+}
+
+func TestDirectoryAndIDBoundaries(t *testing.T) {
+	root := project(t)
+	for _, id := range []string{"", "..", "../other", "dir/other", strings.Repeat("A", 32), strings.Repeat("0", 33)} {
+		if _, err := Read(root, id); !errors.Is(err, ErrRead) {
+			t.Errorf("accepted %q", id)
+		}
+	}
+	if _, err := root.Stat(".brewqa"); !errors.Is(err, os.ErrNotExist) {
+		t.Error("read created a directory")
+	}
+	if err := root.WriteFile(".brewqa", []byte("existing file"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Begin(root, strings.Repeat("a", 64), ""); !errors.Is(err, ErrWrite) {
+		t.Fatal("wrote into non-directory")
+	}
+}
+
+func TestRefuseLinkedRunDirectory(t *testing.T) {
+	root := project(t)
+	if err := root.Mkdir("redirect", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Symlink("redirect", ".brewqa"); err != nil {
+		if runtime.GOOS == "windows" && errors.Is(err, os.ErrPermission) {
+			t.Skip("Windows account cannot create symlinks")
+		}
+		t.Fatal(err)
+	}
+	if _, err := Begin(root, strings.Repeat("a", 64), ""); !errors.Is(err, ErrWrite) {
+		t.Fatal("accepted linked directory")
+	}
+	if _, err := root.Stat("redirect/runs"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("wrote through symlink")
+	}
+}

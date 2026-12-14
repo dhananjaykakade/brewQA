@@ -1,6 +1,6 @@
 # Execution lifecycle
 
-The CLI currently previews and runs approved, sequential Espresso HTTP plans on a separately started test service. It reports results on stdout. Startup, artifact persistence and linked retests are planned.
+The CLI previews and runs approved, sequential Espresso HTTP plans on a separately started test service. It reports results on stdout. With explicit `--save` permission the runner also records each result locally and publishes the summary after the HTML report. [Targeted retests](../../engine/README.md#save-a-run-and-retest-a-fix) reuse the approval checks and scheduler. App startup remains separate.
 
 ## Full design
 

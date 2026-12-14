@@ -2,7 +2,7 @@
 
 **You vibe. We verify.**
 
-BrewQA is a local-first testing toolkit in development. An AI assistant will propose checks for a web app. A Go runner in the authorized workspace will verify those checks and retain local evidence. The design requires no BrewQA account, paid model API or hosted browser.
+BrewQA is a local-first testing toolkit in development. An AI assistant can propose checks for a web app. A Go runner in the authorized workspace verifies approved checks and can retain local evidence. The design requires no BrewQA account, paid model API or hosted browser.
 
 **Current stage** The native CLI inspects a local web project and runs reviewed Espresso HTTP plans against one loopback test server. A plan can check up to 16 routes in dependency order. The static Next.js preview displays a sample plan. Browser automation, MCP and npm distribution are planned.
 
@@ -40,6 +40,8 @@ go run ./cmd/brewqa plan --root .. --plan packages/contracts/examples/espresso-d
 ```
 
 Check the target, paths, expected statuses and timeouts. If you control the test server and approve both checks, use the printed SHA-256 in the [run instructions](engine/README.md#review-and-run-an-espresso-plan). A change to an assertion invalidates the previous approval.
+
+Add `--save` to keep an offline HTML report, JSON summary and event log. After fixing the app, [retest selected checks](engine/README.md#save-a-run-and-retest-a-fix) and their prerequisites against the same approved plan. Each saved retest links to the previous run.
 
 ## Explore the project
 

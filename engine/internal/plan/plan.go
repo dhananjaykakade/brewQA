@@ -60,32 +60,24 @@ type Review struct {
 	Order []string `json:"executionOrder"`
 }
 
-func readFile(dir, name string) ([]byte, error) {
-	if dir == "" || !filepath.IsLocal(name) || !fs.ValidPath(filepath.ToSlash(name)) || filepath.Ext(name) != ".json" {
+func readFile(root *os.Root, name string) ([]byte, error) {
+	if !filepath.IsLocal(name) || !fs.ValidPath(filepath.ToSlash(name)) || filepath.Ext(name) != ".json" {
 		return nil, errors.New("PLAN_PATH_DENIED")
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, errInput
 	}
 	info, err := root.Lstat(name)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxPlanBytes {
-		if closeErr := root.Close(); closeErr != nil {
-			return nil, errInput
-		}
 		if err == nil && info.Size() > maxPlanBytes {
 			return nil, errLimit
 		}
 		return nil, errInput
 	}
-	file, openErr := root.Open(name)
-	closeRootErr := root.Close()
-	if openErr != nil {
+	file, err := root.Open(name)
+	if err != nil {
 		return nil, errInput
 	}
 	data, readErr := io.ReadAll(io.LimitReader(file, maxPlanBytes+1))
 	closeErr := file.Close()
-	if closeRootErr != nil || readErr != nil || closeErr != nil {
+	if readErr != nil || closeErr != nil {
 		return nil, errInput
 	}
 	if len(data) > maxPlanBytes {
@@ -96,7 +88,19 @@ func readFile(dir, name string) ([]byte, error) {
 
 // Load normalizes the typed plan, retaining array order and every assertion.
 func Load(dir, name string) (Review, error) {
-	data, err := readFile(dir, name)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return Review{}, errInput
+	}
+	review, err := load(root, name)
+	if closeErr := root.Close(); closeErr != nil {
+		return Review{}, errInput
+	}
+	return review, err
+}
+
+func load(root *os.Root, name string) (Review, error) {
+	data, err := readFile(root, name)
 	if err != nil {
 		return Review{}, err
 	}

@@ -67,7 +67,34 @@ The runner dispatches one GET at a time, with a 30-second overall budget and at 
 | 2                      | `INCOMPLETE` for missing required results or cancellation, or an error before execution |
 | 3                      | `REVIEW` for an optional gap or a plan with no required check                           |
 
-A required failure takes precedence over incomplete evidence, then optional gaps. The verdict applies only to the approved assertions. The CLI writes no report files. Browser automation, MCP and persistent retests are planned.
+A required failure takes precedence over incomplete evidence, then optional gaps. The verdict applies only to the approved assertions. Browser automation and MCP are planned.
+
+## Save a run and retest a fix
+
+Both `test` and `retest` print results without saving by default. Add `--save` to authorize local evidence under the supplied root. Use the same reviewed example and authorized server as above.
+
+```sh
+./bin/brewqa test --root .. --plan packages/contracts/examples/espresso-dependencies.v1.json --target http://127.0.0.1:3000 --approve REVIEWED_SHA256 --save
+```
+
+Copy the printed run ID (`report.runId` in JSON). Open `.brewqa/runs/RUN_ID/report.html` under the project root to inspect the statuses and reasons offline. After fixing the app, confirm the same plan and server are still authorized. Replace both placeholders below.
+
+```sh
+./bin/brewqa retest --root .. --plan packages/contracts/examples/espresso-dependencies.v1.json --target http://127.0.0.1:3000 --approve REVIEWED_SHA256 --run RUN_ID --only missing-page --save
+```
+
+This reruns `home` before `missing-page` because the second check depends on the first. Use `--only home` to run just the first check. Repeat `--only` for multiple distinct IDs. Each prerequisite runs once in the original order. A failed prerequisite still blocks its dependents.
+
+- The verdict and exit code cover only the checks shown, including prerequisites. Compare the number of results with `report.totalTasks`. Run the complete plan again for a full verdict.
+- Each saved retest gets a new ID. Its `retestOf` points to the source run. When retesting a retest, select only IDs present in that run. Omit `--save` to display the retest without retaining it.
+- The original file can move within the approved root. Preserve its contents, including the target, timeouts, dependency order and assertions. A changed plan requires a new preview, approval and `test`, even if you already approved the new digest.
+- Exit 2 includes unreadable or incomplete records (`RUN_UNREADABLE`), scope changes (`RUN_PLAN_MISMATCH`), invalid selections (`INVALID_RETEST_SELECTION`) and storage failures (`RUN_WRITE_FAILED`). A write failure during execution stops further requests. Inspect any completed events before retrying.
+
+### Local evidence and retention
+
+Each saved run has a private directory with a random 32-character lowercase hexadecimal ID. It contains `events.jsonl` with ordered task results, a self-contained HTML report and a versioned `summary.json`. The summary is published last. A hard stop can leave partial files and a log of completed tasks. Only a complete summary is eligible for retesting. A handled cancellation records incomplete checks and keeps earlier results.
+
+Artifacts omit request URLs, local paths, headers and bodies. They retain plan and task IDs, so choose non-sensitive identifiers. Keep `.brewqa/` ignored in your own project, restrict access to the project directory and review artifacts before sharing them. Nothing is uploaded or automatically deleted. Remove individual run directories when you no longer need their evidence or retests. The [record format](../docs/architecture/data-contracts.md#local-run-records) explains integrity limits.
 
 ## Verify
 
