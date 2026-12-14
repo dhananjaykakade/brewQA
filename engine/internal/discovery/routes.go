@@ -1,0 +1,164 @@
+package discovery
+
+import (
+	"context"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"slices"
+	"strings"
+	"unicode"
+)
+
+// Stop with an explicit gap instead of presenting a truncated inventory as complete.
+const (
+	maxEntries = 5000
+	maxDepth   = 32
+)
+
+type Route struct {
+	Path    string `json:"path"`
+	Kind    string `json:"kind"`
+	Dynamic bool   `json:"dynamic"`
+}
+
+func (p *Project) nextRoutes(ctx context.Context, root *os.Root) error {
+	remaining := maxEntries
+	for _, kind := range []string{"app", "pages"} {
+		for _, base := range []string{kind, "src/" + kind} {
+			info, err := root.Lstat(base)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return ErrRead
+			}
+			if !info.IsDir() {
+				if info.Mode()&fs.ModeSymlink != 0 {
+					p.gap("LINK_SKIPPED")
+				}
+				continue
+			}
+			if err := p.scan(ctx, root, kind, base, "", 0, &remaining); err != nil {
+				return err
+			}
+			break
+		}
+	}
+	slices.SortFunc(p.Routes, func(a, b Route) int {
+		if a.Path == b.Path {
+			return strings.Compare(a.Kind, b.Kind)
+		}
+		return strings.Compare(a.Path, b.Path)
+	})
+	n := len(p.Routes)
+	p.Routes = slices.Compact(p.Routes)
+	if len(p.Routes) < n {
+		p.gap("DUPLICATE_ROUTE")
+	}
+	slices.Sort(p.Gaps)
+	return nil
+}
+
+func (p *Project) scan(ctx context.Context, root *os.Root, router, base, rel string, depth int, remaining *int) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if depth > maxDepth {
+		return ErrLimit
+	}
+	dir, err := root.Open(path.Join(base, rel))
+	if err != nil {
+		return ErrRead
+	}
+	items, readErr := dir.ReadDir(*remaining + 1)
+	closeErr := dir.Close()
+	if (readErr != nil && !errors.Is(readErr, io.EOF)) || closeErr != nil {
+		return ErrRead
+	}
+	*remaining -= len(items)
+	if *remaining < 0 {
+		return ErrLimit
+	}
+	for _, item := range items {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		name := item.Name()
+		if item.Type()&fs.ModeSymlink != 0 {
+			p.gap("LINK_SKIPPED")
+			continue
+		}
+		if strings.HasPrefix(name, ".") || name == "node_modules" || strings.ContainsFunc(name, unicode.IsControl) {
+			continue
+		}
+		if item.IsDir() {
+			if router == "app" && strings.HasPrefix(name, "_") {
+				continue
+			}
+			if router == "app" && (strings.HasPrefix(name, "@") || strings.HasPrefix(name, "(.")) {
+				p.gap("ADVANCED_SEGMENT_SKIPPED")
+				continue
+			}
+			if err := p.scan(ctx, root, router, base, path.Join(rel, name), depth+1, remaining); err != nil {
+				return err
+			}
+			continue
+		}
+		if !item.Type().IsRegular() {
+			continue
+		}
+		if route, ok := candidate(router, rel, name); ok {
+			p.Routes = append(p.Routes, route)
+		}
+	}
+	return nil
+}
+
+func candidate(router, folder, name string) (Route, bool) {
+	ext := path.Ext(name)
+	switch ext {
+	case ".js", ".jsx", ".ts", ".tsx":
+	default:
+		return Route{}, false
+	}
+	stem := strings.TrimSuffix(name, ext)
+	if strings.HasSuffix(stem, ".d") {
+		return Route{}, false
+	}
+	kind := "page"
+	var parts []string
+	if router == "app" {
+		if stem != "page" && stem != "route" {
+			return Route{}, false
+		}
+		if stem == "route" {
+			kind = "api"
+		}
+		for _, part := range strings.Split(folder, "/") {
+			if strings.HasPrefix(part, "(") && strings.HasSuffix(part, ")") {
+				continue
+			}
+			if part != "" {
+				parts = append(parts, part)
+			}
+		}
+	} else {
+		if folder == "" && (stem == "_app" || stem == "_document" || stem == "_error" || stem == "_middleware") {
+			return Route{}, false
+		}
+		if folder != "" {
+			parts = append(parts, folder)
+		}
+		if stem != "index" {
+			parts = append(parts, stem)
+		}
+		if folder == "api" || strings.HasPrefix(folder, "api/") {
+			kind = "api"
+		}
+	}
+	route := "/" + strings.Join(parts, "/")
+	return Route{Path: route, Kind: kind, Dynamic: strings.Contains(route, "[")}, true
+}

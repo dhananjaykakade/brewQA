@@ -4,11 +4,11 @@
 
 BrewQA is a local-first testing toolkit in development. An AI assistant will propose checks for a web app. A Go runner in the authorized workspace will verify those checks and retain local evidence. The design requires no BrewQA account, paid model API or hosted browser.
 
-**Current stage • Engineering foundation.** This tree contains an example plan, contract checks, development tooling and a static Next.js engineering preview. There is no executable runner, published package, installed BrewQA plugin or hosted test service.
+**Current stage** The native CLI inspects a local web project and runs reviewed Espresso HTTP plans against one loopback test server. A plan can check up to 16 routes in dependency order. The static Next.js preview displays a sample plan. Browser automation, MCP and npm distribution are planned.
 
 ## Start here
 
-Use Git, Node.js 24 (or 22.13 and later in the 22.x line), pnpm 10.15.1 and Go 1.26 with a current patch. Start from a work branch. Review [the hooks](docs/development/development-workflow.md) before installing.
+Use Git, Node.js 24 (or 22.13 and later in the 22.x line), pnpm 10.15.1 and Go 1.26.12 or a newer patched release. Start from a work branch. Review [the hooks](docs/development/development-workflow.md) before installing.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -18,15 +18,38 @@ pnpm dev
 
 Open [the local preview](http://127.0.0.1:3000). It displays the sample JSON as text. It never sends the sample request.
 
+## Try the CLI
+
+With the preview running, open a second terminal at the repository root. Only target a local test app you control.
+
+```sh
+cd engine
+go run ./cmd/brewqa doctor --json
+go run ./cmd/brewqa discover --root ../apps/web --json
+go run ./cmd/brewqa espresso --target http://127.0.0.1:3000 --path / --expect 200 --json
+```
+
+A matching response produces `PASS`. An unexpected status produces `FAIL`. Discovery lists candidates without requesting any of them. See the [CLI guide](engine/README.md) for limits and native exit codes.
+
+## Review a plan before running it
+
+From `engine`, preview the two checks for the local example site. This step reads the file without opening a connection.
+
+```sh
+go run ./cmd/brewqa plan --root .. --plan packages/contracts/examples/espresso-dependencies.v1.json
+```
+
+Check the target, paths, expected statuses and timeouts. If you control the test server and approve both checks, use the printed SHA-256 in the [run instructions](engine/README.md#review-and-run-an-espresso-plan). A change to an assertion invalidates the previous approval.
+
 ## Explore the project
 
-| Area                                                 | What you can inspect                                               |
-| ---------------------------------------------------- | ------------------------------------------------------------------ |
-| [Shared contracts](packages/contracts/README.md)     | Draft read-only HTTP plan, validation cases and JSON Schema export |
-| [Engine](engine/README.md)                           | One Go module and the cross-language example test                  |
-| [Web](apps/web/README.md)                            | Static engineering preview in Next.js App Router                   |
-| [Architecture](docs/architecture/system-overview.md) | Execution boundaries and the architecture decisions                |
-| [Backlog](TODO.md)                                   | Deliverables and acceptance criteria from P0 to P5                 |
+| Area                                                 | What you can inspect                                                     |
+| ---------------------------------------------------- | ------------------------------------------------------------------------ |
+| [Shared contracts](packages/contracts/README.md)     | Draft read-only HTTP plan, validation cases and JSON Schema export       |
+| [Engine](engine/README.md)                           | Go CLI, local discovery, HTTP checks and the cross-language example test |
+| [Web](apps/web/README.md)                            | Static engineering preview in Next.js App Router                         |
+| [Architecture](docs/architecture/system-overview.md) | Execution boundaries and the architecture decisions                      |
+| [Backlog](TODO.md)                                   | Deliverables and acceptance criteria from P0 to P5                       |
 
 See [Windows setup](INSTRUCTIONS.md), [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md) and the [change log](CHANGELOG.md).
 

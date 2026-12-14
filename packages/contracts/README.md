@@ -4,4 +4,4 @@ The [schema](src/plan.ts) describes the [read-only Espresso example](examples/es
 
 From the root, `pnpm check:contracts` checks the example against a generated draft-07 schema. `pnpm test` exercises rejection paths in both validators. `pnpm --filter @brewqa/contracts build` generates `dist/plan.d.ts` and `dist/espresso-http.v1.schema.json`.
 
-Change the source and rerun the [cross-language test](../../engine/contract_test.go) before publishing a new schema version.
+The [dependency example](examples/espresso-dependencies.v1.json) checks the home page before an expected 404. Both fixtures pass through the Go plan reader and the TypeScript validators. See [CLI limits and migration notes](../../docs/architecture/data-contracts.md) and the [cross-language test](../../engine/contract_test.go) before changing a schema or hash.

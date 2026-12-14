@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "1.0",
+  "planId": "preview-smoke",
+  "target": "http://127.0.0.1:3000",
+  "profile": "espresso",
+  "tasks": [
+    {
+      "id": "home",
+      "kind": "http",
+      "method": "GET",
+      "path": "/",
+      "expect": { "status": 200 },
+      "timeoutMs": 5000,
+      "dependsOn": [],
+      "required": true
+    },
+    {
+      "id": "missing-page",
+      "kind": "http",
+      "method": "GET",
+      "path": "/brewqa-missing-page",
+      "expect": { "status": 404 },
+      "timeoutMs": 3000,
+      "dependsOn": ["home"],
+      "required": true
+    }
+  ]
+}

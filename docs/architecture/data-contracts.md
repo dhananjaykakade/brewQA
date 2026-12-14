@@ -2,7 +2,19 @@
 
 The [draft plan source](../../packages/contracts/src/plan.ts) produces a TypeScript type and draft-07 JSON Schema for the [Espresso example](../../packages/contracts/examples/espresso-http.v1.json). Build with `pnpm --filter @brewqa/contracts build`. The schema file is emitted under `packages/contracts/dist/`. Tests exercise the TypeScript validator, JSON Schema and a Go decoder.
 
-The subset accepts schema version 1.0, a separate HTTP or HTTPS origin without embedded user information, the espresso profile and one or more GET tasks with IDs, paths, expected status, deadline, dependencies and a required flag. The example uses the exact values on page 8. It is a test fixture only. Structural validation does not establish target safety, scope, dependency correctness or permission.
+The subset accepts schema version 1.0, a separate HTTP or HTTPS origin without embedded user information, the espresso profile and one or more GET tasks with IDs, paths, expected status, deadline, dependencies and a required flag. The example uses the exact values on page 8. The [second fixture](../../packages/contracts/examples/espresso-dependencies.v1.json) adds a dependent 404 assertion. Structural validation does not establish target safety, dependency correctness or permission.
+
+## CLI constraints for version 1.0
+
+The two shared fixtures must pass Zod, the generated JSON Schema and the Go reader. The CLI adds execution limits. It accepts one regular UTF-8 JSON file up to 64 KiB under the selected root, with exact key spelling, no duplicate or unknown fields, no nulls and no trailing document. Use integers in decimal notation without fractions or exponents. Plan and task IDs contain 1 to 64 ASCII letters, digits, dots, underscores or hyphens, beginning with a letter or digit.
+
+The runner allows 1 to 16 HTTP GET tasks on one explicitly approved loopback origin. See the [HTTP policy](../../engine/README.md#check-one-http-status). Each task requires a status from 200 to 599, a deadline from 1 to 5,000 ms, an explicit boolean `required` and an array of unique prerequisites. IDs must be unique. Cycles, self-dependencies and missing prerequisites are rejected. The earliest ready task in file order runs first. A schema-valid plan for other hosts or protocols remains ineligible.
+
+## Hash and migration notes
+
+The v1 preview hash is lowercase SHA-256 over compact UTF-8 JSON emitted by Go for the validated `Document`. Fields use the order shown in the original example. JSON object order and insignificant whitespace do not matter. Array order and all field values matter. The shared example digest is pinned in the [Go compatibility test](../../engine/contract_test.go).
+
+This change adds execution policy without changing the 1.0 wire format. The hash pins the plan, excluding the local file location and app state. Re-review after changing any assertion, dependency, timeout, origin or task order. Reject unsupported versions. Add explicit migration tests and fresh approval before changing normalization or accepting a new wire version.
 
 ## Proposed records
 
@@ -11,4 +23,4 @@ The subset accepts schema version 1.0, a separate HTTP or HTTPS origin without e
 - A finding carries a stable ID, severity, confidence, affected area, reproduction steps and test IDs.
 - An event carries run ID, monotonic sequence, time, task and redacted payload.
 
-Before freezing v1, specify size limits, canonical hashing, unknown-field handling and migration behavior. Reject unsupported versions. Keep the old reader and fixtures during an explicitly documented transition.
+Keep the old reader and fixtures during an explicitly documented transition.

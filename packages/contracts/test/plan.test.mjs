@@ -15,6 +15,16 @@ function verify(value, expected) {
 
 test('the blueprint fixture is accepted in both formats', () => verify(input, true));
 
+test('shared dependency example preserves the prerequisite and expected status', () => {
+  const graph = JSON.parse(readFileSync('examples/espresso-dependencies.v1.json', 'utf8'));
+  verify(graph, true);
+  assert.deepEqual(graph.tasks[1].dependsOn, [graph.tasks[0].id]);
+  assert.equal(graph.tasks[1].expect.status, 404);
+  for (const dependsOn of [null, 'home', [''], [5]]) {
+    verify({ ...graph, tasks: [graph.tasks[0], { ...graph.tasks[1], dependsOn }] }, false);
+  }
+});
+
 test('invalid versions, missing tasks and inline credentials fail closed', () => {
   verify({ ...input, schemaVersion: '2.0' }, false);
   verify({ ...input, tasks: [] }, false);

@@ -1,6 +1,6 @@
 # Component architecture
 
-Keep one Go module. Add packages with their first working implementation and tests.
+The CLI calls `doctor`, `discovery`, `plan` and `httpcheck`. The plan package handles approval checks, sequential dependency order and verdicts. Both CLI modes use the same loopback transport. The table describes the longer-term design. Keep one Go module. Add packages with their first working implementation and tests.
 
 | Planned component              | Owns                                                        | Boundary                                                                         |
 | ------------------------------ | ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
