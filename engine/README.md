@@ -11,7 +11,7 @@ go build -trimpath -o ./bin/brewqa ./cmd/brewqa
 ./bin/brewqa discover --root ../apps/web --json
 ```
 
-On Windows use [the PowerShell instructions](../INSTRUCTIONS.md). Omit `--json` for readable text. The JSON envelope has `version`, `command` and one of `capabilities`, `project`, `result` or `error`. These development records may change.
+On Windows use [the PowerShell instructions](../INSTRUCTIONS.md). Omit `--json` for readable text. The JSON envelope has `version`, `command` and one of `capabilities`, `project`, `result`, `review`, `report` or `error`. These development records may change.
 
 ## Inspect a project
 
@@ -40,8 +40,35 @@ The path defaults to `/` and accepts up to 2,048 bytes of ASCII letters, digits,
 | 1           | Received an unexpected status (`FAIL`)                                                      |
 | 2           | Invalid input, unavailable project, denied scope (`BLOCKED`) or transport problem (`ERROR`) |
 
-An HTTP status alone cannot establish application readiness. The CLI does not load the [shared example](../packages/contracts/examples/espresso-http.v1.json) as a plan. The interoperability test checks its field values and types. MCP, browser automation, scheduling, persistent evidence and readiness verdicts are planned.
+## Review and run an Espresso plan
+
+Use the [two-check example](../packages/contracts/examples/espresso-dependencies.v1.json) with the local Next.js preview on port 3000. Start `pnpm dev` at the repository root. In a second terminal inside `engine`, preview the file using an explicit root and a relative JSON path.
+
+```sh
+./bin/brewqa plan --root .. --plan packages/contracts/examples/espresso-dependencies.v1.json
+```
+
+Review both checks before proceeding. The example expects a 200 from `/`, then a 404 from `/brewqa-missing-page`. The second request is conditional on the first passing. The preview lists the origin, requests, dependencies, timeouts, required flags, execution order and SHA-256. No requests are made.
+
+If the server and routes are authorized for testing, replace `REVIEWED_SHA256` with the hash you just reviewed. Do not copy approval from a file or automatically pipe preview output to the runner.
+
+```sh
+./bin/brewqa test --root .. --plan packages/contracts/examples/espresso-dependencies.v1.json --target http://127.0.0.1:3000 --approve REVIEWED_SHA256 --profile espresso --json
+```
+
+On Windows use `.\bin\brewqa.exe`. The `test` command validates a fresh snapshot, compares the full digest and exact origin, then runs the same snapshot in memory. Any invalid task, approval mismatch or dependency cycle stops the run before a request. The hash identifies the reviewed content. It cannot establish who authorized it, verify app identity or detect changes to the app behind an origin.
+
+The runner dispatches one GET at a time, with a 30-second overall budget and at most five seconds per task. It blocks dependents of failed or unavailable checks and continues independent work while time remains. Reports include IDs, statuses, reasons and timings without targets, paths, headers or bodies. Use non-sensitive IDs and paths. The preview contains the complete plan.
+
+| Native exit for `test` | Result                                                                                  |
+| ---------------------- | --------------------------------------------------------------------------------------- |
+| 0                      | `PASSED CHECKED SCOPE` when all checks pass and at least one is required                |
+| 1                      | `NOT READY` when any required status mismatches                                         |
+| 2                      | `INCOMPLETE` for missing required results or cancellation, or an error before execution |
+| 3                      | `REVIEW` for an optional gap or a plan with no required check                           |
+
+A required failure takes precedence over incomplete evidence, then optional gaps. The verdict applies only to the approved assertions. The CLI writes no report files. Browser automation, MCP and persistent retests are planned.
 
 ## Verify
 
-Run `go vet ./...` and `go test -count=1 -v ./...` here. The HTTP tests start disposable loopback listeners. From the repository root, `pnpm check:go` also checks formatting, builds a temporary native binary and verifies discovery against the web preview.
+Run `go vet ./...` and `go test -count=1 -v ./...` here. The HTTP tests start disposable loopback listeners. From the repository root, `pnpm check:go` also checks formatting, builds a temporary native binary and verifies discovery against the web preview and checks the offline plan preview.

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preview Espresso plans offline with `plan` and require an exact origin and reviewed digest for `test`.
+- Add bounded HTTP dependencies, task results, verdicts and a second shared contract example.
+
 - Pin Go 1.26.12 for the CLI and CI to include the standard library HTTP security fixes.
 
 - Add native `doctor` and `discover` commands with text and JSON output.

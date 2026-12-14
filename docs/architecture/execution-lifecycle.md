@@ -1,4 +1,8 @@
-# Planned execution lifecycle
+# Execution lifecycle
+
+The CLI currently previews and runs approved, sequential Espresso HTTP plans on a separately started test service. It reports results on stdout. Startup, artifact persistence and linked retests are planned.
+
+## Full design
 
 1. Inspect tooling and the authorized root. Explain unavailable browsers and ambiguous discovery.
 2. Propose an expected outcome for each task. Obtain scope, identity, startup and mutation approvals as needed.
