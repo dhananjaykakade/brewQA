@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pin Go 1.26.12 for the CLI and CI to include the standard library HTTP security fixes.
+
 - Add native `doctor` and `discover` commands with text and JSON output.
 - Add a single loopback GET status check with timeouts, redirect isolation and distinct exit codes.
 

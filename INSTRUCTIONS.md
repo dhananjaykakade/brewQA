@@ -2,7 +2,7 @@
 
 ## Windows setup
 
-1. Install Git for Windows with its shell, a patched Node.js 24 release (or 22.13+ in the 22.x line) and the Go 1.26 toolchain from their official distributors. CI uses Go 1.26.10. Use PowerShell from the checkout root.
+1. Install Git for Windows with its shell, a patched Node.js 24 release (or 22.13+ in the 22.x line) and Go 1.26.12 or a newer patched release from their official distributors. CI uses Go 1.26.12 for verification and security scans. Use PowerShell from the checkout root.
 2. Install pnpm 10.15.1 once using `npm install --global pnpm@10.15.1` if it is missing. Review the package source before installation. In a restricted PowerShell session use `pnpm.cmd` and `npm.cmd`.
 3. Confirm `git --version`, `node --version`, `pnpm --version`, `go version` and `go env GOROOT`. Restart the terminal after changing PATH.
 4. Inspect the tree and branch. For a new change based on an existing main branch, run `git switch -c chore/local-setup main`. Preserve a current work branch if one already exists.

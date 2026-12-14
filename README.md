@@ -8,7 +8,7 @@ BrewQA is a local-first testing toolkit in development. An AI assistant will pro
 
 ## Start here
 
-Use Git, Node.js 24 (or 22.13 and later in the 22.x line), pnpm 10.15.1 and Go 1.26 with a current patch. Start from a work branch. Review [the hooks](docs/development/development-workflow.md) before installing.
+Use Git, Node.js 24 (or 22.13 and later in the 22.x line), pnpm 10.15.1 and Go 1.26.12 or a newer patched release. Start from a work branch. Review [the hooks](docs/development/development-workflow.md) before installing.
 
 ```sh
 pnpm install --frozen-lockfile

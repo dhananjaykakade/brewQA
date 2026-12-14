@@ -1,6 +1,8 @@
 # BrewQA development CLI
 
-Use Go 1.26 from this directory. Build once to preserve the native exit code when scripting.
+Use Go 1.26.12 or a newer patched release. Run `go version` inside this directory before building. The module recommends Go 1.26.12 for the HTTP standard library fixes. On an offline machine, preinstall that toolchain. Rebuild any earlier development binary to pick up the fixes.
+
+Build once to preserve the native exit code when scripting.
 
 ```sh
 go build -trimpath -o ./bin/brewqa ./cmd/brewqa
