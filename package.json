@@ -24,7 +24,7 @@
     "verify": "pnpm check:repo && pnpm check:secrets && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:contracts && pnpm check:go && pnpm build"
   },
   "devDependencies": {
-    "@eslint/js": "9.39.5",
+    "@eslint/js": "10.0.1",
     "eslint": "10.0.3",
     "globals": "16.4.0",
     "husky": "9.1.7",
