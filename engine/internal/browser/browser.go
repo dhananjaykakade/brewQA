@@ -101,6 +101,8 @@ func Run(parent context.Context, name, target, route string, assets []string, st
 		result.Outcome, result.Code = p.outcome, p.code
 	case errors.Is(err, errMissing):
 		result.Code = "BROWSER_MISSING"
+	case errors.Is(err, errDebugDenied):
+		result.Code = "BROWSER_DEBUG_DENIED"
 	case errors.Is(err, errProtocol):
 		result.Code = "BROWSER_PROTOCOL"
 	case err != nil:

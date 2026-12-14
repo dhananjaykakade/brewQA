@@ -2,6 +2,7 @@
 package browser
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net"
@@ -55,6 +56,40 @@ func executable(name string) string {
 }
 
 var errMissing = errors.New("BROWSER_MISSING")
+var errDebugDenied = errors.New("BROWSER_DEBUG_DENIED")
+
+// Chrome can reject the debugging pipe and keep running. Recognize only
+// its startup refusals and discard all stderr, including any page content.
+type startupCheck struct {
+	cancel context.CancelFunc
+	denied bool
+}
+
+func (s *startupCheck) Write(chunk []byte) (int, error) {
+	if bytes.Contains(chunk, []byte("DevTools remote debugging requires a non-default data directory")) ||
+		bytes.Contains(chunk, []byte("DevTools remote debugging is disallowed by the system admin")) {
+		s.denied = true
+		s.cancel()
+	}
+	return len(chunk), nil
+}
+
+// Reject fallback connections immediately. An unopened accept queue can leave
+// the browser waiting on a background proxy handshake during startup.
+func refuseConnections(listener net.Listener) error {
+	for {
+		conn, err := listener.Accept()
+		if errors.Is(err, net.ErrClosed) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := conn.Close(); err != nil {
+			return err
+		}
+	}
+}
 
 // The private pipe is also the lifetime signal for the owned browser.
 // All application responses are supplied by Go. The fallback proxy is a
@@ -83,19 +118,33 @@ func withBrowser(ctx context.Context, name string, use func(*client) error) (err
 			time.Sleep(25 * time.Millisecond)
 		}
 	}()
+	dataDir := filepath.Join(profile, "data")
+	if err := os.Mkdir(dataDir, 0700); err != nil {
+		return err
+	}
 	sink, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, sink.Close()) }()
+	stopped := make(chan error, 1)
+	go func() { stopped <- refuseConnections(sink) }()
+	defer func() {
+		closeErr := sink.Close()
+		err = errors.Join(err, closeErr, <-stopped)
+	}()
 
-	cmd := exec.CommandContext(ctx, path,
-		"--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+	processCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	startup := &startupCheck{cancel: stop}
+	cmd := exec.CommandContext(processCtx, path,
+		"--headless", "--enable-automation", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
 		"--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-breakpad",
 		"--disable-dev-shm-usage", "--no-pings", "--window-size=1280,900",
 		"--host-resolver-rules=MAP * ~NOTFOUND", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
 		"--proxy-server=http://"+sink.Addr().String(), "--proxy-bypass-list=<-loopback>",
-		"--user-data-dir="+filepath.Join(profile, "data"), "--remote-debugging-pipe")
+		"--user-data-dir="+dataDir, "--remote-debugging-pipe")
+	cmd.Stderr = startup
+	cmd.WaitDelay = time.Second
 	cmd.Dir = profile
 	cmd.Env = []string{"HOME=" + profile, "TEMP=" + profile, "TMP=" + profile, "TMPDIR=" + profile, "PATH=/usr/bin:/bin"}
 	if runtime.GOOS == "windows" {
@@ -130,6 +179,10 @@ func withBrowser(ctx context.Context, name string, use func(*client) error) (err
 		case <-time.After(2 * time.Second):
 			killErr := cmd.Process.Kill()
 			err = errors.Join(err, closeErr, killErr, <-done)
+		}
+		// Wait has joined the single stderr writer.
+		if startup.denied {
+			err = errors.Join(err, errDebugDenied)
 		}
 	}()
 	if closed != nil {

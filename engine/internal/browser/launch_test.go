@@ -6,12 +6,83 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
+
+func TestStartupRefusal(t *testing.T) {
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	check := &startupCheck{cancel: stop}
+	for i, line := range []string{"unrelated private text", "DevTools remote debugging requires a non-default data directory."} {
+		n, err := check.Write([]byte(line))
+		if n != len(line) || err != nil || check.denied != (i == 1) || check.denied != (ctx.Err() != nil) {
+			t.Fatal("unexpected startup diagnosis")
+		}
+	}
+}
+
+func TestFallbackProxyRefusesConnections(t *testing.T) {
+	sink, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopped := make(chan error, 1)
+	go func() { stopped <- refuseConnections(sink) }()
+	defer func() {
+		if err := errors.Join(sink.Close(), <-stopped); err != nil {
+			t.Error(err)
+		}
+	}()
+	conn, err := net.DialTimeout("tcp4", sink.Addr().String(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := conn.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := conn.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := conn.Read(make([]byte, 1)); n != 0 || err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatal("fallback connection was not closed promptly")
+	}
+}
+
+func TestChromiumRedirect(t *testing.T) {
+	name := os.Getenv("BREWQA_TEST_BROWSER")
+	if name == "" {
+		t.Skip("set BREWQA_TEST_BROWSER to run the installed browser")
+	}
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		http.Redirect(w, r, "/denied", http.StatusFound)
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	var commands, events, requests int
+	err := withBrowser(ctx, name, func(c *client) error {
+		p := newPage(c, srv.URL, "/", nil)
+		err := p.open()
+		commands, events, requests = c.id, c.events, p.requests
+		return err
+	})
+	var denied problem
+	if !errors.As(err, &denied) || denied.code != "REDIRECT_DENIED" || hits.Load() != 1 {
+		t.Fatalf("redirect check failed after %d commands, %d reads, %d requests, %d hits (timeout=%t, protocol=%t, refused=%t)",
+			commands, events, requests, hits.Load(), ctx.Err() != nil, errors.Is(err, errProtocol), errors.Is(err, errDebugDenied))
+	}
+}
 
 func TestScopeAndStartup(t *testing.T) {
 	target := "http://127.0.0.1:4173"
