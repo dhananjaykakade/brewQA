@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
 	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
 )
@@ -20,6 +21,7 @@ const (
 
 type Request struct {
 	Root, File, Target, Approved string
+	Profile, Browser             string
 	Save                         bool
 	Version                      string
 	RetestOf                     string
@@ -48,6 +50,13 @@ func Run(parent context.Context, req Request) (report evidence.Report, err error
 	if req.Target != review.Plan.Target || req.Approved != review.Hash {
 		return report, errors.New("APPROVAL_MISMATCH")
 	}
+	if req.Profile == "" {
+		req.Profile = "espresso"
+	}
+	if req.Profile != review.Plan.Profile || (req.Profile == "americano" && !browser.Supported(req.Browser)) ||
+		(req.Profile == "espresso" && req.Browser != "") {
+		return report, errors.New("PROFILE_SCOPE_MISMATCH")
+	}
 	tasks := make(map[string]Task, len(review.Order))
 	for _, task := range review.Plan.Tasks {
 		tasks[task.ID] = task
@@ -75,7 +84,7 @@ func Run(parent context.Context, req Request) (report evidence.Report, err error
 			}
 		}()
 	}
-	if err := execute(parent, req.Target, tasks, order, writer, &report); err != nil {
+	if err := execute(parent, req, tasks, order, writer, &report); err != nil {
 		return evidence.Report{}, err
 	}
 	if writer != nil {
@@ -86,15 +95,15 @@ func Run(parent context.Context, req Request) (report evidence.Report, err error
 	return report, nil
 }
 
-func execute(parent context.Context, target string, tasks map[string]Task, order []string, writer *evidence.Writer, report *evidence.Report) error {
+func execute(parent context.Context, req Request, tasks map[string]Task, order []string, writer *evidence.Writer, report *evidence.Report) error {
 	ctx, cancel := context.WithTimeout(parent, runBudget)
 	defer cancel()
 	passed := map[string]bool{}
 	for _, id := range order {
 		task := tasks[id]
-		result := check(ctx, target, task, passed)
-		passed[id] = result.Outcome == "PASS"
-		row := evidence.TaskResult{ID: id, Required: *task.Required, Result: result}
+		row := evidence.TaskResult{ID: id, Required: *task.Required, Browser: req.Browser, Steps: len(task.Steps)}
+		row.Result = check(ctx, req.Target, task, passed, &row)
+		passed[id] = row.Outcome == "PASS"
 		report.Results = append(report.Results, row)
 		if writer != nil {
 			if err := writer.Record(row); err != nil {
@@ -106,7 +115,7 @@ func execute(parent context.Context, target string, tasks map[string]Task, order
 	return nil
 }
 
-func check(ctx context.Context, target string, t Task, passed map[string]bool) httpcheck.Result {
+func check(ctx context.Context, target string, t Task, passed map[string]bool, row *evidence.TaskResult) httpcheck.Result {
 	blocked := httpcheck.Result{Outcome: "BLOCKED", Expected: t.Expect.Status}
 	if ctx.Err() != nil {
 		blocked.Code = "CANCELLED"
@@ -123,7 +132,12 @@ func check(ctx context.Context, target string, t Task, passed map[string]bool) h
 	}
 	taskCtx, cancel := context.WithTimeout(ctx, time.Duration(t.TimeoutMS)*time.Millisecond)
 	defer cancel()
-	result := httpcheck.Run(taskCtx, target, t.Path, t.Expect.Status)
+	var result httpcheck.Result
+	if t.Kind == "browser" {
+		result, row.FailedStep = browser.Run(taskCtx, row.Browser, target, t.Path, t.Assets, t.Steps)
+	} else {
+		result = httpcheck.Run(taskCtx, target, t.Path, t.Expect.Status)
+	}
 	if result.Code == "TEST_TIMEOUT" && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		result.Code = "RUN_TIMEOUT"
 	}

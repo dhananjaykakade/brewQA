@@ -1,11 +1,43 @@
 package engine_test
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
+
+func TestAmericanoBrowserExample(t *testing.T) {
+	const name = "packages/contracts/examples/americano-browser.v1.1.json"
+	r, err := plan.Load("..", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Hash != "ba976ec7d1acb8eb59c2b64f5b643471d847dc168f15f8935fd6b48660748fc7" || r.Plan.Profile != "americano" || len(r.Plan.Tasks) != 1 || len(r.Plan.Tasks[0].Steps) != 3 {
+		t.Fatalf("review the browser contract and migration notes: %s", r.Hash)
+	}
+	raw, err := os.ReadFile(filepath.Join("..", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for _, pair := range [][2]string{
+		{`"1.1"`, `"1.0"`}, {`"americano"`, `"espresso"`}, {`"expectText"`, `"fill"`},
+		{`"fill"`, `"eval"`}, {`"testId"`, `"TestId"`}, {`"Sam"`, `"Sam","value":"changed"`},
+		{`"/greeting.js"`, `"//other.invalid/script"`}, {`"browser"`, `"http"`},
+	} {
+		invalid := bytes.Replace(raw, []byte(pair[0]), []byte(pair[1]), 1)
+		if err := os.WriteFile(filepath.Join(dir, "invalid.json"), invalid, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := plan.Load(dir, "invalid.json"); err == nil {
+			t.Errorf("accepted %v", pair)
+		}
+	}
+}
 
 func TestEspressoContractExample(t *testing.T) {
 	review, err := plan.Load("..", "packages/contracts/examples/espresso-http.v1.json")

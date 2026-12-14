@@ -16,6 +16,15 @@ The v1 preview hash is lowercase SHA-256 over compact UTF-8 JSON emitted by Go f
 
 This change adds execution policy without changing the 1.0 wire format. The hash pins the plan, excluding the local file location and app state. Re-review after changing any assertion, dependency, timeout, origin or task order. Reject unsupported versions. Add explicit migration tests and fresh approval before changing normalization or accepting a new wire version.
 
+## Americano 1.1
+
+Use the [browser example](../../packages/contracts/examples/americano-browser.v1.1.json) for an interaction plan. Keep existing Espresso files at version 1.0. Their normalized hashes and validation remain unchanged. Browser steps in 1.0 and mixed profiles are rejected. Review the new hash after changing any literal, assertion, dependency, step order or asset. An existing HTTP record cannot authorize a browser run.
+
+- Set `schemaVersion` to `1.1`, `profile` to `americano`, and specify one to four `browser` tasks. Each requires GET, one approved loopback path, status 200, an explicit required flag, dependencies and a timeout of 1 to 15,000 ms. The run budget is 30 seconds. Tasks execute serially.
+- Use one to twelve ordered steps. Each takes an `action` and a `testId` matching the task ID syntax. Only `fill` and `expectText` take a `value`, with 1 to 128 printable ASCII characters and at least one non-space. End with `expectText`. The Go runner checks ordering, dependencies and scope after decoding.
+- Optional `assets` name up to 16 distinct additional paths on the same origin. The HTTP path policy applies to every path. No queries or fragments. Limit each resource to 2 MiB and each task to 32 intercepted requests and 8 MiB of content.
+- The original SHA-256 algorithm also covers the browser steps and asset order. The browser name is a separate launch permission. Browser results add `browser`, `steps` and, on a step error, one-based `failedStep`. These fields are omitted on HTTP results to preserve existing summary checksums. A retest must use the saved browser name.
+
 ## Local run records
 
 The Espresso plan contract and its hash are unchanged. The CLI report adds `totalTasks` and, when applicable, `runId`, `retestOf` and `selected`. Only a saved run receives a new ID. The selected IDs describe the explicit request. Results include freshly executed prerequisites and blocked tasks in execution order.

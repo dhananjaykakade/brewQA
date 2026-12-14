@@ -65,6 +65,24 @@ func Allowed(target, route string) bool {
 	return address != ""
 }
 
+// Get performs one scoped GET. The caller owns the deadline and response body.
+// A single RoundTrip neither follows Location nor consults a cookie jar or proxy.
+func Get(ctx context.Context, target, route string) (*http.Response, error) {
+	address, host := endpoint(target, route)
+	if address == "" {
+		return nil, errors.New("TARGET_DENIED")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Host = host
+	req.Header.Set("User-Agent", "BrewQA/0.1 (local check)")
+	transport := &http.Transport{DisableKeepAlives: true, DisableCompression: true, MaxResponseHeaderBytes: maxHeaderBytes}
+	defer transport.CloseIdleConnections()
+	return transport.RoundTrip(req)
+}
+
 func Run(parent context.Context, target, route string, expected int) (result Result) {
 	start := time.Now()
 	defer func() { result.DurationMS = time.Since(start).Milliseconds() }()
@@ -74,24 +92,13 @@ func Run(parent context.Context, target, route string, expected int) (result Res
 		result.Code = "INVALID_EXPECTATION"
 		return
 	}
-	address, host := endpoint(target, route)
-	if address == "" {
+	if !Allowed(target, route) {
 		result.Code = "TARGET_DENIED"
 		return
 	}
 	ctx, cancel := context.WithTimeout(parent, deadline)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
-	if err != nil {
-		result.Code = "TARGET_DENIED"
-		return
-	}
-	req.Host = host
-	req.Header.Set("User-Agent", "BrewQA/0.1 (local check)")
-	transport := &http.Transport{DisableKeepAlives: true, DisableCompression: true, MaxResponseHeaderBytes: maxHeaderBytes}
-	defer transport.CloseIdleConnections()
-	// A single RoundTrip returns redirects as responses. Never follow Location or consume the body.
-	response, err := transport.RoundTrip(req)
+	response, err := Get(ctx, target, route)
 	if err != nil {
 		result.Outcome = "ERROR"
 		switch {

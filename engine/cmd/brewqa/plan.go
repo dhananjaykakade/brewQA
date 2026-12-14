@@ -18,11 +18,11 @@ func planCommand(ctx context.Context, args []string, jsonMode *bool) output {
 	req := plan.Request{Version: version}
 	flags.StringVar(&req.Root, "root", "", "approved project directory")
 	flags.StringVar(&req.File, "plan", "", "relative JSON plan path")
-	profile := "espresso"
 	if out.Command != "plan" {
 		flags.StringVar(&req.Target, "target", "", "approved loopback origin")
 		flags.StringVar(&req.Approved, "approve", "", "reviewed plan SHA-256")
-		flags.StringVar(&profile, "profile", "espresso", "test profile")
+		flags.StringVar(&req.Profile, "profile", "espresso", "test profile")
+		flags.StringVar(&req.Browser, "browser", "", "approve a fresh chrome, chromium or edge process")
 		flags.BoolVar(&req.Save, "save", false, "save local evidence under .brewqa/runs")
 	}
 	if out.Command == "retest" {
@@ -32,7 +32,7 @@ func planCommand(ctx context.Context, args []string, jsonMode *bool) output {
 			return nil
 		})
 	}
-	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 || req.Root == "" || req.File == "" || profile != "espresso" ||
+	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 || req.Root == "" || req.File == "" ||
 		(out.Command == "retest" && (req.RetestOf == "" || len(req.Only) == 0)) {
 		out.Error = "INVALID_ARGUMENTS"
 		return out
@@ -58,9 +58,19 @@ func planCommand(ctx context.Context, args []string, jsonMode *bool) output {
 func (o output) planText() string {
 	var b strings.Builder
 	if r := o.Review; r != nil {
-		fmt.Fprintf(&b, "Preview only | %s | %s\n", r.Plan.ID, r.Plan.Target)
+		fmt.Fprintf(&b, "Preview only | %s | %s | %s\n", r.Plan.ID, r.Plan.Target, r.Plan.Profile)
 		for _, t := range r.Plan.Tasks {
 			fmt.Fprintf(&b, "%s  GET %s  expect %d  %d ms  required=%t  dependsOn=%v\n", t.ID, t.Path, t.Expect.Status, t.TimeoutMS, *t.Required, t.DependsOn)
+			for _, asset := range t.Assets {
+				fmt.Fprintf(&b, "  Asset GET %s\n", asset)
+			}
+			for i, step := range t.Steps {
+				fmt.Fprintf(&b, "  %d. %s [data-testid=%q]", i+1, step.Action, step.TestID)
+				if step.Value != nil {
+					fmt.Fprintf(&b, " %q", *step.Value)
+				}
+				b.WriteByte('\n')
+			}
 		}
 		fmt.Fprintf(&b, "Order: %s\nSHA-256: %s", strings.Join(r.Order, " -> "), r.Hash)
 		return b.String()
@@ -77,6 +87,12 @@ func (o output) planText() string {
 		fmt.Fprintf(&b, "\n%s  %s  expected %d", t.Outcome, t.ID, t.Expected)
 		if t.Actual != 0 {
 			fmt.Fprintf(&b, ", received %d", t.Actual)
+		}
+		if t.Browser != "" {
+			fmt.Fprintf(&b, "  %s  %d steps", t.Browser, t.Steps)
+			if t.FailedStep != 0 {
+				fmt.Fprintf(&b, "  failed step %d", t.FailedStep)
+			}
 		}
 		fmt.Fprintf(&b, "  %d ms", t.DurationMS)
 		if t.Code != "" {

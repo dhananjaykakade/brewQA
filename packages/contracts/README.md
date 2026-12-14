@@ -4,4 +4,6 @@ The [schema](src/plan.ts) describes the [read-only Espresso example](examples/es
 
 From the root, `pnpm check:contracts` checks the example against a generated draft-07 schema. `pnpm test` exercises rejection paths in both validators. `pnpm --filter @brewqa/contracts build` generates `dist/plan.d.ts` and `dist/espresso-http.v1.schema.json`.
 
+The [Americano 1.1 fixture](examples/americano-browser.v1.1.json) uses the separate `browserPlanSchema` and `AmericanoBrowserPlan` exports from `./plan`. The build generates `dist/americano-browser.v1.1.schema.json`. It describes bounded interactions, named assets and an HTTP 200 expectation. The Go runner applies additional execution policy.
+
 The [dependency example](examples/espresso-dependencies.v1.json) checks the home page before an expected 404. Both fixtures pass through the Go plan reader and the TypeScript validators. See [CLI limits and migration notes](../../docs/architecture/data-contracts.md) and the [cross-language test](../../engine/contract_test.go) before changing a schema or hash.

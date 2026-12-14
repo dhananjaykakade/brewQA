@@ -6,4 +6,12 @@ The assistant can propose a plan and explain evidence. It cannot override engine
 
 The website may publish versioned public metadata. Keep remote command execution, arbitrary URL fetching, hosted test workers, automatic report ingestion and credential handling outside its scope. A future report viewer should parse locally, treat content as inert data and bound resource usage.
 
+## Chromium checks
+
+The operator explicitly selects a supported browser and approves the reviewed interaction plan. Each task starts a new headless process with a disposable data directory, no existing profile, no debugging port and a private [Chromium pipe](https://developer.chrome.com/blog/remote-debugging-port). The engine closes its pipes, waits for its child and removes its temporary profile. It never requests sandbox deactivation. Restricted hosts may prevent startup.
+
+The engine handles [paused requests](https://chromedevtools.github.io/devtools-protocol/tot/Fetch/) itself. It checks exact paths, method, resource type, size, response status and media type before giving Chromium the response. It does not forward browser headers, redirect destinations, cookies or authentication. The runner preserves the document's content security policies and adds restrictions on scripts, frames, forms and network APIs. A loopback proxy socket accepts no forwarding work. Use a disposable test environment with host-level network controls. Browser controls alone cannot contain malicious native code.
+
+Interactions use a fixed isolated-world DOM probe and Chromium input events. Plans cannot supply executable code, custom flags, arbitrary selectors or filesystem paths for an executable. Use only non-sensitive fixture values and IDs. Check the preview privately. Browser reports record fixed codes and the failing step without the input, DOM, console content or screenshots.
+
 The Go process itself provides no operating-system sandbox. Use host restrictions appropriate to the app and stop work if the necessary isolation cannot be established.

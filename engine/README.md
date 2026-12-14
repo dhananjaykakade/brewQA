@@ -67,7 +67,41 @@ The runner dispatches one GET at a time, with a 30-second overall budget and at 
 | 2                      | `INCOMPLETE` for missing required results or cancellation, or an error before execution |
 | 3                      | `REVIEW` for an optional gap or a plan with no required check                           |
 
-A required failure takes precedence over incomplete evidence, then optional gaps. The verdict applies only to the approved assertions. Browser automation and MCP are planned.
+A required failure takes precedence over incomplete evidence, then optional gaps. The verdict applies only to the approved assertions. The same verdicts and exit codes apply to browser checks.
+
+## Test a Chromium interaction
+
+An Americano 1.1 plan describes a single-page interaction on a local test app. You need an installed system copy of Chrome, Chromium or Edge. Browser startup requires both `--profile americano` and `--browser chrome`, `--browser chromium` or `--browser edge`. The program checks fixed installation locations. A browser detected on PATH by `doctor` may still be unavailable for execution. It never attaches to an existing browser or installs a driver.
+
+Try a known failure first. From the repository root run `node fixtures/browser/serve.mjs buggy`. It serves only the greeting page and its script on 127.0.0.1 port 4173. In a second terminal inside `engine`, build the CLI as above and preview the [browser plan](../packages/contracts/examples/americano-browser.v1.1.json).
+
+```sh
+./bin/brewqa plan --root .. --plan packages/contracts/examples/americano-browser.v1.1.json
+```
+
+Review the page, allowed asset, test IDs, input and assertion. If you approve them, replace `REVIEWED_SHA256` with the digest from the preview. Use synthetic data only. Preview output includes every literal.
+
+```sh
+./bin/brewqa test --root .. --plan packages/contracts/examples/americano-browser.v1.1.json --target http://127.0.0.1:4173 --approve REVIEWED_SHA256 --profile americano --browser chrome --save
+```
+
+The fixture enables its button only after trusted input. The click should display **Hello, Sam!**. The buggy variant greets a stranger, so step 3 should report `TEXT_MISMATCH` and exit 1. Copy the run ID, stop your fixture with Ctrl+C, then start `node fixtures/browser/serve.mjs clean` from the repository root. Recheck your approval and use the same digest and browser.
+
+```sh
+./bin/brewqa retest --root .. --plan packages/contracts/examples/americano-browser.v1.1.json --target http://127.0.0.1:4173 --approve REVIEWED_SHA256 --profile americano --browser chrome --run RUN_ID --only greeting --save
+```
+
+The corrected fixture should pass. Stop the fixture when finished. Omit `--save` to avoid persistent reports. A fresh temporary browser profile is still required for every task.
+
+### Supported interactions
+
+- Target exactly one visible HTML element using its `data-testid`. Use stable, non-sensitive IDs. Each step waits up to two seconds within the task deadline.
+- `fill` selects a writable text or search input or textarea and inserts synthetic text. `click` uses pointer events on an unobstructed button or checkbox. Form submit controls, password fields and file pickers are outside this flow.
+- Finish with `expectText` to compare visible text, trimmed at the edges, with the approved value. Console errors, uncaught exceptions and failed assertions fail a required check. A policy denial, missing browser or infrastructure failure leaves the result incomplete.
+- Only the initial HTML page and explicitly listed script, stylesheet and raster image paths can be fetched. Use a self-contained page or list its assets. Network APIs, redirects, extra navigations, frames, authentication, downloads and writes are outside this version. The runner adds a restrictive content policy. Apps that depend on these capabilities may render differently.
+- Reports show the browser, step count and failing step where applicable. They omit selectors, typed values, page content and raw console output. No screenshots or traces are taken.
+
+See the [scope and size limits](../docs/architecture/data-contracts.md#americano-11) and [browser isolation notes](../docs/security/security-boundaries.md#chromium-checks).
 
 ## Save a run and retest a fix
 
@@ -97,5 +131,7 @@ Each saved run has a private directory with a random 32-character lowercase hexa
 Artifacts omit request URLs, local paths, headers and bodies. They retain plan and task IDs, so choose non-sensitive identifiers. Keep `.brewqa/` ignored in your own project, restrict access to the project directory and review artifacts before sharing them. Nothing is uploaded or automatically deleted. Remove individual run directories when you no longer need their evidence or retests. The [record format](../docs/architecture/data-contracts.md#local-run-records) explains integrity limits.
 
 ## Verify
+
+Set `BREWQA_TEST_BROWSER=chrome` to opt into the live greeting fixture locally. In PowerShell use `$env:BREWQA_TEST_BROWSER = 'chrome'`. Without this variable, local Go tests skip the live browser case. GitHub Actions enables it on both OS runners through `pnpm check:go`.
 
 Run `go vet ./...` and `go test -count=1 -v ./...` here. The HTTP tests start disposable loopback listeners. From the repository root, `pnpm check:go` also checks formatting, builds a temporary native binary and verifies discovery against the web preview and checks the offline plan preview.
