@@ -1,0 +1,40 @@
+# The original working copies stay local. The approved copy belongs in docs/.
+/prompt.md.txt
+/prompt.md
+/BrewQA_Product_and_Technical_Blueprint.docx
+~$*
+
+# Local runs, credentials and developer settings
+.brewqa/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.pfx
+*.p12
+.vercel/
+.agents/
+.codex/
+
+# Dependencies and output
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+*.log
+*.test
+*.exe
+/engine/bin/
+/engine/brewqa
+coverage.out
+
+# Editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
