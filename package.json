@@ -1,0 +1,45 @@
+{
+  "name": "brewqa",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.15.1",
+  "engines": {
+    "node": "^22.13.0 || >=24.0.0",
+    "pnpm": "10.15.1"
+  },
+  "scripts": {
+    "prepare": "node scripts/prepare.mjs",
+    "dev": "pnpm --filter @brewqa/web dev",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "test": "node --test scripts/quality.test.mjs && pnpm --filter @brewqa/contracts test",
+    "check:go": "node scripts/go.mjs",
+    "check:contracts": "pnpm --filter @brewqa/contracts check",
+    "check:repo": "node scripts/repository.mjs",
+    "check:secrets": "node scripts/secrets.mjs",
+    "build": "pnpm --filter @brewqa/contracts build && pnpm --filter @brewqa/web build",
+    "verify": "pnpm check:repo && pnpm check:secrets && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:contracts && pnpm check:go && pnpm build"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "eslint": "10.0.3",
+    "globals": "16.4.0",
+    "husky": "9.1.7",
+    "lint-staged": "15.5.2",
+    "prettier": "3.9.6",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0",
+    "yaml": "2.8.2"
+  },
+  "lint-staged": {
+    "*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}": [
+      "eslint --max-warnings=0",
+      "prettier --check"
+    ],
+    "*.{json,md,css,yaml,yml,html}": "prettier --check",
+    "*.go": "node scripts/go.mjs --format"
+  }
+}

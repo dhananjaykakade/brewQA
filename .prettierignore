@@ -1,0 +1,12 @@
+pnpm-lock.yaml
+**/dist/
+**/.next/
+**/out/
+**/next-env.d.ts
+**/node_modules/
+**/coverage/
+**/.brewqa/
+**/.pnpm-store/
+.husky/_/
+prompt.md
+prompt.md.txt
