@@ -4,7 +4,7 @@
 
 BrewQA is a local-first testing toolkit in development. An AI assistant can propose checks for a web app. A Go runner in the authorized workspace verifies approved checks and can retain local evidence. The design requires no BrewQA account, paid model API or hosted browser.
 
-**Current stage** The native CLI inspects a local web project and runs reviewed Espresso HTTP plans against one loopback test server. A plan can check up to 16 routes in dependency order. The static Next.js preview displays a sample plan. The [Chromium runner](engine/README.md#test-a-chromium-interaction) can fill fields, click buttons and check the displayed text. MCP and npm distribution are planned.
+**Current stage** The native CLI inspects a local web project and runs reviewed Espresso HTTP plans against one loopback test server. A plan can check up to 16 routes in dependency order. The [Next.js site](apps/web/README.md) includes a replayable greeting test, CLI documentation and a local report viewer. The [Chromium runner](engine/README.md#test-a-chromium-interaction) can fill fields, click buttons and check the displayed text. MCP and npm distribution are planned.
 
 ## Start here
 
@@ -16,7 +16,7 @@ pnpm verify
 pnpm dev
 ```
 
-Open [the local preview](http://127.0.0.1:3000). It displays the sample JSON as text. It never sends the sample request.
+Open [the local preview](http://127.0.0.1:3000). Try the simulated greeting check, open [the quickstart](http://127.0.0.1:3000/docs) or view a [saved summary](http://127.0.0.1:3000/reports). The site never executes a plan or uploads reports.
 
 ## Try the CLI
 
@@ -53,7 +53,7 @@ Run `node fixtures/browser/serve.mjs buggy` from this checkout. The [Americano w
 | ---------------------------------------------------- | ------------------------------------------------------------------------ |
 | [Shared contracts](packages/contracts/README.md)     | Draft read-only HTTP plan, validation cases and JSON Schema export       |
 | [Engine](engine/README.md)                           | Go CLI, local discovery, HTTP checks and the cross-language example test |
-| [Web](apps/web/README.md)                            | Static engineering preview in Next.js App Router                         |
+| [Web](apps/web/README.md)                            | Next.js site, documentation, report viewer and Vercel setup              |
 | [Architecture](docs/architecture/system-overview.md) | Execution boundaries and the architecture decisions                      |
 | [Backlog](TODO.md)                                   | Deliverables and acceptance criteria from P0 to P5                       |
 

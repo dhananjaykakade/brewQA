@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0-dev",
+  "startedAt": "2026-12-14T10:20:03.1212451Z",
+  "finishedAt": "2026-12-14T10:20:03.2866245Z",
+  "report": {
+    "runId": "aea123ee83719bdd37f74e256d40d0be",
+    "totalTasks": 2,
+    "planId": "preview-smoke",
+    "sha256": "efcc8c3ddde03f0f24edcb6e2f44e5580a79ee4da50fe6b577bb3872d3865321",
+    "verdict": "PASSED CHECKED SCOPE",
+    "results": [
+      {
+        "id": "home",
+        "required": true,
+        "outcome": "PASS",
+        "expectedStatus": 200,
+        "actualStatus": 200,
+        "durationMs": 120
+      },
+      {
+        "id": "missing-page",
+        "required": true,
+        "outcome": "PASS",
+        "expectedStatus": 404,
+        "actualStatus": 404,
+        "durationMs": 42
+      }
+    ]
+  },
+  "checksum": "dd8a493f1c8427471aedf35630304cd73b9c4358ffff48ae75d267f4847e84a6"
+}
