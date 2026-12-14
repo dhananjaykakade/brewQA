@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add native `doctor` and `discover` commands with text and JSON output.
+- Add a single loopback GET status check with timeouts, redirect isolation and distinct exit codes.
+
 - Set up the repository structure, contribution rules, local hooks and CI configuration.
 - Add a draft Espresso HTTP contract, a shared example, validation tests and a Go compatibility test.
 - Add the static Next.js example page, architecture decisions and engineering backlog.

@@ -19,12 +19,27 @@ A source snapshot without Git metadata must first be reconciled with the intende
 | `pnpm lint` / `pnpm typecheck`           | ESLint with zero warnings / strict TypeScript                        |
 | `pnpm test`                              | Repository rule tests and contract cases                             |
 | `pnpm check:contracts`                   | Compile the draft schema and validate the example                    |
-| `pnpm check:go`                          | Check gofmt, vet, run Go tests and build the module and test binary  |
+| `pnpm check:go`                          | Check formatting, vet, tests, CLI build and discovery                |
 | `pnpm check:repo` / `pnpm check:secrets` | Verify repository consistency / check local files for common secrets |
 | `pnpm build`                             | Emit contract types, JavaScript and JSON Schema, then build Next.js  |
 | `pnpm verify`                            | Run the local verification sequence used before push                 |
 
-For Go changes, run `gofmt -w engine/contract_test.go` on the affected file. Inside `engine` run `go vet ./...` and `go test -v -count=1 ./...`. There is no Go service to start.
+For Go changes, run `gofmt -w engine/contract_test.go` on the affected file. Inside `engine` run `go vet ./...` and `go test -v -count=1 ./...`. The CLI runs on demand.
+
+## Run the native CLI on Windows
+
+Start `pnpm dev` in one terminal. From the repository root in a second PowerShell terminal, run the following commands. Only use the HTTP check if the preview is your authorized test app on that port.
+
+```powershell
+Set-Location -LiteralPath .\engine
+go build -trimpath -o .\bin\brewqa.exe ./cmd/brewqa
+.\bin\brewqa.exe doctor --json
+.\bin\brewqa.exe discover --root ..\apps\web --json
+.\bin\brewqa.exe espresso --target http://127.0.0.1:3000 --path / --expect 200 --json
+$LASTEXITCODE
+```
+
+Check [CLI behavior and exit codes](engine/README.md) before integrating it into a script.
 
 ## Debugging
 
