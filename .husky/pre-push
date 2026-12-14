@@ -1,0 +1,3 @@
+set -eu
+node scripts/policy.mjs push
+pnpm verify

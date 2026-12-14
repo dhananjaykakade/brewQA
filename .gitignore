@@ -1,7 +1,7 @@
-# The original working copies stay local. The approved copy belongs in docs/.
+# Keep private planning documents out of published history.
 /prompt.md.txt
 /prompt.md
-/BrewQA_Product_and_Technical_Blueprint.docx
+BrewQA_Product_and_Technical_Blueprint.docx
 ~$*
 
 # Local runs, credentials and developer settings

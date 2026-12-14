@@ -1,0 +1,7 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+onlyBuiltDependencies: []
+# Keep the ESLint 10 glob dependencies on a version patched for GHSA-c859-jr93-m5j4.
+overrides:
+  'minimatch@10': '11.0.10'

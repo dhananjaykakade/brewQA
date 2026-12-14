@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "1.0",
+  "planId": "checkout-smoke",
+  "target": "http://localhost:3000",
+  "profile": "espresso",
+  "tasks": [
+    {
+      "id": "home-200",
+      "kind": "http",
+      "method": "GET",
+      "path": "/",
+      "expect": {
+        "status": 200
+      },
+      "timeoutMs": 5000,
+      "dependsOn": [],
+      "required": true
+    }
+  ]
+}
