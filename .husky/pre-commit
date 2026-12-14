@@ -1,0 +1,5 @@
+set -eu
+node scripts/policy.mjs branch
+node scripts/secrets.mjs --staged
+git diff --cached --check
+pnpm exec lint-staged

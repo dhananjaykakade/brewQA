@@ -1,0 +1,22 @@
+{
+  "name": "@brewqa/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./example": "./examples/espresso-http.v1.json",
+    "./plan": "./dist/plan.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc && node scripts/schema.mjs",
+    "check": "tsc && node scripts/schema.mjs --check",
+    "test": "tsc && node --test test/plan.test.mjs"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0"
+  }
+}

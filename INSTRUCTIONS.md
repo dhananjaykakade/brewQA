@@ -1,0 +1,33 @@
+# Development instructions
+
+## Windows setup
+
+1. Install Git for Windows with its shell, a patched Node.js 24 release (or 22.13+ in the 22.x line) and the Go 1.26 toolchain from their official distributors. CI uses Go 1.26.10. Use PowerShell from the checkout root.
+2. Install pnpm 10.15.1 once using `npm install --global pnpm@10.15.1` if it is missing. Review the package source before installation. In a restricted PowerShell session use `pnpm.cmd` and `npm.cmd`.
+3. Confirm `git --version`, `node --version`, `pnpm --version`, `go version` and `go env GOROOT`. Restart the terminal after changing PATH.
+4. Inspect the tree and branch. For a new change based on an existing main branch, run `git switch -c chore/local-setup main`. Preserve a current work branch if one already exists.
+5. Read [the dependency policy](docs/engineering/dependency-policy.md) and `scripts/prepare.mjs`. Run `pnpm install --frozen-lockfile`. Husky configures this clone. Verify `git config --local --get core.hooksPath` returns `.husky/_`.
+
+A source snapshot without Git metadata must first be reconciled with the intended Git checkout. On the first bootstrap only, if no lockfile has been created, generate one with `pnpm install --lockfile-only --ignore-scripts`, review every change and use the frozen install. Commit the reviewed lockfile alongside the manifests.
+
+## Commands at the repository root
+
+| Command                                  | Purpose                                                              |
+| ---------------------------------------- | -------------------------------------------------------------------- |
+| `pnpm dev`                               | Start the static preview on loopback                                 |
+| `pnpm format` / `pnpm format:check`      | Rewrite supported files / check without writing                      |
+| `pnpm lint` / `pnpm typecheck`           | ESLint with zero warnings / strict TypeScript                        |
+| `pnpm test`                              | Repository rule tests and contract cases                             |
+| `pnpm check:contracts`                   | Compile the draft schema and validate the example                    |
+| `pnpm check:go`                          | Check gofmt, vet, run Go tests and build the module and test binary  |
+| `pnpm check:repo` / `pnpm check:secrets` | Verify repository consistency / check local files for common secrets |
+| `pnpm build`                             | Emit contract types, JavaScript and JSON Schema, then build Next.js  |
+| `pnpm verify`                            | Run the local verification sequence used before push                 |
+
+For Go changes, run `gofmt -w engine/contract_test.go` on the affected file. Inside `engine` run `go vet ./...` and `go test -v -count=1 ./...`. There is no Go service to start.
+
+## Debugging
+
+Read the first failing command in the log and run it alone. Inspect `git diff` before and after formatting. Start the preview with `pnpm dev` and inspect the browser console and terminal independently. If port 3000 is occupied, use `pnpm --filter @brewqa/web exec next dev --hostname 127.0.0.1 --port 3100`. Leave existing processes running.
+
+For a missing hook, verify the clone is writable and run `pnpm run prepare`. For a lock mismatch, reconcile the changed manifest and review a newly resolved lock before continuing. For restricted networks, use `pnpm install --offline --frozen-lockfile` only with a complete cache. An unavailable audit service leaves security verification pending. See [troubleshooting](docs/development/debugging.md).
