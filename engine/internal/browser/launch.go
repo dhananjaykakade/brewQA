@@ -148,7 +148,17 @@ func withBrowser(ctx context.Context, name string, use func(*client) error) (err
 	cmd.Dir = profile
 	cmd.Env = []string{"HOME=" + profile, "TEMP=" + profile, "TMP=" + profile, "TMPDIR=" + profile, "PATH=/usr/bin:/bin"}
 	if runtime.GOOS == "windows" {
-		cmd.Env = []string{"SYSTEMROOT=" + os.Getenv("SystemRoot"), "USERPROFILE=" + profile, "TEMP=" + profile, "TMP=" + profile, "LOCALAPPDATA=" + profile, "APPDATA=" + profile}
+		// Chromium checks that the debug profile is distinct from Windows'
+		// default data directory. Both shell folders must exist in our
+		// disposable home so Windows can resolve them without the real profile.
+		local := filepath.Join(profile, "AppData", "Local")
+		roaming := filepath.Join(profile, "AppData", "Roaming")
+		for _, folder := range []string{local, roaming} {
+			if err := os.MkdirAll(folder, 0700); err != nil {
+				return err
+			}
+		}
+		cmd.Env = []string{"SYSTEMROOT=" + os.Getenv("SystemRoot"), "USERPROFILE=" + profile, "TEMP=" + profile, "TMP=" + profile, "LOCALAPPDATA=" + local, "APPDATA=" + roaming}
 	}
 	input, send, err := os.Pipe()
 	if err != nil {

@@ -19,15 +19,17 @@ const (
 
 type page struct {
 	*client
-	origin, document               string
+	target, origin, document       string
 	assets                         map[string]string
 	status, world, requests, bytes int
 	loaded                         bool
 }
 
 func newPage(c *client, target, route string, assets []string) *page {
-	origin := strings.TrimSuffix(target, "/")
-	p := &page{client: c, origin: origin, document: origin + route, assets: make(map[string]string)}
+	// Chromium serializes the default HTTP port without :80. Keep the
+	// original reviewed origin (including its port) for the Go transport.
+	origin := strings.TrimSuffix(strings.TrimSuffix(target, "/"), ":80")
+	p := &page{client: c, target: target, origin: origin, document: origin + route, assets: make(map[string]string)}
 	for _, asset := range assets {
 		p.assets[origin+asset] = asset
 	}
@@ -136,7 +138,7 @@ func (p *page) request(raw json.RawMessage) error {
 	default:
 		return problem{"BLOCKED", "BROWSER_REQUEST_DENIED"}
 	}
-	resp, err := httpcheck.Get(p.ctx, p.origin, path)
+	resp, err := httpcheck.Get(p.ctx, p.target, path)
 	if err != nil {
 		return problem{"ERROR", "HTTP_UNAVAILABLE"}
 	}

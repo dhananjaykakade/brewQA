@@ -114,6 +114,20 @@ func TestScopeAndStartup(t *testing.T) {
 	}
 }
 
+func TestBrowserOrigin(t *testing.T) {
+	for target, want := range map[string]string{
+		"http://127.0.0.1:80/":  "http://127.0.0.1",
+		"http://[::1]:80":       "http://[::1]",
+		"http://localhost:8080": "http://localhost:8080",
+	} {
+		c := newClient(t.Context(), &bytes.Buffer{}, strings.NewReader(""))
+		p := newPage(c, target, "/home", []string{"/script.js"})
+		if p.target != target || p.document != want+"/home" || p.assets[want+"/script.js"] != "/script.js" {
+			t.Fatal("browser URL and approved transport origin do not agree")
+		}
+	}
+}
+
 func TestScopedRequests(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
