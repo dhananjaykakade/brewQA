@@ -37,7 +37,10 @@ for (const dir of packages) {
 for (const filename of readdirSync('.github/workflows')) {
   const workflow = parse(read('.github/workflows/' + filename));
   assert.deepEqual(workflow.permissions, { contents: 'read' });
-  assert.ok('pull_request' in workflow.on && workflow.on.push.branches.includes('main'));
+  assert.ok(workflow.on.push.branches.includes('main'));
+  for (const event of ['opened', 'synchronize', 'reopened', 'edited']) {
+    assert.ok(workflow.on.pull_request?.types?.includes(event), 'Missing PR trigger ' + event);
+  }
   for (const job of Object.values(workflow.jobs)) {
     for (const step of job.steps) {
       if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$/, 'Pin actions by full SHA');
