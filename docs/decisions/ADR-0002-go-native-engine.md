@@ -1,6 +1,6 @@
 # ADR 0002 • Native Go engine
 
-**Status** Accepted for the design. The runner remains unimplemented.
+**Status** Accepted for the design. The first CLI uses the Go standard library for flags, project inspection and loopback HTTP.
 
 ## Context
 

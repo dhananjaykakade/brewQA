@@ -1,0 +1,113 @@
+// Package httpcheck sends one direct, bounded GET to an explicitly chosen loopback origin.
+package httpcheck
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	deadline       = 5 * time.Second
+	maxHeaderBytes = 64 << 10
+	maxPathBytes   = 2048
+)
+
+type Result struct {
+	Outcome    string `json:"outcome"`
+	Code       string `json:"code,omitempty"`
+	Expected   int    `json:"expectedStatus"`
+	Actual     int    `json:"actualStatus,omitempty"`
+	DurationMS int64  `json:"durationMs"`
+}
+
+var validPath = regexp.MustCompile(`^/[A-Za-z0-9._~/-]*$`)
+
+func endpoint(target, route string) (address, host string) {
+	u, err := url.Parse(target)
+	if err != nil || u.Scheme != "http" || u.User != nil || strings.ContainsAny(target, "?#") ||
+		(u.Path != "" && u.Path != "/") || u.RawPath != "" || u.Opaque != "" {
+		return "", ""
+	}
+	ip := u.Hostname()
+	switch ip {
+	case "localhost":
+		ip = "127.0.0.1"
+	case "127.0.0.1", "::1":
+	default:
+		return "", ""
+	}
+	port, err := strconv.Atoi(u.Port())
+	if err != nil || port < 1 || port > 65535 || strconv.Itoa(port) != u.Port() {
+		return "", ""
+	}
+	if u.Host != net.JoinHostPort(u.Hostname(), u.Port()) || len(route) > maxPathBytes || !validPath.MatchString(route) || strings.Contains(route, "//") {
+		return "", ""
+	}
+	for part := range strings.SplitSeq(route, "/") {
+		if part == ".." || part == "." {
+			return "", ""
+		}
+	}
+	// Preserve the approved Host header, but never resolve a hostname or use a proxy.
+	return "http://" + net.JoinHostPort(ip, u.Port()) + route, u.Host
+}
+
+func Run(parent context.Context, target, route string, expected int) (result Result) {
+	start := time.Now()
+	defer func() { result.DurationMS = time.Since(start).Milliseconds() }()
+	result.Expected = expected
+	result.Outcome = "BLOCKED"
+	if expected < 200 || expected > 599 {
+		result.Code = "INVALID_EXPECTATION"
+		return
+	}
+	address, host := endpoint(target, route)
+	if address == "" {
+		result.Code = "TARGET_DENIED"
+		return
+	}
+	ctx, cancel := context.WithTimeout(parent, deadline)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		result.Code = "TARGET_DENIED"
+		return
+	}
+	req.Host = host
+	req.Header.Set("User-Agent", "BrewQA/0.1 (local check)")
+	transport := &http.Transport{DisableKeepAlives: true, DisableCompression: true, MaxResponseHeaderBytes: maxHeaderBytes}
+	defer transport.CloseIdleConnections()
+	// A single RoundTrip returns redirects as responses. Never follow Location or consume the body.
+	response, err := transport.RoundTrip(req)
+	if err != nil {
+		result.Outcome = "ERROR"
+		switch {
+		case errors.Is(ctx.Err(), context.Canceled):
+			result.Code = "CANCELLED"
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			result.Code = "TEST_TIMEOUT"
+		default:
+			result.Code = "HTTP_UNAVAILABLE"
+		}
+		return
+	}
+	result.Actual = response.StatusCode
+	if err := response.Body.Close(); err != nil {
+		result.Outcome = "ERROR"
+		result.Code = "RESPONSE_CLOSE"
+		return
+	}
+	result.Outcome = "PASS"
+	if result.Actual != expected {
+		result.Outcome = "FAIL"
+		result.Code = "STATUS_MISMATCH"
+	}
+	return
+}

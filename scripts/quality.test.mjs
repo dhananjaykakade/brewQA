@@ -29,6 +29,17 @@ test('Conventional Commit checks apply only to the subject', (t) => {
   assert.equal(policy('message', file), 1);
 });
 
+test('PR titles require a conventional subject even when a work branch is valid', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'brewqa-title-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const file = join(directory, 'pr-title.txt');
+  assert.equal(policy('branch', 'feat/local-discovery'), 0);
+  writeFileSync(file, 'Feat/local discovery\n');
+  assert.equal(policy('message', file), 1);
+  writeFileSync(file, 'feat(local-discovery): add local discovery support\n');
+  assert.equal(policy('message', file), 0);
+});
+
 test('secret checks flag key material and evidence without rejecting templates', () => {
   assert.ok(suspicious('app/.env.local', ''));
   assert.ok(suspicious('engine/.brewqa/runs/report.json', '{}'));

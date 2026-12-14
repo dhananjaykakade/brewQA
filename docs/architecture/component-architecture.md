@@ -1,6 +1,6 @@
 # Component architecture
 
-Keep one Go module. Add packages with their first working implementation and tests.
+The development CLI calls `doctor`, `discovery` and `httpcheck` directly. The table describes the longer-term design. Keep one Go module. Add packages with their first working implementation and tests.
 
 | Planned component              | Owns                                                        | Boundary                                                                         |
 | ------------------------------ | ----------------------------------------------------------- | -------------------------------------------------------------------------------- |

@@ -1,0 +1,181 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/dhananjaykakade/brewQA/engine/internal/discovery"
+	"github.com/dhananjaykakade/brewQA/engine/internal/doctor"
+	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
+)
+
+const (
+	version           = "0.1.0-dev"
+	inspectionTimeout = 10 * time.Second
+	usage             = `BrewQA — local web project checks
+
+  brewqa doctor [--root DIR] [--json]
+  brewqa discover [--root DIR] [--json]
+  brewqa espresso --target http://127.0.0.1:PORT [--path /] [--expect 200] [--json]
+  brewqa --version
+
+Doctor and discover never start your app. Espresso makes one GET to an authorized
+local test server. Use an explicit port and a literal path. Redirects stop the check.
+Exit codes: 0 completed, 1 assertion failed, 2 blocked, unavailable or invalid.`
+)
+
+type output struct {
+	Version      string               `json:"version"`
+	Command      string               `json:"command"`
+	Error        string               `json:"error,omitempty"`
+	Capabilities *doctor.Capabilities `json:"capabilities,omitempty"`
+	Project      *discovery.Project   `json:"project,omitempty"`
+	Result       *httpcheck.Result    `json:"result,omitempty"`
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
+}
+
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" ||
+		(len(args) == 2 && (args[1] == "--help" || args[1] == "-h")) {
+		return emit(stdout, usage, 0)
+	}
+	if len(args) == 1 && args[0] == "--version" {
+		return emit(stdout, "brewqa "+version, 0)
+	}
+	jsonMode := slices.Contains(args, "--json") || slices.Contains(args, "--json=true")
+	result := execute(ctx, args, &jsonMode)
+	code := 0
+	if result.Error != "" {
+		code = 2
+	}
+	if result.Result != nil {
+		switch result.Result.Outcome {
+		case "PASS":
+			code = 0
+		case "FAIL":
+			code = 1
+		default:
+			code = 2
+		}
+	}
+	if jsonMode {
+		data, err := json.Marshal(result)
+		if err != nil {
+			return emit(stderr, "OUTPUT_ERROR", 2)
+		}
+		return emit(stdout, string(data), code)
+	}
+	if result.Error != "" {
+		return emit(stderr, "BrewQA: "+result.Error+" (see brewqa --help)", code)
+	}
+	return emit(stdout, result.text(), code)
+}
+
+func emit(w io.Writer, s string, code int) int {
+	if _, err := fmt.Fprintln(w, s); err != nil {
+		return 2
+	}
+	return code
+}
+
+func execute(ctx context.Context, args []string, jsonMode *bool) output {
+	out := output{Version: version, Command: "unknown"}
+	command := args[0]
+	if command != "doctor" && command != "discover" && command != "espresso" {
+		out.Error = "UNKNOWN_COMMAND"
+		return out
+	}
+	out.Command = command
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
+	flags.SetOutput(io.Discard) // An invalid argument can contain private input.
+	flags.BoolVar(jsonMode, "json", *jsonMode, "print JSON")
+	var rootDir, target, route string
+	var status int
+	if command == "espresso" {
+		flags.StringVar(&target, "target", "", "approved loopback origin")
+		flags.StringVar(&route, "path", "/", "literal request path")
+		flags.IntVar(&status, "expect", 200, "expected status")
+	} else {
+		flags.StringVar(&rootDir, "root", ".", "project directory")
+	}
+	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 {
+		out.Error = "INVALID_ARGUMENTS"
+		return out
+	}
+	if command == "espresso" {
+		result := httpcheck.Run(ctx, target, route, status)
+		out.Result = &result
+		return out
+	}
+	root, err := os.OpenRoot(rootDir)
+	if err != nil {
+		out.Error = "ROOT_UNAVAILABLE"
+		return out
+	}
+	if command == "doctor" {
+		checks := doctor.Check()
+		out.Capabilities = &checks
+	} else {
+		limited, cancel := context.WithTimeout(ctx, inspectionTimeout)
+		defer cancel()
+		project, err := discovery.Inspect(limited, root)
+		if err != nil {
+			if limited.Err() != nil {
+				out.Error = "INSPECTION_INTERRUPTED"
+			} else {
+				out.Error = err.Error()
+			}
+		} else {
+			out.Project = &project
+		}
+	}
+	if err := root.Close(); err != nil && out.Error == "" {
+		out.Error = "ROOT_CLOSE_ERROR"
+	}
+	return out
+}
+
+func (o output) text() string {
+	if c := o.Capabilities; c != nil {
+		browser := c.Browser
+		if browser == "" {
+			browser = "not found"
+		}
+		text := fmt.Sprintf("BrewQA %s | %s/%s\nProject directory opened\nNode: %t  npm: %t  pnpm: %t  Git: %t\nBrowser executable: %s (not launched)", version, c.OS, c.Arch, c.Node, c.NPM, c.PNPM, c.Git, browser)
+		if len(c.Warnings) > 0 {
+			text += "\nWarnings: " + strings.Join(c.Warnings, ", ")
+		}
+		return text
+	}
+	if p := o.Project; p != nil {
+		var b strings.Builder
+		fmt.Fprintf(&b, "Framework: %s\nScripts: %s\nCandidate routes (untested): %d", p.Framework, strings.Join(p.Scripts, ", "), len(p.Routes))
+		for _, route := range p.Routes {
+			fmt.Fprintf(&b, "\n  %s %s", route.Kind, route.Path)
+		}
+		if len(p.Gaps) > 0 {
+			fmt.Fprintf(&b, "\nCoverage limits: %s", strings.Join(p.Gaps, ", "))
+		}
+		return b.String()
+	}
+	r := o.Result
+	actual := "no response"
+	if r.Actual != 0 {
+		actual = fmt.Sprint(r.Actual)
+	}
+	return strings.TrimSpace(fmt.Sprintf("%s  GET expected %d, received %s (%d ms)  %s", r.Outcome, r.Expected, actual, r.DurationMS, r.Code))
+}
