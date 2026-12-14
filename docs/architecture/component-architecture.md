@@ -1,6 +1,6 @@
 # Component architecture
 
-The CLI calls `doctor`, `discovery`, `plan` and `httpcheck`. The plan package handles approval checks, retest selection, sequential dependency order and verdicts. All HTTP modes use the same loopback transport. The `evidence` package stores bounded local records and renders offline reports. The table describes the longer-term design. Keep one Go module. Add packages with their first working implementation and tests.
+The CLI calls `doctor`, `discovery`, `plan` and `httpcheck`. The plan package handles approval checks, retest selection, sequential dependency order and verdicts. The `browser` package drives a fresh headless Chromium process through private pipes. It uses the same loopback GET transport as HTTP checks. The `evidence` package stores bounded local records and renders offline reports. The table describes the longer-term design. Keep one Go module. Add packages with their first working implementation and tests.
 
 | Planned component              | Owns                                                        | Boundary                                                                         |
 | ------------------------------ | ----------------------------------------------------------- | -------------------------------------------------------------------------------- |

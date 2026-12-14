@@ -1,6 +1,6 @@
+import { browserPlanSchema, planSchema } from '../dist/plan.js';
 import Ajv from 'ajv';
 import assert from 'node:assert/strict';
-import { planSchema } from '../dist/plan.js';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { z } from 'zod';
@@ -14,6 +14,34 @@ function verify(value, expected) {
 }
 
 test('the blueprint fixture is accepted in both formats', () => verify(input, true));
+
+test('browser steps are typed, bounded and separate from HTTP v1', () => {
+  const example = JSON.parse(readFileSync('examples/americano-browser.v1.1.json', 'utf8'));
+  const schema = new Ajv({ strict: true }).compile(
+    z.toJSONSchema(browserPlanSchema, { target: 'draft-7' }),
+  );
+  function verifyBrowser(plan, ok) {
+    assert.equal(browserPlanSchema.safeParse(plan).success, ok);
+    assert.equal(schema(plan), ok);
+  }
+  verifyBrowser(example, true);
+  verify(example, false);
+  verifyBrowser(input, false);
+  verifyBrowser({ ...example, target: 'http://example.test:4173' }, false);
+  const first = example.tasks[0];
+  for (const change of [
+    { steps: [] },
+    { steps: Array(13).fill(first.steps[0]) },
+    { steps: [{ action: 'evaluate', testId: 'name', value: 'arbitrary' }] },
+    { steps: [{ action: 'click', testId: 'a > b' }] },
+    { steps: [{ action: 'click', testId: 'name', value: 'ignored' }] },
+    { steps: [{ action: 'fill', testId: 'name' }] },
+    { assets: ['//outside.test/a.js'] },
+    { method: 'POST' },
+    { timeoutMs: 15001 },
+  ])
+    verifyBrowser({ ...example, tasks: [{ ...first, ...change }] }, false);
+});
 
 test('shared dependency example preserves the prerequisite and expected status', () => {
   const graph = JSON.parse(readFileSync('examples/espresso-dependencies.v1.json', 'utf8'));

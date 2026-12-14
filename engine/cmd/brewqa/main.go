@@ -28,7 +28,7 @@ const (
   brewqa discover [--root DIR] [--json]
   brewqa espresso --target http://127.0.0.1:PORT [--path /] [--expect 200] [--json]
   brewqa plan --root DIR --plan FILE.json [--json]
-  brewqa test --root DIR --plan FILE.json --target ORIGIN --approve SHA256 [--profile espresso] [--save] [--json]
+  brewqa test --root DIR --plan FILE.json --target ORIGIN --approve SHA256 [--save] [--json]
   brewqa retest --root DIR --plan FILE.json --target ORIGIN --approve SHA256 --run ID --only TASK [--only TASK...] [--save] [--json]
   brewqa --version
 
@@ -36,6 +36,8 @@ Doctor and discover never start your app. Espresso makes one GET to an authorize
 local test server. Use an explicit port and a literal path. Redirects stop the check.
 Plan previews every GET without contacting the app. Test requires the reviewed
 hash and exact loopback origin. Never approve a plan without reviewing it.
+For browser plans add --profile americano --browser chrome (or chromium or edge)
+to test or retest. This permits a temporary profile and the reviewed interactions.
 Retest runs selected checks and their prerequisites with the original assertions.
 Use --save to write a new local record under .brewqa/runs/ in the approved root.
 Exit codes: 0 completed, 1 required assertion failed, 2 incomplete or invalid, 3 review.`

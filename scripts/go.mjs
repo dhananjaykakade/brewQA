@@ -17,9 +17,13 @@ for (const file of files) {
 }
 
 if (!staged) {
+  if (process.env.GITHUB_ACTIONS === 'true') process.env.BREWQA_TEST_BROWSER = 'chrome';
   const go = (...args) => execFileSync('go', args, { cwd: 'engine', stdio: 'inherit' });
   go('vet', './...');
   go('test', '-count=1', './...');
+  if (process.env.BREWQA_TEST_BROWSER)
+    console.info('Verified the live Chromium interaction fixture and targeted retest.');
+  else console.info('Live Chromium fixture skipped. Set BREWQA_TEST_BROWSER=chrome to enable it.');
   go('build', './...');
   const output = mkdtempSync(join(tmpdir(), 'brewqa-check-'));
   try {
