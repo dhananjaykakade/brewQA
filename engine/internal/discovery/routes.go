@@ -24,8 +24,7 @@ type Route struct {
 	Dynamic bool   `json:"dynamic"`
 }
 
-func (p *Project) nextRoutes(ctx context.Context, root *os.Root) error {
-	remaining := maxEntries
+func (p *Project) nextRoutes(ctx context.Context, root *os.Root, remaining *int) error {
 	for _, kind := range []string{"app", "pages"} {
 		for _, base := range []string{kind, "src/" + kind} {
 			info, err := root.Lstat(base)
@@ -41,12 +40,17 @@ func (p *Project) nextRoutes(ctx context.Context, root *os.Root) error {
 				}
 				continue
 			}
-			if err := p.scan(ctx, root, kind, base, "", 0, &remaining); err != nil {
+			if err := p.scan(ctx, root, kind, base, "", 0, remaining); err != nil {
 				return err
 			}
 			break
 		}
 	}
+	p.sortRoutes()
+	return nil
+}
+
+func (p *Project) sortRoutes() {
 	slices.SortFunc(p.Routes, func(a, b Route) int {
 		if a.Path == b.Path {
 			return strings.Compare(a.Kind, b.Kind)
@@ -59,7 +63,6 @@ func (p *Project) nextRoutes(ctx context.Context, root *os.Root) error {
 		p.gap("DUPLICATE_ROUTE")
 	}
 	slices.Sort(p.Gaps)
-	return nil
 }
 
 func (p *Project) scan(ctx context.Context, root *os.Root, router, base, rel string, depth int, remaining *int) error {

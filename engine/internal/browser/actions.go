@@ -18,13 +18,39 @@ const inspectElement = `function (id, action, value, phase, approvedURL) {
   el.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
   const rect = el.getBoundingClientRect();
   if (!rect.width || !rect.height) return {state:'hidden'};
+  if (action === 'expectVisible') return {state:'ready'};
+  if (action === 'expectChecked') {
+    if (!(el instanceof HTMLInputElement && ['checkbox','radio'].includes(el.type))) return {state:'denied'};
+    return {state:String(el.checked)===value && !el.indeterminate ? 'ready':'checked'};
+  }
+  if (action === 'expectValue') {
+    if (!(safeInput() || (el instanceof HTMLSelectElement && !el.multiple))) return {state:'denied'};
+    return {state:el.value===value ? 'ready':'input'};
+  }
   if (action === 'expectText') return {state:el.innerText.trim() === value ? 'ready' : 'text'};
   if (el.matches(':disabled') || el.closest('[aria-disabled="true"]')) return {state:'disabled'};
   const x = rect.left + rect.width/2, y = rect.top + rect.height/2;
   if (!el.contains(document.elementFromPoint(x,y))) return {state:'covered'};
+  if (action === 'follow') {
+    if (!(el instanceof HTMLAnchorElement) || !el.hasAttribute('href') ||
+        el.href !== location.origin + value || (el.target && el.target !== '_self') ||
+        el.hasAttribute('download') || el.hasAttribute('ping') ||
+        document.querySelector('base[target]')) return {state:'denied'};
+    return {state:'ready',x,y};
+  }
+  if (action === 'select') {
+    if (!(el instanceof HTMLSelectElement) || el.multiple) return {state:'denied'};
+    if (phase==='verify') return {state:el.value===value ? 'ready':'input'};
+    const options = Array.from(el.options).filter(o => o.value===value);
+    if (options.length>1) return {state:'ambiguous'};
+    if (!options.length || options[0].matches(':disabled')) return {state:'option'};
+    el.value=value;
+    for (const type of ['input','change']) el.dispatchEvent(new Event(type,{bubbles:true}));
+    return {state:'ready'};
+  }
   if (action === 'click') {
     if (!(el instanceof HTMLButtonElement && (el.type === 'button' || !el.form)) &&
-        !(el instanceof HTMLInputElement && el.type === 'checkbox')) return {state:'denied'};
+        !(el instanceof HTMLInputElement && ['checkbox','radio'].includes(el.type))) return {state:'denied'};
     return {state:'ready', x, y};
   }
   function safeInput() {
@@ -82,7 +108,7 @@ func (p *page) wait(step Step, phase string) (point, error) {
 		}
 		if time.Now().After(deadline) {
 			code := map[string]string{"hidden": "ELEMENT_HIDDEN", "disabled": "ELEMENT_DISABLED", "missing": "ELEMENT_MISSING",
-				"covered": "ELEMENT_COVERED", "text": "TEXT_MISMATCH", "input": "INPUT_MISMATCH"}[pos.State]
+				"covered": "ELEMENT_COVERED", "text": "TEXT_MISMATCH", "input": "INPUT_MISMATCH", "option": "OPTION_UNAVAILABLE", "checked": "CHECKED_MISMATCH"}[pos.State]
 			if code == "" {
 				return point{}, errProtocol
 			}
@@ -108,15 +134,25 @@ func (p *page) perform(step Step) error {
 		}
 		_, err = p.wait(step, "verify")
 		return err
-	case "click":
+	case "select":
+		_, err = p.wait(step, "verify")
+		return err
+	case "click", "follow":
 		for _, kind := range []string{"mousePressed", "mouseReleased"} {
+			if step.Action == "follow" && kind == "mouseReleased" {
+				p.pending = p.origin + *step.Value
+				p.loaded = false
+			}
 			if err := p.call("Input.dispatchMouseEvent", params{
 				"type": kind, "x": pos.X, "y": pos.Y, "button": "left", "clickCount": 1,
 			}, nil); err != nil {
 				return err
 			}
 		}
-	case "expectText":
+		if step.Action == "follow" {
+			return p.awaitDocument()
+		}
+	case "expectText", "expectVisible", "expectValue", "expectChecked":
 	default:
 		return problem{"BLOCKED", "BROWSER_ACTION_DENIED"}
 	}

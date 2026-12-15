@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "1.2",
+  "planId": "preferences",
+  "profile": "americano",
+  "target": "http://127.0.0.1:4173",
+  "tasks": [
+    {
+      "id": "customize",
+      "kind": "browser",
+      "method": "GET",
+      "path": "/menu",
+      "expect": {
+        "status": 200
+      },
+      "timeoutMs": 15000,
+      "dependsOn": [],
+      "required": true,
+      "steps": [
+        {
+          "action": "expectVisible",
+          "testId": "options"
+        },
+        {
+          "action": "follow",
+          "testId": "options",
+          "value": "/options"
+        },
+        {
+          "action": "select",
+          "testId": "blend",
+          "value": "decaf"
+        },
+        {
+          "action": "expectValue",
+          "testId": "blend",
+          "value": "decaf"
+        },
+        {
+          "action": "click",
+          "testId": "milk"
+        },
+        {
+          "action": "expectChecked",
+          "testId": "milk",
+          "value": "true"
+        },
+        {
+          "action": "expectText",
+          "testId": "summary",
+          "value": "Decaf with milk"
+        }
+      ]
+    }
+  ]
+}

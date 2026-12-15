@@ -1,0 +1,20 @@
+{
+  "name": "brewqa-local",
+  "interface": {
+    "displayName": "BrewQA local"
+  },
+  "plugins": [
+    {
+      "name": "brewqa",
+      "source": {
+        "source": "local",
+        "path": "./plugins/brewqa"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

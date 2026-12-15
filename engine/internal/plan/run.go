@@ -43,7 +43,16 @@ func Run(parent context.Context, req Request) (report evidence.Report, err error
 			err = errors.New("ROOT_CLOSE_ERROR")
 		}
 	}()
-	review, err := load(root, req.File)
+	return RunRoot(parent, root, req, nil)
+}
+
+// RunRoot executes in an already pinned workspace. The optional callback sees
+// completed, redacted results only and must not block the scheduler.
+func RunRoot(parent context.Context, root *os.Root, req Request, progress func(evidence.TaskResult)) (report evidence.Report, err error) {
+	if req.Approved == "" || req.Target == "" {
+		return report, errors.New("APPROVAL_REQUIRED")
+	}
+	review, err := LoadRoot(root, req.File)
 	if err != nil {
 		return report, err
 	}
@@ -84,7 +93,7 @@ func Run(parent context.Context, req Request) (report evidence.Report, err error
 			}
 		}()
 	}
-	if err := execute(parent, req, tasks, order, writer, &report); err != nil {
+	if err := execute(parent, req, tasks, order, writer, &report, progress); err != nil {
 		return evidence.Report{}, err
 	}
 	if writer != nil {
@@ -95,7 +104,7 @@ func Run(parent context.Context, req Request) (report evidence.Report, err error
 	return report, nil
 }
 
-func execute(parent context.Context, req Request, tasks map[string]Task, order []string, writer *evidence.Writer, report *evidence.Report) error {
+func execute(parent context.Context, req Request, tasks map[string]Task, order []string, writer *evidence.Writer, report *evidence.Report, progress func(evidence.TaskResult)) error {
 	ctx, cancel := context.WithTimeout(parent, runBudget)
 	defer cancel()
 	passed := map[string]bool{}
@@ -105,6 +114,9 @@ func execute(parent context.Context, req Request, tasks map[string]Task, order [
 		row.Result = check(ctx, req.Target, task, passed, &row)
 		passed[id] = row.Outcome == "PASS"
 		report.Results = append(report.Results, row)
+		if progress != nil {
+			progress(row)
+		}
 		if writer != nil {
 			if err := writer.Record(row); err != nil {
 				return err

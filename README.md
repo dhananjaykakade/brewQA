@@ -4,7 +4,11 @@
 
 BrewQA is a local-first testing toolkit in development. An AI assistant can propose checks for a web app. A Go runner in the authorized workspace verifies approved checks and can retain local evidence. The design requires no BrewQA account, paid model API or hosted browser.
 
-**Current stage** The native CLI inspects a local web project and runs reviewed Espresso HTTP plans against one loopback test server. A plan can check up to 16 routes in dependency order. The [Next.js site](apps/web/README.md) includes a replayable greeting test, CLI documentation and a local report viewer. The [Chromium runner](engine/README.md#test-a-chromium-interaction) can fill fields, click buttons and check the displayed text. MCP and npm distribution are planned.
+**Current stage** The native CLI inspects web projects and workspace packages and runs reviewed Espresso HTTP plans against one loopback test server. A plan can check up to 16 routes in dependency order. The [Next.js site](apps/web/README.md) includes a replayable greeting test, CLI documentation and a local report viewer. The [Chromium runner](engine/README.md#test-a-chromium-interaction) can fill fields, follow reviewed links, select options and verify text and control state. The [local MCP server](docs/integrations/mcp.md) shares the same test engine. npm distribution is planned.
+
+## Use an assistant
+
+[Generate a Codex plugin or settings for Claude Code, Cursor and Gemini CLI](plugins/README.md). Start with read-only discovery. Enable execution only for an operator-reviewed local plan. Codex has a reproducible host smoke test. The other three configurations have transport tests and await native client verification.
 
 ## Start here
 

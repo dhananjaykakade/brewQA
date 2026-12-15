@@ -1,14 +1,25 @@
-# Local MCP design
+# Local MCP tools
 
-Use the official Go MCP SDK over stdio for the initial transport. Keep stdout exclusive to protocol messages and route diagnostics to stderr. No MCP server ships in this foundation.
+Run `brewqa mcp --root DIR` as a child process. The [assistant setup guide](../../plugins/README.md) generates configurations for four clients. The server opens the root once. A tool cannot switch roots, set launch flags, run shell commands, start an application, or open a listening socket.
 
-| Planned operation | Contract                                                         |
-| ----------------- | ---------------------------------------------------------------- |
-| doctor, discover  | Report tool availability and an approved workspace manifest      |
-| plan              | Validate the draft, return normalized hash and missing approvals |
-| run               | Accept a verified plan identifier and return a run ID            |
-| status, cancel    | Provide progress or terminate owned work safely                  |
-| failures, report  | Return bounded, redacted findings and local references           |
-| retest            | Link a new run to approved prior assertions                      |
+The Go standard library implements the [stdio lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) and [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) subset. The Go SDK was unavailable for offline verification. This implementation keeps a single module with no new dependencies. Revisit the official SDK before adding more transports or capabilities.
 
-Keep authorization in the same policy implementation as the CLI. Handle client disconnects and partial results. A remote planning experiment needs a separate decision and must never launch local processes or fetch arbitrary URLs.
+Send newline-delimited JSON-RPC 2.0, one message per line. Initialize and send `notifications/initialized` before calling tools. The tools server negotiates 2025-11-25, 2025-06-18, 2025-03-26 or 2024-11-05. Only protocol responses go to stdout. Requests and encoded result data are bounded at 128 KiB each. Duplicate keys, unknown tool arguments and malformed input are rejected. Operational errors use `isError`. A failed assertion is a test result.
+
+| Tool            | Arguments and result                                                                                                                            |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| brewqa_doctor   | No arguments. Reports local capabilities, execution and save permissions, browser grant.                                                        |
+| brewqa_discover | No arguments. Inspects the pinned workspace with a ten-second deadline.                                                                         |
+| brewqa_plan     | Relative `file`. Returns the reviewed document, expected outcomes, order and SHA-256. This can include synthetic input.                         |
+| brewqa_run      | `file`, `target`, `approve`, `profile` and the permitted `browser` for Americano. Optional `save` defaults to false. Returns a session `jobId`. |
+| brewqa_status   | `jobId`. Poll for completion, completed count, verdict and saved run ID. A start acknowledgement does not mean approval or success.             |
+| brewqa_cancel   | `jobId`. Requests cancellation. Poll for shutdown and check the resulting verdict.                                                              |
+| brewqa_report   | `jobId`. Read a finished redacted report with at most sixteen results.                                                                          |
+| brewqa_failures | `jobId`. Read all non-passing results, including blocked checks.                                                                                |
+| brewqa_retest   | Run arguments plus the prior saved `runId` and a nonempty `only` array of task IDs. Returns a new job ID.                                       |
+
+## Execution grants
+
+By default the session cannot run checks. The operator can pin `--target ORIGIN --approve SHA256` when launching the server. Browser runs also require `--browser chrome`, `chromium` or `edge`. Evidence writes need both `--allow-save` at startup and `save: true` on that call. Giving a digest to a tool alone never enables execution. Use a disposable local test service and synthetic data. The host may transmit tool results to its model provider.
+
+The shared [plan engine](../../engine/internal/plan/run.go) validates a fresh file under the pinned root for every job. It enforces origin, hash, profile, browser, dependencies and original retest scope. One job can run at a time, with a 30-second execution budget. The last eight jobs remain in memory until the process exits. Use the saved run ID for retesting across sessions. End of input cancels the active job and waits for cleanup. An interrupted client should reconnect and inspect saved evidence before assuming completion.

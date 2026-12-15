@@ -25,6 +25,20 @@ Use the [browser example](../../packages/contracts/examples/americano-browser.v1
 - Optional `assets` name up to 16 distinct additional paths on the same origin. The HTTP path policy applies to every path. No queries or fragments. Limit each resource to 2 MiB and each task to 32 intercepted requests and 8 MiB of content.
 - The original SHA-256 algorithm also covers the browser steps and asset order. The browser name is a separate launch permission. Browser results add `browser`, `steps` and, on a step error, one-based `failedStep`. These fields are omitted on HTTP results to preserve existing summary checksums. A retest must use the saved browser name.
 
+## Americano 1.2
+
+The [two-page example](../../packages/contracts/examples/americano-journey.v1.2.json) uses a separate `journeyPlanSchema` and retains the size, timeout, dependency, origin and asset limits of 1.1. All limits apply to the whole journey, including subsequent pages. The new version adds these actions to fill, click and expectText.
+
+| Action        | Input and behavior                                                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| follow        | Match a visible link by testId. The value is the exact next path on the approved origin. Accept one top-level document or matching same-document transition. |
+| select        | Set one enabled option by its exact synthetic value, emit input and change events, and check the resulting value.                                            |
+| expectVisible | Require a visible element. Omit value.                                                                                                                       |
+| expectValue   | Check a supported text field or single select against an exact value.                                                                                        |
+| expectChecked | Compare a radio or checkbox with the string `true` or `false`.                                                                                               |
+
+End a journey with an assertion. Preserve the original 1.0 and 1.1 readers and hashes. To migrate, change the version, add the approved actions and preview the new digest. Existing reports do not authorize a new version. Result fields and the summary format remain unchanged. Schema validation describes structure. The Go engine checks paths, step order and runtime permissions.
+
 ## Local run records
 
 The Espresso plan contract and its hash are unchanged. The CLI report adds `totalTasks` and, when applicable, `runId`, `retestOf` and `selected`. Only a saved run receives a new ID. The selected IDs describe the explicit request. Results include freshly executed prerequisites and blocked tasks in execution order.

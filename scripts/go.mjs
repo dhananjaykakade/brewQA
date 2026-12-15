@@ -53,6 +53,10 @@ if (!staged) {
       throw new Error('The CLI did not produce the expected dependency preview.');
     }
     console.info('Verified offline plan preview.');
+    execFileSync(process.execPath, ['scripts/agents.mjs', cli, output], {
+      stdio: 'inherit',
+      timeout: 90000,
+    });
   } finally {
     rmSync(output, { recursive: true, force: true });
   }

@@ -27,7 +27,7 @@ func Supported(name string) bool {
 
 // Valid rejects unknown actions, missing assertions and ambiguous asset scopes.
 func Valid(target, route string, assets []string, steps []Step) bool {
-	if !httpcheck.Allowed(target, route) || len(assets) > 16 || len(steps) == 0 || len(steps) > 12 || steps[len(steps)-1].Action != "expectText" {
+	if !httpcheck.Allowed(target, route) || len(assets) > 16 || len(steps) == 0 || len(steps) > 12 || !assertion(steps[len(steps)-1].Action) {
 		return false
 	}
 	seen := map[string]bool{route: true}
@@ -37,19 +37,49 @@ func Valid(target, route string, assets []string, steps []Step) bool {
 		}
 		seen[path] = true
 	}
+	current := route
 	for _, step := range steps {
 		if !testID.MatchString(step.TestID) {
 			return false
 		}
 		switch step.Action {
-		case "click":
+		case "click", "expectVisible":
 			if step.Value != nil {
 				return false
 			}
-		case "fill", "expectText":
+		case "follow":
+			if step.Value == nil || !httpcheck.Allowed(target, *step.Value) || *step.Value == current || (seen[*step.Value] && *step.Value != route) {
+				return false
+			}
+			current = *step.Value
+		case "expectChecked":
+			if step.Value == nil || (*step.Value != "true" && *step.Value != "false") {
+				return false
+			}
+		case "fill", "select", "expectValue", "expectText":
 			if step.Value == nil || !literal.MatchString(*step.Value) || strings.TrimSpace(*step.Value) == "" {
 				return false
 			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func assertion(action string) bool {
+	switch action {
+	case "expectText", "expectVisible", "expectChecked", "expectValue":
+		return true
+	}
+	return false
+}
+
+// ValidLegacy preserves the 1.1 action vocabulary and review hashes.
+func ValidLegacy(steps []Step) bool {
+	for _, s := range steps {
+		switch s.Action {
+		case "click", "fill", "expectText":
 		default:
 			return false
 		}
@@ -84,6 +114,7 @@ func Run(parent context.Context, name, target, route string, assets []string, st
 		result.Actual = page.status
 		for i, step := range steps {
 			if err := page.perform(step); err != nil {
+				result.Actual = page.status
 				failedStep = i + 1
 				return err
 			}

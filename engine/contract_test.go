@@ -39,6 +39,28 @@ func TestAmericanoBrowserExample(t *testing.T) {
 	}
 }
 
+func TestJourneyContract(t *testing.T) {
+	const name = "packages/contracts/examples/americano-journey.v1.2.json"
+	review, err := plan.Load("..", name)
+	if err != nil || review.Hash != "6dfc25423ff8a93df369bede62ebbd1c0f64c44e127d21430ddb03b85efb6892" {
+		t.Fatal(review.Hash, err)
+	}
+	data, err := os.ReadFile(filepath.Join("..", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for _, pair := range [][2]string{{"1.2", "1.1"}, {"/options", "/../other"}, {"/options", "/menu"}, {"/options", "//other.invalid"}, {"expectText", "select"}, {`"true"`, `"yes"`}, {"expectVisible", "follow"}} {
+		mutated := bytes.Replace(data, []byte(pair[0]), []byte(pair[1]), 1)
+		if err := os.WriteFile(filepath.Join(dir, "invalid.json"), mutated, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := plan.Load(dir, "invalid.json"); err == nil {
+			t.Errorf("accepted %v", pair)
+		}
+	}
+}
+
 func TestEspressoContractExample(t *testing.T) {
 	review, err := plan.Load("..", "packages/contracts/examples/espresso-http.v1.json")
 	if err != nil {
