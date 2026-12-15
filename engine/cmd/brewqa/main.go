@@ -36,10 +36,13 @@ const (
 
 Doctor and discover never start your app. Espresso makes one GET to an authorized
 local test server. Use an explicit port and a literal path. Redirects stop the check.
-Plan previews every GET without contacting the app. Test requires the reviewed
+Plan previews the checks without contacting the app. Test requires the reviewed
 hash and exact loopback origin. Never approve a plan without reviewing it.
 For browser plans add --profile americano --browser chrome (or chromium or edge)
 to test or retest. This permits a temporary profile and the reviewed interactions.
+For app plans add --profile americano and explicitly approve the required actions
+  --allow-build --allow-start --allow-auth --allow-write
+Build and startup also require --node ABSOLUTE_PATH. MCP accepts the same action grants.
 Retest runs selected checks and their prerequisites with the original assertions.
 Use --save to write a new local record under .brewqa/runs/ in the approved root.
 Exit codes: 0 completed, 1 required assertion failed, 2 incomplete or invalid, 3 review.`

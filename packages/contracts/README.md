@@ -8,4 +8,6 @@ The [Americano 1.1 fixture](examples/americano-browser.v1.1.json) uses the separ
 
 The [Americano 1.2 journey](examples/americano-journey.v1.2.json) adds approved navigation, option selection and state assertions. Use `journeyPlanSchema`, `AmericanoJourneyPlan` and the generated `dist/americano-journey.v1.2.schema.json`.
 
+The [application suite](examples/americano-app.v1.3.json) adds build, startup, API and session tasks alongside browser checks. Use `suitePlanSchema`, `AmericanoAppPlan` and `dist/americano-app.v1.3.schema.json`. Follow the [example guide](../../docs/testing/app-checks.md) to review and run the fixture.
+
 The [dependency example](examples/espresso-dependencies.v1.json) checks the home page before an expected 404. Both fixtures pass through the Go plan reader and the TypeScript validators. See [CLI limits and migration notes](../../docs/architecture/data-contracts.md) and the [cross-language test](../../engine/contract_test.go) before changing a schema or hash.

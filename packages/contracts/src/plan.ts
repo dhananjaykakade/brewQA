@@ -80,3 +80,102 @@ export const browserPlanSchema = browserSchema('1.1', interaction);
 export const journeyPlanSchema = browserSchema('1.2', journeyInteraction);
 export type AmericanoJourneyPlan = z.infer<typeof journeyPlanSchema>;
 export type AmericanoBrowserPlan = z.infer<typeof browserPlanSchema>;
+
+const scalar = z.union([z.boolean(), z.int(), z.string().regex(/^[ -~]{0,256}$/)]);
+const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
+const command = z.strictObject({
+  entry: z
+    .string()
+    .max(512)
+    .regex(
+      /^(?:(?!node_modules\/)[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}\/)*[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}\.mjs$/,
+    ),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  args: z.array(z.string().regex(/^(?!\/)(?!.*\.\.)[A-Za-z0-9_./=@+-]{1,128}$/)).max(16),
+});
+const shape = {
+  id: identifier,
+  dependsOn: z.array(identifier).max(15),
+  required: z.boolean(),
+  timeoutMs: z.int().positive().max(5000),
+};
+const response = z.strictObject({
+  status: z.union([z.int().min(200).max(299), z.int().min(400).max(599)]),
+  mediaType: z
+    .string()
+    .max(96)
+    .regex(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/)
+    .optional(),
+  headers: z
+    .array(z.strictObject({ name, value: z.string().regex(/^[ -~]{1,256}$/) }))
+    .min(1)
+    .max(8)
+    .optional(),
+  json: z
+    .array(
+      z.strictObject({
+        pointer: z.string().regex(/^(\/[A-Za-z0-9_.-]{1,64}){1,8}$/),
+        equals: scalar,
+      }),
+    )
+    .min(1)
+    .max(16)
+    .optional(),
+});
+const sessionAction = {
+  ...shape,
+  required: z.literal(true),
+  method: z.literal('POST'),
+  path: route,
+  expect: response.extend({ status: z.int().min(200).max(299) }),
+};
+const api = {
+  ...shape,
+  kind: z.literal('api'),
+  path: route,
+  session: identifier.optional(),
+  expect: response,
+};
+const program = { ...shape, required: z.literal(true), command };
+
+// The engine separately checks the dependency graph, entry bytes and operator grants.
+export const suitePlanSchema = z.strictObject({
+  schemaVersion: z.literal('1.3'),
+  planId: identifier,
+  profile: z.literal('americano'),
+  target: journeyPlanSchema.shape.target,
+  tasks: z
+    .array(
+      z.union([
+        z.strictObject({
+          ...program,
+          kind: z.literal('build'),
+          expect: z.strictObject({ exitCode: z.literal(0) }),
+          timeoutMs: z.int().positive().max(120000),
+        }),
+        z.strictObject({
+          ...program,
+          kind: z.literal('start'),
+          method: z.literal('GET'),
+          path: route,
+          expect: z.strictObject({ status: z.literal(200) }),
+          timeoutMs: z.int().positive().max(30000),
+        }),
+        z.strictObject({ ...sessionAction, kind: z.literal('login'), cookie: name }),
+        z.strictObject({ ...sessionAction, kind: z.literal('logout'), session: identifier }),
+        z.strictObject({ ...api, method: z.enum(['GET', 'DELETE']) }),
+        z.strictObject({
+          ...api,
+          method: z.enum(['POST', 'PUT', 'PATCH']),
+          body: z
+            .array(z.strictObject({ name, value: scalar }))
+            .min(1)
+            .max(16),
+        }),
+        journeyPlanSchema.shape.tasks.element.extend({ dependsOn: shape.dependsOn }),
+      ]),
+    )
+    .min(1)
+    .max(16),
+});
+export type AmericanoAppPlan = z.infer<typeof suitePlanSchema>;

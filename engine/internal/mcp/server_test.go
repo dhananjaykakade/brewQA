@@ -43,7 +43,7 @@ func TestTransport(t *testing.T) {
 	if !strings.Contains(responses[2], `"protocolVersion":"2025-06-18"`) || strings.Count(responses[3], `"inputSchema"`) != 9 || !strings.Contains(responses[4], "executionEnabled") {
 		t.Fatal("negotiation or tools missing")
 	}
-	for _, args := range [][]string{nil, {"--root", t.TempDir(), "--allow-save"}, {"--root", t.TempDir(), "--approve", strings.Repeat("a", 64), "--target", "https://example.invalid"}} {
+	for _, args := range [][]string{nil, {"--root", t.TempDir(), "--allow-save"}, {"--root", t.TempDir(), "--allow-auth"}, {"--root", t.TempDir(), "--allow-build", "--approve", strings.Repeat("b", 64), "--target", "http://localhost:4174"}, {"--root", t.TempDir(), "--approve", strings.Repeat("a", 64), "--target", "https://example.invalid"}} {
 		if err := Serve(t.Context(), args, "dev", io.NopCloser(strings.NewReader("")), io.Discard); err != invalid {
 			t.Error("invalid launch accepted")
 		}
@@ -198,6 +198,68 @@ func TestBusyCancelAndDisconnect(t *testing.T) {
 		waitJob(t, j)
 		if j.err != nil || j.report.Verdict != plan.Incomplete || j.report.Results[0].Code != "CANCELLED" {
 			t.Fatal(j.report, j.err)
+		}
+	}
+}
+
+func TestAppActionGrants(t *testing.T) {
+	var calls atomic.Int32
+	s, req := session(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "DELETE" {
+			t.Error("unexpected request")
+		}
+		calls.Add(1)
+		w.WriteHeader(204)
+	})
+	req.Profile = "americano"
+	req.Save = false
+	raw := `{"schemaVersion":"1.3","planId":"cleanup","target":"` + req.Target + `","profile":"americano","tasks":[{"id":"remove","method":"DELETE","kind":"api","path":"/fixture","expect":{"status":204},"timeoutMs":5000,"required":true,"dependsOn":[]}]}`
+	if err := s.root.WriteFile(req.File, []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := s.call(t.Context(), "brewqa_plan", req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.approved, s.target = preview.(plan.Review).Hash, req.Target
+	fields := fields{"file": json.RawMessage(`"plan.json"`), "profile": json.RawMessage(`"americano"`), "approve": json.RawMessage(`"` + s.approved + `"`), "target": json.RawMessage(`"` + s.target + `"`)}
+	for _, key := range []string{"node", "password", "write", "auth", "build", "start"} {
+		fields[key] = json.RawMessage(`"true"`)
+		if _, ok := arguments("brewqa_run", fields); ok {
+			t.Fatal("unsafe input", key)
+		}
+		fields[key] = json.RawMessage("true")
+		if key != "node" && key != "password" {
+			r, ok := arguments("brewqa_run", fields)
+			if !ok {
+				t.Fatal(key)
+			}
+			if _, err := s.call(t.Context(), "brewqa_run", r); err == nil || err.Error() != "SESSION_SCOPE_DENIED" {
+				t.Fatal(key, err)
+			}
+		}
+		delete(fields, key)
+	}
+	s.grants.Write = true
+	for _, allowed := range []bool{false, true} {
+		if allowed {
+			fields["write"] = json.RawMessage("true")
+		}
+		request, ok := arguments("brewqa_run", fields)
+		if !ok {
+			t.Fatal("invalid call")
+		}
+		if _, err := s.call(t.Context(), "brewqa_run", request); err != nil {
+			t.Fatal(err)
+		}
+		job := s.jobs[len(s.jobs)-1]
+		waitJob(t, job)
+		if !allowed {
+			if job.err == nil || job.err.Error() != "ACTION_APPROVAL_REQUIRED" || calls.Load() != 0 {
+				t.Fatal(job.err)
+			}
+		} else if job.err != nil || calls.Load() != 1 || job.report.Verdict != plan.Passed {
+			t.Fatal(job.err, job.report)
 		}
 	}
 }
