@@ -49,3 +49,9 @@ See [MCP operations](../docs/integrations/mcp.md) for arguments, job lifetimes a
 ## Application plans
 
 For [version 1.3](../docs/testing/app-checks.md), add only the required `--allow-build`, `--allow-start`, `--allow-auth` and `--allow-write` flags to the pinned configuration command. For build or startup the generator pins the absolute path of the Node executable running it. Review that path and the [per-call flags](../docs/integrations/mcp.md#execution-grants). Supply any test identity through the operator-managed server environment. Never store it in a plugin, project setting or prompt.
+
+## Plan drafts and visual checks
+
+In inspection mode ask the host assistant to propose checks using `brewqa_discover` and `brewqa_draft`. Hosts that support MCP prompts can start with `brewqa_generate_plan`. The [visual walkthrough](../docs/testing/visual-checks.md) includes a sample goal, tool input and the steps for reviewing a baseline.
+
+For an approved capture or comparison, add `--allow-screenshots` to the generator with the exact target, approved hash, browser and `--allow-save`. A run must also request `save: true` and `screenshots: true`. Keep images on the local machine. The tools return image hashes, counts and outcomes only.

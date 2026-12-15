@@ -23,6 +23,7 @@ type page struct {
 	assets                                   map[string]string
 	status, world, requests, bytes           int
 	loaded                                   bool
+	observe                                  bool
 }
 
 func newPage(c *client, target, route string, assets []string) *page {
@@ -52,6 +53,11 @@ func (p *page) open() error {
 	p.session = attached.SessionID
 	for _, method := range []string{"Page.enable", "Runtime.enable", "Log.enable", "Fetch.enable"} {
 		if err := p.call(method, params{}, nil); err != nil {
+			return err
+		}
+	}
+	if p.observe {
+		if err := p.configureViewport(); err != nil {
 			return err
 		}
 	}

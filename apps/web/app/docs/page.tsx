@@ -5,6 +5,7 @@ import { Code } from '../components/copy';
 import http from '@brewqa/contracts/example';
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import visualPlan from '../../../../packages/contracts/examples/americano-visual.v1.4.json';
 
 export const metadata: Metadata = { title: 'Documentation' };
 const planFile = 'packages/contracts/examples/americano-browser.v1.1.json';
@@ -25,6 +26,7 @@ export default function Docs() {
         <a href="#http">HTTP checks</a>
         <a href="#browser">Browser checks</a>
         <a href="#app">Login and APIs</a>
+        <a href="#visual">Visual checks</a>
         <a href="#reports">Reports and retests</a>
       </nav>
       <article>
@@ -132,6 +134,45 @@ export default function Docs() {
             </a>
             . Keep credentials out of the plan and chat. The runner sends the session cookie only on
             approved API steps.
+          </p>
+        </section>
+        <section id="visual">
+          <h2>Find visual regressions</h2>
+          <p>
+            Start the clean receipt example and review the plan. It marks a synthetic order ready
+            and checks the page for common layout, labeling and image issues.
+          </p>
+          <Code
+            label="Terminal 1 · Run from the repository root"
+            text="node fixtures/browser/serve.mjs clean"
+          />
+          <details>
+            <summary>Americano visual plan</summary>
+            <Code text={JSON.stringify(visualPlan, null, 2)} label="americano-visual.v1.4.json" />
+          </details>
+          <Code
+            label="Terminal 2 · Preview from engine"
+            text="go run ./cmd/brewqa plan --root .. --plan packages/contracts/examples/americano-visual.v1.4.json"
+          />
+          <p>
+            Review the visible content first. Saving a screenshot requires both <code>--save</code>{' '}
+            and <code>--allow-screenshots</code>. The PNG stays in the local run folder and can
+            contain private information.
+          </p>
+          <p>
+            Follow the{' '}
+            <a href="https://github.com/dhananjaykakade/brewQA/blob/main/docs/testing/visual-checks.md">
+              comparison walkthrough
+            </a>{' '}
+            to pin a baseline and spot a color change. The{' '}
+            <Link href="/reports">report viewer</Link> checks the image hashes before displaying the
+            files you choose.
+          </p>
+          <h3>Draft checks with your assistant</h3>
+          <p>
+            Give your assistant a local origin and expected behavior. Ask it to call{' '}
+            <code>brewqa_discover</code>, then <code>brewqa_draft</code>. Review the proposed paths,
+            assertions and missing coverage. The draft makes no requests and saves no files.
           </p>
         </section>
         <section id="reports">

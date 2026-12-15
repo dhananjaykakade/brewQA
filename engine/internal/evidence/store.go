@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
+	"github.com/dhananjaykakade/brewQA/engine/internal/visual"
 )
 
 const maxSummaryBytes = 64 << 10
@@ -27,12 +28,16 @@ var (
 )
 
 type TaskResult struct {
-	ID         string `json:"id"`
-	Required   bool   `json:"required"`
-	Kind       string `json:"kind,omitempty"`
-	Browser    string `json:"browser,omitempty"`
-	Steps      int    `json:"steps,omitempty"`
-	FailedStep int    `json:"failedStep,omitempty"`
+	ID         string         `json:"id"`
+	Required   bool           `json:"required"`
+	Kind       string         `json:"kind,omitempty"`
+	Browser    string         `json:"browser,omitempty"`
+	Steps      int            `json:"steps,omitempty"`
+	FailedStep int            `json:"failedStep,omitempty"`
+	Audit      bool           `json:"audit,omitempty"`
+	Capture    bool           `json:"capture,omitempty"`
+	Issues     []visual.Issue `json:"issues,omitempty"`
+	Visual     *visual.Result `json:"visual,omitempty"`
 	httpcheck.Result
 }
 

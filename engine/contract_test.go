@@ -96,3 +96,10 @@ func TestAppContract(t *testing.T) {
 		t.Fatal("review app contract and migration notes", review.Hash, err)
 	}
 }
+
+func TestVisualContract(t *testing.T) {
+	review, err := plan.Load("..", "packages/contracts/examples/americano-visual.v1.4.json")
+	if err != nil || review.Hash != "1c63c5533126826f26ae52dd3fd9debcca25847e06469d7b64ab4703f6b32fbb" || len(review.Plan.Tasks) != 1 || !review.Plan.Tasks[0].Audit || review.Plan.Tasks[0].Visual.Mode != "capture" {
+		t.Fatal("review visual contract and migration notes", review.Hash, err)
+	}
+}

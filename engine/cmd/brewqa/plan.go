@@ -62,7 +62,7 @@ func (o output) planText() string {
 	if r := o.Review; r != nil {
 		fmt.Fprintf(&b, "Preview only | %s | %s | %s\n", r.Plan.ID, r.Plan.Target, r.Plan.Profile)
 		for _, t := range r.Plan.Tasks {
-			if r.Plan.SchemaVersion == "1.3" {
+			if r.Plan.SchemaVersion == "1.3" || r.Plan.SchemaVersion == "1.4" {
 				task, err := json.MarshalIndent(t, "", "  ")
 				if err != nil {
 					return "PLAN_INVALID"
@@ -109,6 +109,24 @@ func (o output) planText() string {
 			fmt.Fprintf(&b, "  %s  %d steps", t.Browser, t.Steps)
 			if t.FailedStep != 0 {
 				fmt.Fprintf(&b, "  failed step %d", t.FailedStep)
+			}
+		}
+		if t.Audit {
+			b.WriteString("  page checks")
+		}
+		if t.Capture && t.Visual == nil {
+			b.WriteString("  screenshot unavailable")
+		}
+		for _, issue := range t.Issues {
+			fmt.Fprintf(&b, "  %s x%d", issue.Code, issue.Count)
+		}
+		if v := t.Visual; v != nil {
+			fmt.Fprintf(&b, "  shot-%s.png", v.SHA256)
+			if v.ChangedPixels != nil {
+				fmt.Fprintf(&b, "  %d changed pixels (limit %d)", *v.ChangedPixels, *v.MaxChangedPixels)
+			}
+			if v.DiffSHA256 != "" {
+				fmt.Fprintf(&b, "  diff-%s.png", v.DiffSHA256)
 			}
 		}
 		fmt.Fprintf(&b, "  %d ms", t.DurationMS)

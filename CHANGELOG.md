@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add [Americano 1.4 visual checks](docs/testing/visual-checks.md), local PNG comparison and six automatic page diagnostics. Add the `brewqa_generate_plan` MCP prompt, `brewqa_draft` tool and offline `draft` command.
+
 - Add [Americano 1.3](docs/testing/app-checks.md) for reviewed Node builds and startup, cookie login and logout, JSON API assertions, per-action MCP permissions and local reports with build exit codes.
 
 - Discover packages from declared workspaces and literal route candidates from React, Vite and Node source without running it.

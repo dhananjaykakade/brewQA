@@ -3,10 +3,12 @@ package plan
 import (
 	"errors"
 	"flag"
+	"image"
 	"os"
 	"strings"
 
 	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
+	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
 	"github.com/dhananjaykakade/brewQA/engine/internal/lifecycle"
 )
@@ -18,6 +20,9 @@ func (t Task) apiCall() httpcheck.Call {
 func validateSuite(target string, t Task) error {
 	if !strings.HasPrefix(target, "http://") || !httpcheck.Allowed(target, "/") {
 		return errors.New("TARGET_DENIED")
+	}
+	if t.Kind == "browser" && t.Steps != nil && len(t.Steps) == 0 {
+		return errInvalid
 	}
 	if t.Kind != "browser" && (t.Steps != nil || t.Assets != nil) {
 		return errInvalid
@@ -51,7 +56,7 @@ func validateSuite(target string, t Task) error {
 		}
 	case "browser":
 		limit = 15000
-		if t.Method != "GET" || !browser.Valid(target, t.Path, t.Assets, t.Steps) || t.Expect.Status != 200 || !t.Expect.Plain() {
+		if t.Method != "GET" || !browser.ValidScope(target, t.Path, t.Assets, t.Steps, t.Audit || t.Visual != nil) || t.Expect.Status != 200 || !t.Expect.Plain() {
 			return errInvalid
 		}
 	case "api", "login", "logout":
@@ -116,9 +121,10 @@ func validateOrder(tasks []Task, order []string) error {
 	return nil
 }
 
-type Permissions struct{ Build, Start, Auth, Write bool }
+type Permissions struct{ Build, Start, Auth, Write, Screenshots bool }
 
 func (p *Permissions) Bind(flags *flag.FlagSet, node *string) {
+	flags.BoolVar(&p.Screenshots, "allow-screenshots", false, "approve local PNG evidence for the reviewed browser steps")
 	flags.BoolVar(&p.Build, "allow-build", false, "approve the reviewed build")
 	flags.BoolVar(&p.Start, "allow-start", false, "approve local app startup and shutdown")
 	flags.BoolVar(&p.Auth, "allow-auth", false, "approve login and logout with a synthetic account")
@@ -127,16 +133,18 @@ func (p *Permissions) Bind(flags *flag.FlagSet, node *string) {
 }
 
 func (p Permissions) Allows(request Permissions) bool {
-	return (!request.Build || p.Build) && (!request.Start || p.Start) && (!request.Auth || p.Auth) && (!request.Write || p.Write)
+	return (!request.Screenshots || p.Screenshots) && (!request.Build || p.Build) && (!request.Start || p.Start) && (!request.Auth || p.Auth) && (!request.Write || p.Write)
 }
 
 type execution struct {
-	app     *lifecycle.Runner
-	session *httpcheck.Session
-	suite   bool
+	baselines map[string]*image.RGBA
+	writer    *evidence.Writer
+	app       *lifecycle.Runner
+	session   *httpcheck.Session
+	suite     bool
 }
 
-func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, suite bool) (execution, error) {
+func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, doc Document) (execution, error) {
 	var need Permissions
 	commands := map[string]lifecycle.Command{}
 	for _, id := range order {
@@ -145,6 +153,8 @@ func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, 
 			commands[id] = *t.Command
 		}
 		switch t.Kind {
+		case "browser":
+			need.Screenshots = need.Screenshots || t.Visual != nil
 		case "build":
 			need.Build = true
 		case "start":
@@ -158,6 +168,20 @@ func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, 
 	if !req.Permissions.Allows(need) {
 		return execution{}, errors.New("ACTION_APPROVAL_REQUIRED")
 	}
+	if need.Screenshots && !req.Save {
+		return execution{}, errors.New("SCREENSHOT_SAVE_REQUIRED")
+	}
+	baselines := map[string]*image.RGBA{}
+	for _, id := range order {
+		spec := tasks[id].Visual
+		if spec != nil && spec.Mode == "compare" {
+			img, err := evidence.Baseline(root, doc.ID, id, req.Browser, *spec)
+			if err != nil {
+				return execution{}, err
+			}
+			baselines[id] = img
+		}
+	}
 	session, err := httpcheck.NewSession(need.Auth)
 	if err != nil {
 		return execution{}, err
@@ -166,5 +190,5 @@ func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, 
 	if err != nil {
 		return execution{}, err
 	}
-	return execution{app, session, suite}, nil
+	return execution{app: app, session: session, suite: doc.SchemaVersion == "1.3" || doc.SchemaVersion == "1.4", baselines: baselines}, nil
 }

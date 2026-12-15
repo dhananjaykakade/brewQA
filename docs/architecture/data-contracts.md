@@ -47,6 +47,14 @@ Versions 1.0 through 1.2 keep their original normalized field order and approval
 
 Version 1.3 plans extend summary schema 1 with `kind` on each result. For builds the expected exit is always zero. Build rows omit HTTP statuses and include `exitCode` when the process exited. All other rows retain `expectedStatus`. Old readers that require an HTTP status for every task must be upgraded to open these summaries. The new viewer and CLI retain the previous summary encoding for older plans. Retests include dependencies and reauthenticate from scratch. No credential, cookie, response body, command arguments or child output is part of the evidence.
 
+## Visual browser tasks in 1.4
+
+The [reference plan](../../packages/contracts/examples/americano-visual.v1.4.json) is validated by `visualPlanSchema`, the generated `dist/americano-visual.v1.4.schema.json` and the Go reader. Use `AmericanoVisualPlan` for the TypeScript type. Version 1.4 extends the 1.3 task set. On browser tasks only, add `audit: true` or a `visual` object with mode `capture` or `compare`. Either option permits omitting steps for a load-only check. Existing interactions still require a final assertion. Comparison requires a baseline run ID, PNG SHA-256 and an integer maximum change count. All are included in the normalized approval digest.
+
+To migrate, keep every existing assertion, set the schema version to 1.4, opt into the intended checks and run a fresh preview. Review the new digest and obtain separate screenshot and save grants for any images. Capture a trusted reference, then make a second reviewed comparison plan. Prior approval hashes and readers for 1.0 through 1.3 are preserved. Retests must use the exact comparison plan and the same baseline. See the [walkthrough](../testing/visual-checks.md).
+
+Summary schema 1 adds optional `audit` and `capture` flags, `issues` with fixed codes and counts, and `visual` with a PNG digest. Comparison metadata includes `changedPixels`, `maxChangedPixels` and a `diffSha256` when pixels differ. Missing capture evidence never produces a successful capture result. New fields are omitted for earlier plans. Upgrade old viewers before reading summaries that include these fields. PNGs live only in the run directory.
+
 ## Local run records
 
 The Espresso plan contract and its hash are unchanged. The CLI report adds `totalTasks` and, when applicable, `runId`, `retestOf` and `selected`. Only a saved run receives a new ID. The selected IDs describe the explicit request. Results include freshly executed prerequisites and blocked tasks in execution order.

@@ -40,7 +40,7 @@ func TestTransport(t *testing.T) {
 			t.Error(responses[i])
 		}
 	}
-	if !strings.Contains(responses[2], `"protocolVersion":"2025-06-18"`) || strings.Count(responses[3], `"inputSchema"`) != 9 || !strings.Contains(responses[4], "executionEnabled") {
+	if !strings.Contains(responses[2], `"protocolVersion":"2025-06-18"`) || strings.Count(responses[3], `"inputSchema"`) != 10 || !strings.Contains(responses[4], "executionEnabled") {
 		t.Fatal("negotiation or tools missing")
 	}
 	for _, args := range [][]string{nil, {"--root", t.TempDir(), "--allow-save"}, {"--root", t.TempDir(), "--allow-auth"}, {"--root", t.TempDir(), "--allow-build", "--approve", strings.Repeat("b", 64), "--target", "http://localhost:4174"}, {"--root", t.TempDir(), "--approve", strings.Repeat("a", 64), "--target", "https://example.invalid"}} {
@@ -261,5 +261,36 @@ func TestAppActionGrants(t *testing.T) {
 		} else if job.err != nil || calls.Load() != 1 || job.report.Verdict != plan.Passed {
 			t.Fatal(job.err, job.report)
 		}
+	}
+}
+
+func TestAssistantPromptAndScreenPermissions(t *testing.T) {
+	for _, test := range []struct {
+		args string
+		ok   bool
+	}{
+		{`{"target":"http://localhost:4173","goal":"Verify the menu"}`, true},
+		{`{"target":"http://other.invalid:4173","goal":"Verify the menu"}`, false},
+		{`{"target":"http://localhost:4173","goal":""}`, false},
+		{`{"target":"http://localhost:4173","goal":"Verify","save":true}`, false},
+	} {
+		if _, ok := planningPrompt(fields{"name": json.RawMessage(`"brewqa_generate_plan"`), "arguments": json.RawMessage(test.args)}); ok != test.ok {
+			t.Fatal(test.args)
+		}
+	}
+	args := []string{"--root", t.TempDir(), "--target", "http://localhost:4173", "--approve", strings.Repeat("a", 64), "--allow-screenshots"}
+	for _, extra := range [][]string{nil, {"--allow-save"}, {"--browser", "chrome"}} {
+		if err := Serve(t.Context(), append(args, extra...), "dev", io.NopCloser(strings.NewReader("")), io.Discard); err != invalid {
+			t.Fatal("partial screenshot grant accepted", err)
+		}
+	}
+	values := fields{"file": json.RawMessage(`"test.json"`), "profile": json.RawMessage(`"americano"`), "target": json.RawMessage(`"http://localhost:4173"`), "approve": json.RawMessage(`"` + strings.Repeat("a", 64) + `"`), "screenshots": json.RawMessage("true"), "save": json.RawMessage("true"), "browser": json.RawMessage(`"chrome"`)}
+	r, ok := arguments("brewqa_run", values)
+	if !ok || !r.Screenshots || !r.Save {
+		t.Fatal("missing tool opt-in")
+	}
+	s := server{approved: r.Approved, target: r.Target, browser: r.Browser, allowSave: true}
+	if _, err := s.call(t.Context(), "brewqa_run", r); err == nil || err.Error() != "SESSION_SCOPE_DENIED" {
+		t.Fatal(err)
 	}
 }

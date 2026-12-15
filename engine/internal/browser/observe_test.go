@@ -1,0 +1,50 @@
+package browser
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func TestAuditTransport(t *testing.T) {
+	for _, tc := range []struct{ state, counts, code string }{
+		{"ok", "[0,0,0,0,0,0]", ""},
+		{"ok", "[2,1,1,1,1,1]", "DOM_ISSUES"},
+		{"ok", "[0,0,-1,0,0,0]", "BROWSER_PROTOCOL"},
+		{"limit", "[]", "DOM_LIMIT"},
+		{"navigation", "[]", "BROWSER_NAVIGATION_DENIED"},
+		{"mask", "[]", "SCREENSHOT_MASK_FAILED"},
+	} {
+		var out bytes.Buffer
+		input := `{"id":1,"result":{"result":{"value":{"state":"` + tc.state + `","counts":` + tc.counts + `,"secret":"private-input"}}}}` + "\x00" + `{"id":2,"result":{"data":"YWJj"}}` + "\x00"
+		p := newPage(newClient(t.Context(), &out, strings.NewReader(input)), "http://localhost:3000", "/", nil)
+		o := Observation{Audit: true, Capture: true}
+		err := p.observePage(&o)
+		if err != nil && err.Error() != tc.code || err == nil && tc.code != "" {
+			t.Fatal(tc, err)
+		}
+		if tc.code == "DOM_ISSUES" {
+			if len(o.Issues) != 6 || o.Issues[0].Count != 2 || o.Issues[5].Code != "HORIZONTAL_OVERFLOW" || string(o.PNG) != "abc" {
+				t.Fatal(o.Issues)
+			}
+			raw, err := json.Marshal(o)
+			if err != nil || bytes.Contains(raw, []byte("YWJj")) || bytes.Contains(raw, []byte("private-input")) {
+				t.Fatal("unexpected payload")
+			}
+		}
+		if tc.state != "ok" && strings.Contains(out.String(), "Page.captureScreenshot") {
+			t.Fatal("capture despite failed preflight")
+		}
+	}
+}
+
+func TestLargeScreenshotReplyOnly(t *testing.T) {
+	raw := `{"id":1,"result":{"data":"` + strings.Repeat("a", 1<<20) + `"}}` + "\x00"
+	for _, method := range []string{"Page.enable", "Page.captureScreenshot"} {
+		c := newClient(t.Context(), &bytes.Buffer{}, strings.NewReader(raw))
+		if err := c.call(method, params{}, nil); (err == nil) != (method == "Page.captureScreenshot") {
+			t.Fatal(method, err)
+		}
+	}
+}

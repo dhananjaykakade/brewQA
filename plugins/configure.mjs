@@ -19,6 +19,7 @@ export function configure(args) {
       target: string,
       browser: string,
       'allow-save': { type: 'boolean' },
+      'allow-screenshots': { type: 'boolean' },
       'allow-build': { type: 'boolean' },
       'allow-start': { type: 'boolean' },
       'allow-auth': { type: 'boolean' },
@@ -32,9 +33,14 @@ export function configure(args) {
   if (!statSync(root).isDirectory() || !statSync(command).isFile())
     throw new Error('Invalid workspace or executable');
   const serverArgs = ['mcp', '--root', root];
-  const grants = ['allow-build', 'allow-start', 'allow-auth', 'allow-write', 'allow-save'].filter(
-    (key) => v[key],
-  );
+  const grants = [
+    'allow-build',
+    'allow-start',
+    'allow-auth',
+    'allow-write',
+    'allow-save',
+    'allow-screenshots',
+  ].filter((key) => v[key]);
   if (
     v.target !== undefined ||
     v.approve !== undefined ||
@@ -52,6 +58,8 @@ export function configure(args) {
         throw new Error('Unsupported browser');
       serverArgs.push('--browser', v.browser);
     }
+    if (v['allow-screenshots'] && (!v['allow-save'] || !v.browser))
+      throw new Error('Screenshots require --browser and --allow-save');
     for (const key of grants) serverArgs.push('--' + key);
     if (v['allow-build'] || v['allow-start']) serverArgs.push('--node', process.execPath);
   }

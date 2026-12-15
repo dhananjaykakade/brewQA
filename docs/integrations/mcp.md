@@ -1,8 +1,8 @@
 # Local MCP tools
 
-Run `brewqa mcp --root DIR` as a child process. The [assistant setup guide](../../plugins/README.md) generates configurations for four clients. The server opens the root once. A tool cannot switch roots, set launch flags, run shell commands, start an application, or open a listening socket.
+Run `brewqa mcp --root DIR` as a child process. The [assistant setup guide](../../plugins/README.md) generates configurations for four clients. The server opens the root once. A tool cannot switch roots, change launch flags or supply a shell command. Reviewed app startup requires a separate operator grant. The MCP server communicates only over stdio.
 
-The Go standard library implements the [stdio lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) and [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) subset. The Go SDK was unavailable for offline verification. This implementation keeps a single module with no new dependencies. Revisit the official SDK before adding more transports or capabilities.
+The Go standard library implements the [stdio lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) and [prompts](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts) subset. The Go SDK was unavailable for offline verification. This implementation keeps a single module with no new dependencies. Revisit the official SDK before adding more transports or capabilities.
 
 Send newline-delimited JSON-RPC 2.0, one message per line. Initialize and send `notifications/initialized` before calling tools. The tools server negotiates 2025-11-25, 2025-06-18, 2025-03-26 or 2024-11-05. Only protocol responses go to stdout. Requests and encoded result data are bounded at 128 KiB each. Duplicate keys, unknown tool arguments and malformed input are rejected. Operational errors use `isError`. A failed assertion is a test result.
 
@@ -10,6 +10,7 @@ Send newline-delimited JSON-RPC 2.0, one message per line. Initialize and send `
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | brewqa_doctor   | No arguments. Reports local capabilities, execution and save permissions, browser grant.                                                        |
 | brewqa_discover | No arguments. Inspects the pinned workspace with a ten-second deadline.                                                                         |
+| brewqa_draft    | `target`, optional `package` and `checks`. Validates a host-generated page plan against discovery without executing or saving it.               |
 | brewqa_plan     | Relative `file`. Returns the reviewed document, expected outcomes, order and SHA-256. This can include synthetic input.                         |
 | brewqa_run      | `file`, `target`, `approve`, `profile` and the permitted `browser` for Americano. Optional `save` defaults to false. Returns a session `jobId`. |
 | brewqa_status   | `jobId`. Poll for completion, completed count, verdict and saved run ID. A start acknowledgement does not mean approval or success.             |
@@ -17,6 +18,10 @@ Send newline-delimited JSON-RPC 2.0, one message per line. Initialize and send `
 | brewqa_report   | `jobId`. Read a finished redacted report with at most sixteen results.                                                                          |
 | brewqa_failures | `jobId`. Read all non-passing results, including blocked checks.                                                                                |
 | brewqa_retest   | Run arguments plus the prior saved `runId` and a nonempty `only` array of task IDs. Returns a new job ID.                                       |
+
+## Drafting a plan
+
+Hosts supporting prompts can request `brewqa_generate_plan` with `target` and `goal`. The host assistant interprets the testing goal, uses discovery, then calls `brewqa_draft`. Hosts without prompts can use the tool directly. Each proposed check requires a static page path and expected status. Optional fields are `steps`, `assets`, `audit: true` and `capture: true`. The server validates the resulting plan and returns it for review. Save only the `plan` member with separate authorization. Never execute from a draft alone. See [examples and limits](../testing/visual-checks.md#generate-a-plan-with-an-assistant).
 
 ## Execution grants
 
@@ -26,11 +31,12 @@ The shared [plan engine](../../engine/internal/plan/run.go) validates a fresh fi
 
 [Application plans](../testing/app-checks.md) use profile `americano`. The operator must enable each required action at launch. The client must also opt in on each `brewqa_run` or `brewqa_retest` call.
 
-| Launch flag     | Boolean tool argument | Scope                                     |
-| --------------- | --------------------- | ----------------------------------------- |
-| `--allow-build` | `build`               | Run the approved build entry              |
-| `--allow-start` | `start`               | Run and manage the approved local service |
-| `--allow-auth`  | `auth`                | Use a disposable login and its session    |
-| `--allow-write` | `write`               | Send reviewed non-GET API requests        |
+| Launch flag           | Boolean tool argument | Scope                                                                                           |
+| --------------------- | --------------------- | ----------------------------------------------------------------------------------------------- |
+| `--allow-screenshots` | `screenshots`         | Save local PNGs for reviewed visual tasks. Requires a pinned browser and both save permissions. |
+| `--allow-build`       | `build`               | Run the approved build entry                                                                    |
+| `--allow-start`       | `start`               | Run and manage the approved local service                                                       |
+| `--allow-auth`        | `auth`                | Use a disposable login and its session                                                          |
+| `--allow-write`       | `write`               | Send reviewed non-GET API requests                                                              |
 
 Build and start grants require `--node ABSOLUTE_PATH` on the server. Use `--browser` only if the plan includes browser tasks. The doctor reports enabled actions. An agent cannot choose an executable, supply credentials or grant itself permission. Configure the disposable identity in the operator-controlled server environment only. Remove grants after use.

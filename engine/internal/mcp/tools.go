@@ -24,13 +24,14 @@ type tool struct {
 
 var (
 	runFields        = []string{"file", "target", "approve", "profile"}
-	executionOptions = []string{"save", "browser", "build", "start", "auth", "write"}
+	executionOptions = []string{"save", "browser", "build", "start", "auth", "write", "screenshots"}
 	jobField         = []string{"jobId"}
 	idPattern        = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	taskPattern      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 	tools            = []tool{
 		{"brewqa_doctor", "Inspect local capabilities and whether this session permits execution.", nil, nil},
 		{"brewqa_discover", "List untested route candidates, packages and coverage gaps in the pinned root.", nil, nil},
+		{"brewqa_draft", "Turn the user’s goal into proposed checks for exact static pages from brewqa_discover. Supply grounded expected statuses, test IDs and assertions. Propose audit or capture only when requested. Returns a validated plan without file writes, network or execution.", []string{"target", "checks"}, []string{"package"}},
 		{"brewqa_plan", "Preview a relative plan file offline. Review every literal with the operator. A digest cannot grant permission.", []string{"file"}, nil},
 		{"brewqa_run", "Start a preapproved local check. Returns a jobId. Poll status, then read the report. Save only with separate permission.", runFields, executionOptions},
 		{"brewqa_retest", "Start a targeted retest from a saved runId. Keep the original assertions, dependencies and browser.", slices.Concat(runFields, []string{"runId", "only"}), executionOptions},
@@ -41,6 +42,21 @@ var (
 	}
 )
 
+func proposalSchema() object {
+	path := object{"type": "string", "minLength": 1, "maxLength": 2048}
+	step := object{"type": "object", "additionalProperties": false, "required": []string{"action", "testId"}, "properties": object{
+		"action": object{"type": "string", "enum": []string{"click", "fill", "follow", "select", "expectText", "expectValue", "expectVisible", "expectChecked"}},
+		"testId": object{"type": "string", "pattern": taskPattern.String()}, "value": path,
+	}}
+	page := object{"type": "object", "additionalProperties": false, "required": []string{"path", "status"}, "properties": object{
+		"path": path, "status": object{"type": "integer", "minimum": 200, "maximum": 599, "description": "Expected non-redirect response. Browser checks require 200."},
+		"steps":  object{"type": "array", "minItems": 1, "maxItems": 12, "items": step, "description": "End with an assertion. Use synthetic literals only."},
+		"assets": object{"type": "array", "minItems": 1, "maxItems": 16, "items": path},
+		"audit":  object{"type": "boolean", "const": true}, "capture": object{"type": "boolean", "const": true},
+	}}
+	return object{"type": "array", "minItems": 1, "maxItems": 16, "items": page}
+}
+
 func catalog() []object {
 	list := make([]object, 0, len(tools))
 	for _, t := range tools {
@@ -48,13 +64,17 @@ func catalog() []object {
 		for _, key := range slices.Concat(t.required, t.optional) {
 			var schema object
 			switch key {
+			case "package":
+				schema = object{"type": "string", "minLength": 1, "maxLength": 512, "description": "Exact package directory returned by discovery"}
+			case "checks":
+				schema = proposalSchema()
 			case "file":
 				schema = object{"type": "string", "description": "Plan JSON path relative to the pinned workspace", "maxLength": 512, "minLength": 1}
 			case "target":
 				schema = object{"type": "string", "description": "Exact approved loopback HTTP origin", "maxLength": 64}
 			case "approve":
 				schema = object{"type": "string", "pattern": hashPattern.String(), "description": "SHA-256 reviewed and pinned by the operator"}
-			case "build", "start", "auth", "write":
+			case "build", "start", "auth", "write", "screenshots":
 				schema = object{"type": "boolean", "description": "Opt in to a separately granted " + key + " action."}
 			case "save":
 				schema = object{"type": "boolean", "description": "Opt in to local reports. Defaults to false."}
@@ -80,7 +100,9 @@ func catalog() []object {
 
 type request struct {
 	plan.Request
-	jobID string
+	jobID     string
+	member    string
+	proposals []plan.Proposal
 }
 
 func arguments(name string, values fields) (request, bool) {
@@ -101,6 +123,17 @@ func arguments(name string, values fields) (request, bool) {
 		}
 		x := str(v)
 		switch k {
+		case "checks":
+			var ok bool
+			req.proposals, ok = plan.Proposals(v)
+			if !ok {
+				return req, false
+			}
+		case "package":
+			if x == "" || len(x) > 512 {
+				return req, false
+			}
+			req.member = x
 		case "file":
 			if x == "" || len(x) > 512 {
 				return req, false
@@ -116,11 +149,11 @@ func arguments(name string, values fields) (request, bool) {
 				return req, false
 			}
 			req.Approved = x
-		case "save", "build", "start", "auth", "write":
+		case "save", "build", "start", "auth", "write", "screenshots":
 			if string(v) != "false" && string(v) != "true" {
 				return req, false
 			}
-			dest := map[string]*bool{"save": &req.Save, "build": &req.Build, "start": &req.Start, "auth": &req.Auth, "write": &req.Write}
+			dest := map[string]*bool{"save": &req.Save, "build": &req.Build, "start": &req.Start, "auth": &req.Auth, "write": &req.Write, "screenshots": &req.Screenshots}
 			*dest[k] = string(v) == "true"
 		case "profile":
 			if x != "espresso" && x != "americano" {
@@ -160,11 +193,15 @@ func arguments(name string, values fields) (request, bool) {
 func (s *server) call(ctx context.Context, name string, r request) (any, error) {
 	switch name {
 	case "brewqa_doctor":
-		return object{"capabilities": doctor.Check(), "executionEnabled": s.approved != "", "saveEnabled": s.allowSave, "browserGrant": s.browser, "buildEnabled": s.grants.Build, "startEnabled": s.grants.Start, "authEnabled": s.grants.Auth, "writeEnabled": s.grants.Write}, nil
+		return object{"capabilities": doctor.Check(), "executionEnabled": s.approved != "", "saveEnabled": s.allowSave, "browserGrant": s.browser, "buildEnabled": s.grants.Build, "startEnabled": s.grants.Start, "authEnabled": s.grants.Auth, "writeEnabled": s.grants.Write, "screenshotsEnabled": s.grants.Screenshots}, nil
 	case "brewqa_discover":
 		limited, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		return discovery.Inspect(limited, s.root)
+	case "brewqa_draft":
+		limited, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		return plan.Draft(limited, s.root, plan.DraftOptions{Target: r.Target, Package: r.member, Checks: r.proposals})
 	case "brewqa_plan":
 		return plan.LoadRoot(s.root, r.File)
 	case "brewqa_run", "brewqa_retest":

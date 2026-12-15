@@ -120,6 +120,12 @@ The browser opens the menu, follows the approved link to options, chooses decaf,
 
 Follow the [eight-step menu example](../docs/testing/app-checks.md) to verify a build, start the app, test login and a protected API, then sign out. Version 1.3 uses `--profile americano`. Add `--browser` only for plans with browser tasks. Approve the exact actions with `--allow-build`, `--allow-start`, `--allow-auth` and `--allow-write` as applicable. The first two also require `--node` with the absolute path of a trusted Node executable. Use the [application plan](../packages/contracts/examples/americano-app.v1.3.json) as a reference.
 
+## Capture and compare screenshots
+
+[Run the receipt example](../docs/testing/visual-checks.md) to check a fixed viewport, review local screenshots, compare a pinned reference and retest a visual change. Version 1.4 supports six automatic page checks with `audit: true`. PNG evidence requires both `--allow-screenshots` and `--save`. Use synthetic pages only.
+
+Use `brewqa draft --root DIR --target ORIGIN` to print a proposed plan for discovered static pages. Select a workspace member with `--package`, narrow the scope with repeated `--path` and propose checks with `--audit` and `--capture`. Review the output and save the plan separately. Drafting sends no requests and grants no permission.
+
 ## Save a run and retest a fix
 
 Both `test` and `retest` print results without saving by default. Add `--save` to authorize local evidence under the supplied root. Use the same reviewed example and authorized server as above.
@@ -145,7 +151,7 @@ This reruns `home` before `missing-page` because the second check depends on the
 
 Each saved run has a private directory with a random 32-character lowercase hexadecimal ID. It contains `events.jsonl` with ordered task results, a self-contained HTML report and a versioned `summary.json`. The summary is published last. A hard stop can leave partial files and a log of completed tasks. Only a complete summary is eligible for retesting. A handled cancellation records incomplete checks and keeps earlier results.
 
-Artifacts omit request URLs, local paths, headers and bodies. They retain plan and task IDs, so choose non-sensitive identifiers. Keep `.brewqa/` ignored in your own project, restrict access to the project directory and review artifacts before sharing them. Nothing is uploaded or automatically deleted. Remove individual run directories when you no longer need their evidence or retests. The [record format](../docs/architecture/data-contracts.md#local-run-records) explains integrity limits.
+Structured records omit request URLs, local paths, headers and bodies. Opt-in screenshots can contain sensitive visible content. They retain plan and task IDs, so choose non-sensitive identifiers. Keep `.brewqa/` ignored in your own project, restrict access to the project directory and review artifacts before sharing them. Nothing is uploaded or automatically deleted. Remove individual run directories when you no longer need their evidence or retests. The [record format](../docs/architecture/data-contracts.md#local-run-records) explains integrity limits.
 
 ## Verify
 
