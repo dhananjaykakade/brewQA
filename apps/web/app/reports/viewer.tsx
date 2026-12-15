@@ -3,6 +3,7 @@
 import { maxBytes, readSummary, type Summary } from './summary';
 import { useRef, useState } from 'react';
 import { Chevron } from '../components/icons';
+import { Evidence } from './evidence';
 import example from './sample.json';
 import Link from 'next/link';
 
@@ -153,6 +154,7 @@ export function Viewer() {
                       <small>
                         {row.browser || row.kind || 'HTTP'} ·{' '}
                         {row.required ? 'Required' : 'Optional'}
+                        {row.audit ? ' · Page checks' : ''}
                         {row.steps ? ' · ' + row.steps + ' steps' : ''}
                       </small>
                     </th>
@@ -177,6 +179,7 @@ export function Viewer() {
               </tbody>
             </table>
           </div>
+          <Evidence rows={data.report.results} />
           <details>
             <summary>Run details</summary>
             <p>

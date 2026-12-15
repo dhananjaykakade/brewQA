@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -69,7 +70,7 @@ func TestInterruptedRunKeepsWholeEvents(t *testing.T) {
 		if err := json.Unmarshal(line, &entry); err != nil || entry.RunID != w.id || entry.Sequence != i+1 {
 			t.Fatalf("bad event %q", line)
 		}
-		if i == 0 && entry.Type != "started" || i == 1 && (entry.Type != "result" || entry.Result == nil || *entry.Result != row) {
+		if i == 0 && entry.Type != "started" || i == 1 && (entry.Type != "result" || entry.Result == nil || !reflect.DeepEqual(*entry.Result, row)) {
 			t.Fatalf("bad event payload %q", line)
 		}
 	}
@@ -93,7 +94,7 @@ func TestSummaryAndEscapedReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := Read(root, r.RunID)
-	if err != nil || got.RunID != r.RunID || got.Hash != r.Hash || len(got.Results) != 1 || got.Results[0] != row {
+	if err != nil || got.RunID != r.RunID || got.Hash != r.Hash || len(got.Results) != 1 || !reflect.DeepEqual(got.Results[0], row) {
 		t.Fatalf("round trip %+v %v", got, err)
 	}
 	dir := filepath.Join(".brewqa", "runs", r.RunID)

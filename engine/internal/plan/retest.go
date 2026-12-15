@@ -39,10 +39,10 @@ func retestOrder(root *os.Root, req Request, review Review, tasks map[string]Tas
 		if task.Kind == "browser" {
 			browserName = req.Browser
 		}
-		if review.Plan.SchemaVersion == "1.3" {
+		if review.Plan.SchemaVersion == "1.3" || review.Plan.SchemaVersion == "1.4" {
 			kind = task.Kind
 		}
-		if row.Kind != kind || row.ID != id || row.Expected != task.Expect.Status || row.Required != *task.Required || row.Steps != len(task.Steps) || row.Browser != browserName {
+		if row.Audit != task.Audit || row.Capture != (task.Visual != nil) || row.Kind != kind || row.ID != id || row.Expected != task.Expect.Status || row.Required != *task.Required || row.Steps != len(task.Steps) || row.Browser != browserName {
 			return nil, evidence.ErrRead
 		}
 		available[id] = true

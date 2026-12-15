@@ -10,4 +10,6 @@ The [Americano 1.2 journey](examples/americano-journey.v1.2.json) adds approved 
 
 The [application suite](examples/americano-app.v1.3.json) adds build, startup, API and session tasks alongside browser checks. Use `suitePlanSchema`, `AmericanoAppPlan` and `dist/americano-app.v1.3.schema.json`. Follow the [example guide](../../docs/testing/app-checks.md) to review and run the fixture.
 
+The [visual example](examples/americano-visual.v1.4.json) adds optional browser page checks and capture or comparison of private PNGs. Use `visualPlanSchema`, `AmericanoVisualPlan` and `dist/americano-visual.v1.4.schema.json`. Read the [migration notes](../../docs/architecture/data-contracts.md#visual-browser-tasks-in-14).
+
 The [dependency example](examples/espresso-dependencies.v1.json) checks the home page before an expected 404. Both fixtures pass through the Go plan reader and the TypeScript validators. See [CLI limits and migration notes](../../docs/architecture/data-contracts.md) and the [cross-language test](../../engine/contract_test.go) before changing a schema or hash.

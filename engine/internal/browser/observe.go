@@ -1,0 +1,122 @@
+package browser
+
+import (
+	"encoding/base64"
+	"encoding/json"
+
+	"github.com/dhananjaykakade/brewQA/engine/internal/visual"
+)
+
+// Observation is transient. Raw pixels never enter a report or MCP response.
+type Observation struct {
+	Audit, Capture bool
+	Issues         []visual.Issue
+	PNG            []byte `json:"-"`
+}
+
+func (p *page) configureViewport() error {
+	return p.call("Emulation.setDeviceMetricsOverride", params{"width": visual.Width, "height": visual.Height, "deviceScaleFactor": 1, "mobile": false}, nil)
+}
+
+// Run only this fixed function in the isolated world after approved actions.
+// No selectors, expressions, findings text or pixels come from the plan.
+const examine = `async function(expected, audit, capture) {
+ if(location.href!==expected || window!==window.top)return {state:'navigation'};
+ await document.fonts.ready;
+ const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+ await frame();
+ const counts=[0,0,0,0,0,0];
+ const ids=new Set(), fields=[];
+ const walker=document.createTreeWalker(document,NodeFilter.SHOW_ELEMENT);
+ const visible=el=>el.getClientRects().length && getComputedStyle(el).visibility==='visible';
+ const named=el=>!!(el.getAttribute('aria-label')?.trim()||el.title?.trim()||
+  el.getAttribute('aria-labelledby')?.trim().split(/\s+/).some(id=>document.getElementById(id)?.textContent?.trim()));
+ let nodes=0;
+ for(let el=walker.nextNode();el;el=walker.nextNode()) {
+  if(++nodes>5000)return {state:'limit'};
+  if(capture && el.matches('input,textarea,select,[contenteditable]')) fields.push(el);
+  if(!audit)continue;
+  if(el.id){if(ids.has(el.id))counts[0]++; ids.add(el.id);}
+  if(el instanceof HTMLImageElement && visible(el)){
+   if(!el.hasAttribute('alt')&&!named(el)&&!['presentation','none'].includes(el.getAttribute('role')))counts[1]++;
+   if(el.complete && !el.naturalWidth && (el.hasAttribute('src')||el.hasAttribute('srcset')))counts[2]++;
+  }
+  if(el.matches('input:not([type=hidden],[type=button],[type=submit],[type=reset],[type=image]),textarea,select') &&
+     visible(el) && !named(el) && !Array.from(el.labels||[]).some(label=>label.textContent.trim()))counts[3]++;
+  if(el.matches('button,[role=button]') && visible(el) && !named(el) && !el.innerText?.trim() &&
+     !Array.from(el.querySelectorAll('img[alt]')).some(img=>img.alt.trim())) counts[4]++;
+ }
+ if(audit && document.documentElement.scrollWidth>document.documentElement.clientWidth+1)counts[5]=1;
+ if(capture){
+  for(const animation of document.getAnimations())animation.pause();
+  for(const el of fields){
+   el.style.setProperty('transition','none','important');
+   el.style.setProperty('opacity','0','important');
+  }
+  await frame();
+  if(fields.some(el=>getComputedStyle(el).opacity!=='0'))return {state:'mask'};
+ }
+ return location.href===expected?{state:'ok',counts}:{state:'navigation'};
+}`
+
+var issueCodes = [...]string{"DUPLICATE_ID", "MISSING_IMAGE_ALT", "BROKEN_IMAGE", "UNLABELED_FIELD", "UNNAMED_BUTTON", "HORIZONTAL_OVERFLOW"}
+
+func (p *page) observePage(o *Observation) error {
+	var reply struct {
+		Result struct {
+			Value struct {
+				State  string
+				Counts []int
+			}
+		}
+		ExceptionDetails json.RawMessage
+	}
+	args := []params{{"value": p.document}, {"value": o.Audit}, {"value": o.Capture}}
+	if err := p.call("Runtime.callFunctionOn", params{"executionContextId": p.world, "functionDeclaration": examine, "arguments": args, "awaitPromise": true, "returnByValue": true}, &reply); err != nil {
+		return err
+	}
+	if reply.ExceptionDetails != nil {
+		return errProtocol
+	}
+	value := reply.Result.Value
+	switch value.State {
+	case "navigation":
+		return problem{"BLOCKED", "BROWSER_NAVIGATION_DENIED"}
+	case "limit":
+		return problem{"BLOCKED", "DOM_LIMIT"}
+	case "mask":
+		return problem{"BLOCKED", "SCREENSHOT_MASK_FAILED"}
+	case "ok":
+	default:
+		return errProtocol
+	}
+	if len(value.Counts) != len(issueCodes) {
+		return errProtocol
+	}
+	for i, n := range value.Counts {
+		if n < 0 || n > 5000 || (!o.Audit && n != 0) {
+			return errProtocol
+		}
+		if n != 0 {
+			o.Issues = append(o.Issues, visual.Issue{Code: issueCodes[i], Count: n})
+		}
+	}
+	if o.Capture {
+		var screen struct{ Data string }
+		if err := p.call("Page.captureScreenshot", params{"format": "png", "fromSurface": true, "captureBeyondViewport": false}, &screen); err != nil {
+			return err
+		}
+		if len(screen.Data) == 0 || len(screen.Data) > base64.StdEncoding.EncodedLen(visual.MaxBytes) {
+			return problem{"ERROR", "SCREENSHOT_INVALID"}
+		}
+		data, err := base64.StdEncoding.DecodeString(screen.Data)
+		if err != nil || len(data) > visual.MaxBytes {
+			return problem{"ERROR", "SCREENSHOT_INVALID"}
+		}
+		o.PNG = data
+	}
+	if len(o.Issues) != 0 {
+		return problem{"FAIL", "DOM_ISSUES"}
+	}
+	return nil
+}

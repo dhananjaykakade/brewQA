@@ -20,9 +20,14 @@ if (!staged) {
   if (process.env.GITHUB_ACTIONS === 'true') process.env.BREWQA_TEST_BROWSER = 'chrome';
   const go = (...args) => execFileSync('go', args, { cwd: 'engine', stdio: 'inherit' });
   go('vet', './...');
-  go('test', '-count=1', './...');
+  // Both the CLI and browser packages launch Chromium. Avoid simultaneous
+  // cold starts competing for a hosted runner within the same task deadline.
+  const scheduling = process.env.BREWQA_TEST_BROWSER ? ['-p=1'] : [];
+  go('test', ...scheduling, '-count=1', './...');
   if (process.env.BREWQA_TEST_BROWSER)
-    console.info('Verified the live Chromium interaction fixture and targeted retest.');
+    console.info(
+      'Verified live Chromium interactions, visual regression, page diagnostics and retests.',
+    );
   else console.info('Live Chromium fixture skipped. Set BREWQA_TEST_BROWSER=chrome to enable it.');
   go('build', './...');
   const output = mkdtempSync(join(tmpdir(), 'brewqa-check-'));

@@ -11,6 +11,8 @@ const pages = new Map(
     readFileSync(new URL('.' + path + '.html', import.meta.url)),
   ]),
 );
+const receipt = readFileSync(new URL('./receipt.html', import.meta.url), 'utf8');
+pages.set('/receipt', mode === 'buggy' ? receipt.replaceAll('#21483b', '#912d31') : receipt);
 createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);

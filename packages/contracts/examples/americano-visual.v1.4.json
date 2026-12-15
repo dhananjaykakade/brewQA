@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "1.4",
+  "planId": "cafe-receipt",
+  "target": "http://127.0.0.1:4173",
+  "profile": "americano",
+  "tasks": [
+    {
+      "id": "receipt",
+      "kind": "browser",
+      "method": "GET",
+      "path": "/receipt",
+      "expect": {
+        "status": 200
+      },
+      "timeoutMs": 15000,
+      "dependsOn": [],
+      "required": true,
+      "steps": [
+        {
+          "action": "click",
+          "testId": "pay"
+        },
+        {
+          "action": "expectText",
+          "testId": "state",
+          "value": "Order ready"
+        }
+      ],
+      "audit": true,
+      "visual": {
+        "mode": "capture"
+      }
+    }
+  ]
+}

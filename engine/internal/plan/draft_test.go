@@ -1,0 +1,99 @@
+package plan
+
+import (
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/dhananjaykakade/brewQA/engine/internal/visual"
+)
+
+func TestProposals(t *testing.T) {
+	for _, raw := range []string{
+		`[{"path":"/","path":"/","status":200}]`,
+		`[{"Path":"/","status":200}]`,
+		`[{"path":"/","status":200,"method":"DELETE"}]`,
+		`[{"path":"/","status":200,"session":"admin"}]`,
+		`[{"path":"/","status":200,"steps":[{"action":"fill","testId":"x","value":null}]}]`,
+		`[{"path":"/","status":200,"capture":false}]`,
+		`[{"path":"/","status":200,"command":{}}]`,
+		`[]`, `null`,
+	} {
+		if _, ok := Proposals([]byte(raw)); ok {
+			t.Fatal(raw)
+		}
+	}
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := root.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}()
+	if err := root.WriteFile("package.json", []byte(`{"dependencies":{"vite":"1"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.WriteFile("index.html", []byte("private-input"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	checks, ok := Proposals([]byte(`[{"path":"/","status":200,"audit":true,"capture":true,"steps":[{"action":"expectText","testId":"hello","value":"Hi"}]}]`))
+	if !ok {
+		t.Fatal("rejected proposed assertion")
+	}
+	opts := DraftOptions{Target: "http://127.0.0.1:4030", Checks: checks}
+	draft, err := Draft(t.Context(), root, opts)
+	if err != nil || *draft.Plan.Tasks[0].Steps[0].Value != "Hi" || !draft.Plan.Tasks[0].Audit || draft.Plan.Tasks[0].Visual == nil {
+		t.Fatal(draft, err)
+	}
+	opts.Package = "../other"
+	if _, err := Draft(t.Context(), root, opts); err == nil {
+		t.Fatal("accepted unknown package")
+	}
+	opts.Package = ""
+	opts.Checks[0].Path = "/unknown"
+	if _, err := Draft(t.Context(), root, opts); err == nil {
+		t.Fatal("invented route")
+	}
+	opts.Checks[0].Path = "/"
+	opts.Target = "http://example.invalid:1234"
+	if _, err := Draft(t.Context(), root, opts); err == nil {
+		t.Fatal("public target accepted")
+	}
+}
+
+func TestVisualScope(t *testing.T) {
+	raw, err := os.ReadFile("../../../packages/contracts/examples/americano-visual.v1.4.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	review, err := parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range [][2]string{
+		{"1.4", "1.3"}, {`"capture"`, `"compare"`}, {`"capture"`, `"export"`}, {`"audit": true`, `"audit": false`}, {`"mode": "capture"`, `"mode": "capture","maxChangedPixels":0`},
+	} {
+		invalid := strings.Replace(string(raw), change[0], change[1], 1)
+		if _, err := parse([]byte(invalid)); err == nil {
+			t.Fatal(change)
+		}
+	}
+	p := review.Plan
+	tolerance := 1
+	p.Tasks[0].Visual = &visual.Spec{Mode: "compare", SHA256: strings.Repeat("a", 64), BaselineRun: strings.Repeat("b", 32), MaxChangedPixels: &tolerance}
+	for _, n := range []int{1, 2} {
+		tolerance = n
+		data, err := json.Marshal(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		changed, err := parse(data)
+		if err != nil || changed.Hash == review.Hash {
+			t.Fatal(changed.Hash, err)
+		}
+		review = changed
+	}
+}

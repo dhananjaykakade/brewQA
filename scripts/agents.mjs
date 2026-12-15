@@ -48,7 +48,33 @@ async function check(config, grant) {
     assert.equal(hello.serverInfo.name, 'brewqa');
     send({ method: 'notifications/initialized' });
     const list = await rpc('tools/list');
-    assert.equal(list.tools.length, 9);
+    assert.equal(list.tools.length, 10);
+    const prompts = await rpc('prompts/list');
+    assert.equal(prompts.prompts[0].name, 'brewqa_generate_plan');
+    const proposal = await rpc('prompts/get', {
+      name: 'brewqa_generate_plan',
+      arguments: {
+        target: 'http://127.0.0.1:4173',
+        goal: 'Check the home page for layout issues.',
+      },
+    });
+    assert.match(proposal.messages[0].content.text, /brewqa_draft/);
+    const suggestion = await call('draft', {
+      target: 'http://127.0.0.1:4173',
+      checks: [{ path: '/', status: 200, audit: true, capture: true }],
+    });
+    assert.equal(suggestion.plan.tasks[0].visual.mode, 'capture');
+    assert.equal(suggestion.plan.tasks[0].audit, true);
+    assert.equal(
+      (
+        await call(
+          'draft',
+          { target: 'http://127.0.0.1:4173', checks: [{ path: '/unknown', status: 200 }] },
+          true,
+        )
+      ).error,
+      'PAGE_NOT_DISCOVERED',
+    );
     assert.equal((await call('discover')).framework, 'Next.js');
     assert.equal((await call('doctor')).executionEnabled, Boolean(grant));
     const file = grant?.identity ? 'app.json' : 'fixture.json';
@@ -122,6 +148,8 @@ const [cli, workspace] = process.argv.slice(2);
 const root = join(workspace, 'app with spaces');
 mkdirSync(root);
 writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { next: '16' } }));
+mkdirSync(join(root, 'app'));
+writeFileSync(join(root, 'app', 'page.tsx'), 'export default function Test() {return null}');
 let fixed = false;
 const fixture = createServer((req, res) =>
   res.writeHead(req.url === '/' ? 200 : fixed ? 404 : 500).end(),
@@ -142,6 +170,20 @@ try {
   assert.throws(() => configure([...settings, '--out', view]), { code: 'EEXIST' });
   assert.throws(() => configure([...settings, '--out', run, '--allow-save']), /reviewed/);
   configure([...settings, '--out', run, '--target', doc.target, '--approve', hash, '--allow-save']);
+  assert.throws(
+    () =>
+      configure([
+        ...settings,
+        '--out',
+        join(workspace, 'denied'),
+        '--target',
+        doc.target,
+        '--approve',
+        hash,
+        '--allow-screenshots',
+      ]),
+    /Screenshots require/,
+  );
   const market = read(join(view, 'codex/.agents/plugins/marketplace.json'));
   const plugin = join(view, 'codex', market.plugins[0].source.path);
   const metadata = read(join(plugin, '.codex-plugin/plugin.json'));

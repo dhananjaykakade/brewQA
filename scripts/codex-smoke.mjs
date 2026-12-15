@@ -108,7 +108,7 @@ try {
     const info = await call('plugin/read', where);
     assert.equal(info.plugin.summary.enabled, true);
     const servers = await call('mcpServerStatus/list');
-    assert.equal(Object.keys(servers.data.find((item) => item.name === 'brewqa').tools).length, 9);
+    assert.equal(Object.keys(servers.data.find((item) => item.name === 'brewqa').tools).length, 10);
     const { thread } = await call('thread/start', {
       cwd: root,
       ephemeral: true,
@@ -127,6 +127,12 @@ try {
       return JSON.parse(result.content[0].text);
     }
     assert.equal((await tool('discover')).framework, 'Vite');
+    const draft = await tool('draft', {
+      target: doc.target,
+      checks: [{ path: '/', status: 200, audit: true, capture: true }],
+    });
+    assert.equal(draft.plan.tasks[0].visual.mode, 'capture');
+    assert.equal(draft.plan.tasks[0].audit, true);
     assert.equal((await tool('doctor')).executionEnabled, true);
     const file = 'fixture.json';
     assert.equal((await tool('plan', { file })).sha256, approve);
@@ -154,7 +160,7 @@ try {
     assert.equal(after.retestOf, before.runId);
     assert.equal(after.verdict, 'PASSED CHECKED SCOPE');
     console.info(
-      'Codex loaded nine BrewQA tools, discovered Vite, caught the seeded HTTP failure and passed the linked retest.',
+      'Codex loaded ten BrewQA tools, drafted a Vite page check, caught the seeded HTTP failure and passed the linked retest.',
     );
   });
 } finally {

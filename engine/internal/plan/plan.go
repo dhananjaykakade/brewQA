@@ -16,8 +16,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
+	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
 	"github.com/dhananjaykakade/brewQA/engine/internal/lifecycle"
+	"github.com/dhananjaykakade/brewQA/engine/internal/visual"
 )
 
 const (
@@ -57,6 +59,8 @@ type Task struct {
 	Body      []httpcheck.Field     `json:"body,omitempty"`
 	Session   string                `json:"session,omitempty"`
 	Cookie    string                `json:"cookie,omitempty"`
+	Audit     bool                  `json:"audit,omitempty"`
+	Visual    *visual.Spec          `json:"visual,omitempty"`
 }
 
 // Review describes the checks in the file. It never grants permission to execute.
@@ -116,6 +120,11 @@ func LoadRoot(root *os.Root, name string) (Review, error) {
 		return Review{}, err
 	}
 	for _, task := range review.Plan.Tasks {
+		if task.Visual != nil && task.Visual.Mode == "compare" {
+			if _, err := evidence.Baseline(root, review.Plan.ID, task.ID, "", *task.Visual); err != nil {
+				return Review{}, err
+			}
+		}
 		if task.Command != nil {
 			if err := lifecycle.Check(root, *task.Command); err != nil {
 				return Review{}, err
@@ -139,7 +148,7 @@ func parse(data []byte) (Review, error) {
 		return Review{}, errInvalid
 	}
 	interactive := (p.SchemaVersion == "1.1" || p.SchemaVersion == "1.2") && p.Profile == "americano"
-	suite := p.SchemaVersion == "1.3" && p.Profile == "americano"
+	suite := (p.SchemaVersion == "1.3" || p.SchemaVersion == "1.4") && p.Profile == "americano"
 	if !suite && !interactive && (p.SchemaVersion != "1.0" || p.Profile != "espresso") {
 		return Review{}, errors.New("UNSUPPORTED_PLAN")
 	}
@@ -152,6 +161,11 @@ func parse(data []byte) (Review, error) {
 	for _, t := range p.Tasks {
 		if !identifier.MatchString(t.ID) || t.Required == nil || t.DependsOn == nil {
 			return Review{}, errInvalid
+		}
+		if t.Visual != nil || t.Audit {
+			if p.SchemaVersion != "1.4" || t.Kind != "browser" || t.Visual != nil && !t.Visual.Valid() {
+				return Review{}, errInvalid
+			}
 		}
 		if suite {
 			if err := validateSuite(p.Target, t); err != nil {
@@ -207,7 +221,11 @@ func validKeys(d *json.Decoder, depth int, key string) bool {
 	}
 	// An explicitly empty optional field must not disappear from the reviewed hash.
 	switch key {
-	case "method", "path", "session", "cookie", "mediaType":
+	case "audit", "capture":
+		if tok != true {
+			return false
+		}
+	case "method", "path", "session", "cookie", "mediaType", "baselineRun", "sha256":
 		if tok == "" {
 			return false
 		}
@@ -227,7 +245,7 @@ func validKeys(d *json.Decoder, depth int, key string) bool {
 			}
 			switch name {
 			case "schemaVersion", "planId", "target", "profile", "tasks", "id", "kind", "method", "path", "expect", "status", "timeoutMs", "dependsOn", "required",
-				"steps", "action", "testId", "value", "assets", "command", "entry", "sha256", "args", "body", "session", "cookie", "exitCode", "mediaType", "headers", "json", "name", "pointer", "equals":
+				"steps", "action", "testId", "value", "assets", "command", "entry", "sha256", "args", "body", "session", "cookie", "exitCode", "mediaType", "headers", "json", "name", "pointer", "equals", "audit", "capture", "visual", "mode", "baselineRun", "maxChangedPixels":
 			default:
 				return false
 			}

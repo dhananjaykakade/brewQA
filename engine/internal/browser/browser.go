@@ -27,7 +27,12 @@ func Supported(name string) bool {
 
 // Valid rejects unknown actions, missing assertions and ambiguous asset scopes.
 func Valid(target, route string, assets []string, steps []Step) bool {
-	if !httpcheck.Allowed(target, route) || len(assets) > 16 || len(steps) == 0 || len(steps) > 12 || !assertion(steps[len(steps)-1].Action) {
+	return ValidScope(target, route, assets, steps, false)
+}
+
+// An explicit final page audit or screenshot can run without an interaction.
+func ValidScope(target, route string, assets []string, steps []Step, observe bool) bool {
+	if !httpcheck.Allowed(target, route) || len(assets) > 16 || len(steps) == 0 && !observe || len(steps) > 12 || len(steps) > 0 && !assertion(steps[len(steps)-1].Action) {
 		return false
 	}
 	seen := map[string]bool{route: true}
@@ -96,10 +101,14 @@ func (p problem) Error() string { return p.code }
 // Run returns a sanitized result and the one-based failing step, if any.
 // Each task gets a new process, including when a prior result is retested.
 func Run(parent context.Context, name, target, route string, assets []string, steps []Step) (result httpcheck.Result, failedStep int) {
+	return Observe(parent, name, target, route, assets, steps, nil)
+}
+func Observe(parent context.Context, name, target, route string, assets []string, steps []Step, o *Observation) (result httpcheck.Result, failedStep int) {
+	observe := o != nil && (o.Audit || o.Capture)
 	start := time.Now()
 	defer func() { result.DurationMS = time.Since(start).Milliseconds() }()
 	result.Expected = 200
-	if !Supported(name) || !Valid(target, route, assets, steps) {
+	if !Supported(name) || !ValidScope(target, route, assets, steps, observe) {
 		result.Outcome, result.Code = "BLOCKED", "BROWSER_SCOPE_DENIED"
 		return
 	}
@@ -107,6 +116,7 @@ func Run(parent context.Context, name, target, route string, assets []string, st
 	defer cancel()
 	err := withBrowser(ctx, name, func(c *client) error {
 		page := newPage(c, target, route, assets)
+		page.observe = observe
 		if err := page.open(); err != nil {
 			result.Actual = page.status
 			return err
@@ -116,8 +126,16 @@ func Run(parent context.Context, name, target, route string, assets []string, st
 			if err := page.perform(step); err != nil {
 				result.Actual = page.status
 				failedStep = i + 1
+				// Preserve the primary assertion failure even if capture is unavailable.
+				var failure problem
+				if observe && errors.As(err, &failure) && failure.outcome == "FAIL" && assertion(step.Action) {
+					return errors.Join(err, page.observePage(o))
+				}
 				return err
 			}
+		}
+		if observe {
+			return page.observePage(o)
 		}
 		return nil
 	})

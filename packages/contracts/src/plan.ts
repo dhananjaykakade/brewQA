@@ -179,3 +179,36 @@ export const suitePlanSchema = z.strictObject({
     .max(16),
 });
 export type AmericanoAppPlan = z.infer<typeof suitePlanSchema>;
+
+const capture = z.strictObject({ mode: z.literal('capture') });
+const comparison = z.strictObject({
+  mode: z.literal('compare'),
+  baselineRun: z.string().regex(/^[a-f0-9]{32}$/),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  maxChangedPixels: z.int().min(0).max(115200),
+});
+const visual = z.discriminatedUnion('mode', [capture, comparison]);
+const pageCheck = journeyPlanSchema.shape.tasks.element.extend({ dependsOn: shape.dependsOn });
+const [build, start, login, logout, read, write] = suitePlanSchema.shape.tasks.element.options;
+export const visualPlanSchema = suitePlanSchema.extend({
+  schemaVersion: z.literal('1.4'),
+  tasks: z
+    .array(
+      z.union([
+        build,
+        start,
+        login,
+        logout,
+        read,
+        write,
+        pageCheck.extend({ audit: z.literal(true).optional(), visual: visual.optional() }),
+        pageCheck
+          .omit({ steps: true })
+          .extend({ audit: z.literal(true), visual: visual.optional() }),
+        pageCheck.omit({ steps: true }).extend({ visual }),
+      ]),
+    )
+    .min(1)
+    .max(16),
+});
+export type AmericanoVisualPlan = z.infer<typeof visualPlanSchema>;
