@@ -1,3 +1,4 @@
+import appPlan from '../../../../packages/contracts/examples/americano-app.v1.3.json';
 import browser from '../../../../packages/contracts/examples/americano-browser.v1.1.json';
 import { Chevron } from '../components/icons';
 import { Code } from '../components/copy';
@@ -23,6 +24,7 @@ export default function Docs() {
         <a href="#start">Quickstart</a>
         <a href="#http">HTTP checks</a>
         <a href="#browser">Browser checks</a>
+        <a href="#app">Login and APIs</a>
         <a href="#reports">Reports and retests</a>
       </nav>
       <article>
@@ -105,6 +107,31 @@ export default function Docs() {
           <p>
             Step 3 should fail with <code>TEXT_MISMATCH</code>. The app greets a stranger instead of
             Sam. Note the run ID.
+          </p>
+        </section>
+        <section id="app">
+          <h2>Build, sign in and check an API</h2>
+          <p>
+            The local menu example builds a module, starts a Node app and waits for its readiness
+            check. It verifies that anonymous requests receive HTTP 401, signs in with a disposable
+            account, changes the first menu item and reads it back. After logout, the same endpoint
+            must return 401 again.
+          </p>
+          <details>
+            <summary>Americano application plan</summary>
+            <Code text={JSON.stringify(appPlan, null, 2)} label="americano-app.v1.3.json" />
+          </details>
+          <Code
+            label="Preview from engine"
+            text="go run ./cmd/brewqa plan --root .. --plan packages/contracts/examples/americano-app.v1.3.json"
+          />
+          <p>
+            Review both scripts and the requested permissions before running the{' '}
+            <a href="https://github.com/dhananjaykakade/brewQA/blob/main/docs/testing/app-checks.md">
+              local example
+            </a>
+            . Keep credentials out of the plan and chat. The runner sends the session cookie only on
+            approved API steps.
           </p>
         </section>
         <section id="reports">

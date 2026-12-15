@@ -22,4 +22,15 @@ Send newline-delimited JSON-RPC 2.0, one message per line. Initialize and send `
 
 By default the session cannot run checks. The operator can pin `--target ORIGIN --approve SHA256` when launching the server. Browser runs also require `--browser chrome`, `chromium` or `edge`. Evidence writes need both `--allow-save` at startup and `save: true` on that call. Giving a digest to a tool alone never enables execution. Use a disposable local test service and synthetic data. The host may transmit tool results to its model provider.
 
-The shared [plan engine](../../engine/internal/plan/run.go) validates a fresh file under the pinned root for every job. It enforces origin, hash, profile, browser, dependencies and original retest scope. One job can run at a time, with a 30-second execution budget. The last eight jobs remain in memory until the process exits. Use the saved run ID for retesting across sessions. End of input cancels the active job and waits for cleanup. An interrupted client should reconnect and inspect saved evidence before assuming completion.
+The shared [plan engine](../../engine/internal/plan/run.go) validates a fresh file under the pinned root for every job. It enforces origin, hash, profile, browser, dependencies and original retest scope. One job runs at a time with a 30-second budget for 1.0 through 1.2 or a 210-second budget for 1.3. The last eight jobs remain in memory until the process exits. Use the saved run ID for retesting across sessions. End of input cancels the active job and waits for cleanup. An interrupted client should reconnect and inspect saved evidence before assuming completion.
+
+[Application plans](../testing/app-checks.md) use profile `americano`. The operator must enable each required action at launch. The client must also opt in on each `brewqa_run` or `brewqa_retest` call.
+
+| Launch flag     | Boolean tool argument | Scope                                     |
+| --------------- | --------------------- | ----------------------------------------- |
+| `--allow-build` | `build`               | Run the approved build entry              |
+| `--allow-start` | `start`               | Run and manage the approved local service |
+| `--allow-auth`  | `auth`                | Use a disposable login and its session    |
+| `--allow-write` | `write`               | Send reviewed non-GET API requests        |
+
+Build and start grants require `--node ABSOLUTE_PATH` on the server. Use `--browser` only if the plan includes browser tasks. The doctor reports enabled actions. An agent cannot choose an executable, supply credentials or grant itself permission. Configure the disposable identity in the operator-controlled server environment only. Remove grants after use.

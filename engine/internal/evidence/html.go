@@ -22,7 +22,7 @@ tbody tr{border-top:1px solid #eeeae3}td{white-space:nowrap}code{overflow-wrap:a
 footer{font-size:.875rem;margin-top:2rem}small{font-weight:400;color:#655c53}
 </style></head>
 <body><main>
-<header><strong>BrewQA / {{if and .Report.Results (index .Report.Results 0).Browser}}Americano{{else}}Espresso{{end}}</strong><time>{{.StartedAt.Format "2006-01-02 15:04:05 UTC"}}</time></header>
+<header><strong>BrewQA / {{if and .Report.Results (or (index .Report.Results 0).Kind (index .Report.Results 0).Browser)}}Americano{{else}}Espresso{{end}}</strong><time>{{.StartedAt.Format "2006-01-02 15:04:05 UTC"}}</time></header>
 {{with .Report}}
 <h1>{{.Verdict}}</h1>
 <p>Plan <code>{{.PlanID}}</code> · {{len .Results}} of {{.TotalTasks}} checks in scope</p>
@@ -31,9 +31,9 @@ footer{font-size:.875rem;margin-top:2rem}small{font-weight:400;color:#655c53}
 <section aria-label="Check results"><table>
 <thead><tr><th>Check</th><th>Outcome</th><th>Expected</th><th>Received</th><th>Time</th><th>Reason</th></tr></thead>
 <tbody>{{range .Results}}<tr>
-<th scope="row"><code>{{.ID}}</code><br><small>{{if .Required}}Required{{else}}Optional{{end}}{{if .Browser}} · {{.Browser}} · {{.Steps}} steps{{end}}</small></th>
-<td data-outcome="{{.Outcome}}">{{.Outcome}}</td><td>{{.Expected}}</td>
-<td>{{if .Actual}}{{.Actual}}{{else}}—{{end}}</td><td>{{.DurationMS}} ms</td><td>{{if .FailedStep}}Step {{.FailedStep}} · {{end}}<code>{{if .Code}}{{.Code}}{{else}}—{{end}}</code></td>
+<th scope="row"><code>{{.ID}}</code><br><small>{{if .Required}}Required{{else}}Optional{{end}}{{if .Kind}} · {{.Kind}}{{end}}{{if .Browser}} · {{.Browser}} · {{.Steps}} steps{{end}}</small></th>
+<td data-outcome="{{.Outcome}}">{{.Outcome}}</td><td>{{if eq .Kind "build"}}Exit 0{{else}}{{.Expected}}{{end}}</td>
+<td>{{if .ExitCode}}Exit {{.ExitCode}}{{else if .Actual}}{{.Actual}}{{else}}—{{end}}</td><td>{{.DurationMS}} ms</td><td>{{if .FailedStep}}Step {{.FailedStep}} · {{end}}<code>{{if .Code}}{{.Code}}{{else}}—{{end}}</code></td>
 </tr>{{end}}</tbody></table></section>
 <p>Run <code>{{.RunID}}</code></p>
 <p>Plan SHA-256 <code>{{.Hash}}</code></p>

@@ -1,7 +1,8 @@
-// Package httpcheck sends one direct, bounded GET to an explicitly chosen loopback origin.
+// Package httpcheck sends direct, bounded requests to an explicitly chosen loopback origin.
 package httpcheck
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net"
@@ -22,8 +23,9 @@ const (
 type Result struct {
 	Outcome    string `json:"outcome"`
 	Code       string `json:"code,omitempty"`
-	Expected   int    `json:"expectedStatus"`
+	Expected   int    `json:"expectedStatus,omitempty"`
 	Actual     int    `json:"actualStatus,omitempty"`
+	ExitCode   *int   `json:"exitCode,omitempty"`
 	DurationMS int64  `json:"durationMs"`
 }
 
@@ -68,15 +70,25 @@ func Allowed(target, route string) bool {
 // Get performs one scoped GET. The caller owns the deadline and response body.
 // A single RoundTrip neither follows Location nor consults a cookie jar or proxy.
 func Get(ctx context.Context, target, route string) (*http.Response, error) {
+	return send(ctx, target, route, http.MethodGet, nil, nil)
+}
+
+func send(ctx context.Context, target, route, method string, body []byte, cookie *http.Cookie) (*http.Response, error) {
 	address, host := endpoint(target, route)
 	if address == "" {
 		return nil, errors.New("TARGET_DENIED")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	req, err := http.NewRequestWithContext(ctx, method, address, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	req.Host = host
+	if len(body) > 0 {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
 	req.Header.Set("User-Agent", "BrewQA/0.1 (local check)")
 	transport := &http.Transport{DisableKeepAlives: true, DisableCompression: true, MaxResponseHeaderBytes: maxHeaderBytes}
 	defer transport.CloseIdleConnections()

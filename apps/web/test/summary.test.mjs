@@ -83,3 +83,35 @@ test('a valid checksum cannot authorize unknown fields, unsafe labels or contrad
     await assert.rejects(load(sign({ ...source, ...change })));
   }
 });
+
+test('mixes build exits and HTTP results only for application plans', async () => {
+  const build = {
+    id: 'compile',
+    required: true,
+    kind: 'build',
+    outcome: 'PASS',
+    exitCode: 0,
+    durationMs: 78,
+  };
+  const check = {
+    id: 'menu',
+    required: true,
+    kind: 'api',
+    outcome: 'PASS',
+    expectedStatus: 200,
+    actualStatus: 200,
+    durationMs: 4,
+  };
+  const report = { ...sample.report, totalTasks: 2, results: [build, check] };
+  assert.deepEqual((await load(sign(report))).report, report);
+  for (const results of [
+    [{ ...build, exitCode: 2 }, check],
+    [{ ...build, exitCode: undefined }, check],
+    [{ ...build, kind: 'login' }, check],
+    [build, { ...check, kind: undefined }],
+    [build, { ...check, exitCode: 0 }],
+    [build, { ...check, expectedStatus: undefined }],
+  ]) {
+    await assert.rejects(load(sign({ ...report, results })));
+  }
+});

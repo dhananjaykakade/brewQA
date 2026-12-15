@@ -11,12 +11,14 @@ import (
 	"flag"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"unicode/utf8"
 
 	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
+	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
 // Object is used only at the JSON-RPC boundary for heterogeneous schemas/results.
@@ -31,6 +33,8 @@ var (
 )
 
 type server struct {
+	grants                             plan.Permissions
+	node                               string
 	root                               *os.Root
 	version, target, approved, browser string
 	allowSave                          bool
@@ -46,11 +50,15 @@ func Serve(ctx context.Context, args []string, version string, input io.ReadClos
 	flags.StringVar(&s.approved, "approve", "", "operator approved SHA-256")
 	flags.StringVar(&s.target, "target", "", "approved loopback origin")
 	flags.StringVar(&s.browser, "browser", "", "approved browser")
+	s.grants.Bind(flags, &s.node)
 	flags.BoolVar(&s.allowSave, "allow-save", false, "permit opt-in local evidence")
 	if flags.Parse(args) != nil || flags.NArg() != 0 || *dir == "" {
 		return invalid
 	}
-	if s.target != "" || s.approved != "" || s.browser != "" || s.allowSave {
+	if s.target != "" || s.approved != "" || s.browser != "" || s.allowSave || s.grants != (plan.Permissions{}) || s.node != "" {
+		if (s.grants.Build || s.grants.Start) != (s.node != "") || s.node != "" && !filepath.IsAbs(s.node) {
+			return invalid
+		}
 		if !hashPattern.MatchString(s.approved) || !httpcheck.Allowed(s.target, "/") || (s.browser != "" && !browser.Supported(s.browser)) {
 			return invalid
 		}

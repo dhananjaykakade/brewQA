@@ -45,3 +45,7 @@ node plugins/configure.mjs --bin engine/bin/brewqa --root . --out .brewqa-hosts-
 5. Stop the fixture and remove the grant or switch back to a read-only configuration. Each grant can be reused while configured. Protect the configuration and binary from writes by untrusted projects and agents. A local user who can rewrite them can also replace the runner.
 
 See [MCP operations](../docs/integrations/mcp.md) for arguments, job lifetimes and cancellation.
+
+## Application plans
+
+For [version 1.3](../docs/testing/app-checks.md), add only the required `--allow-build`, `--allow-start`, `--allow-auth` and `--allow-write` flags to the pinned configuration command. For build or startup the generator pins the absolute path of the Node executable running it. Review that path and the [per-call flags](../docs/integrations/mcp.md#execution-grants). Supply any test identity through the operator-managed server environment. Never store it in a plugin, project setting or prompt.

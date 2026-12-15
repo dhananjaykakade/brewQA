@@ -88,3 +88,11 @@ func TestEspressoDependenciesExample(t *testing.T) {
 		t.Fatalf("unexpected dependency plan: %+v", r)
 	}
 }
+
+func TestAppContract(t *testing.T) {
+	const name = "packages/contracts/examples/americano-app.v1.3.json"
+	review, err := plan.Load("..", name)
+	if err != nil || review.Hash != "a02be7ae76956df0438ea5ad83152fbb6da092ec52521f87f98496689b25546a" || !slices.Equal(review.Order, []string{"compile", "serve", "anonymous", "signin", "update", "read", "signout", "signed-out"}) {
+		t.Fatal("review app contract and migration notes", review.Hash, err)
+	}
+}

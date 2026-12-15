@@ -13,6 +13,7 @@ const task = z
   .strictObject({
     id,
     required: z.boolean(),
+    kind: z.enum(['build', 'start', 'api', 'login', 'logout', 'browser']).optional(),
     browser: z.enum(['chrome', 'chromium', 'edge']).optional(),
     steps: step.optional(),
     failedStep: step.optional(),
@@ -21,11 +22,35 @@ const task = z
       .string()
       .regex(/^[A-Z][A-Z0-9_]{0,63}$/)
       .optional(),
-    expectedStatus: z.int().min(200).max(599),
+    expectedStatus: z.int().min(200).max(599).optional(),
     actualStatus: z.int().min(100).max(999).optional(),
+    exitCode: z.int().nonnegative().optional(),
     durationMs: z.int().nonnegative(),
   })
   .refine((row) => {
+    if (row.kind === 'build') {
+      if (
+        !row.required ||
+        row.browser ||
+        row.steps ||
+        row.failedStep ||
+        row.expectedStatus ||
+        row.actualStatus
+      )
+        return false;
+      if (row.outcome === 'PASS') return row.exitCode === 0 && !row.code;
+      if (row.outcome === 'FAIL') return !!row.exitCode && row.code === 'BUILD_FAILED';
+      return !!row.code;
+    }
+    if (!row.expectedStatus || row.exitCode !== undefined) return false;
+    if (row.kind && (row.kind === 'browser') !== !!row.browser) return false;
+    if (row.kind === 'start' && (!row.required || row.expectedStatus !== 200)) return false;
+    if (
+      (row.kind === 'login' || row.kind === 'logout') &&
+      (!row.required || row.expectedStatus >= 300)
+    )
+      return false;
+    if (row.kind === 'api' && row.expectedStatus >= 300 && row.expectedStatus < 400) return false;
     if (row.browser ? !row.steps || row.expectedStatus !== 200 : row.steps) return false;
     if (row.failedStep && (!row.steps || row.failedStep > row.steps)) return false;
     if (row.outcome === 'PASS')
@@ -74,7 +99,18 @@ const report = z
       data.verdict !== outcome(data.results)
     )
       return false;
-    if ((browser && data.totalTasks > 4) || data.results.some((row) => row.browser !== browser))
+    if (data.results[0]?.kind) {
+      const browsers = data.results.filter((row) => row.browser);
+      if (
+        data.results.some((row) => !row.kind) ||
+        browsers.length > 4 ||
+        browsers.some((row) => row.browser !== browsers[0]?.browser)
+      )
+        return false;
+    } else if (
+      (browser && data.totalTasks > 4) ||
+      data.results.some((row) => row.kind || row.browser !== browser)
+    )
       return false;
     if (!data.retestOf) return !data.selected && ids.size === data.totalTasks;
     return (

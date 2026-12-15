@@ -29,6 +29,7 @@ var (
 type TaskResult struct {
 	ID         string `json:"id"`
 	Required   bool   `json:"required"`
+	Kind       string `json:"kind,omitempty"`
 	Browser    string `json:"browser,omitempty"`
 	Steps      int    `json:"steps,omitempty"`
 	FailedStep int    `json:"failedStep,omitempty"`

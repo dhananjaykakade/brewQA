@@ -116,6 +116,10 @@ Start the same fixture with `node fixtures/browser/serve.mjs clean` at the repos
 
 The browser opens the menu, follows the approved link to options, chooses decaf, checks the selected value, clicks the milk checkbox and verifies the state and resulting text. The [1.2 contract](../docs/architecture/data-contracts.md#americano-12) keeps redirects, unrelated requests, form submission and login outside this scope. Use [MCP](../docs/integrations/mcp.md) to expose these checks to an assistant.
 
+## Test a local application
+
+Follow the [eight-step menu example](../docs/testing/app-checks.md) to verify a build, start the app, test login and a protected API, then sign out. Version 1.3 uses `--profile americano`. Add `--browser` only for plans with browser tasks. Approve the exact actions with `--allow-build`, `--allow-start`, `--allow-auth` and `--allow-write` as applicable. The first two also require `--node` with the absolute path of a trusted Node executable. Use the [application plan](../packages/contracts/examples/americano-app.v1.3.json) as a reference.
+
 ## Save a run and retest a fix
 
 Both `test` and `retest` print results without saving by default. Add `--save` to authorize local evidence under the supplied root. Use the same reviewed example and authorized server as above.

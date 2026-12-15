@@ -17,3 +17,9 @@ Interactions use a fixed isolated-world DOM probe and Chromium input events. Pla
 Each 1.2 follow step permits one explicit same-origin transition on the main frame. Unexpected paths, popup windows and redirects are blocked. Only synthetic values belong in the plan. The [local MCP server](../integrations/mcp.md) binds the root and execution grant before reading requests. A digest supplied by a model cannot enable an unconfigured server. Plan previews and route candidates may reach the host's model provider. Protect host configuration and executable paths against untrusted writes.
 
 The Go process itself provides no operating-system sandbox. Use host restrictions appropriate to the app and stop work if the necessary isolation cannot be established.
+
+## Application plans
+
+[Version 1.3](../testing/app-checks.md) uses an operator-selected absolute Node path and a reviewed, hashed entry under the approved root. Validate inputs and snapshot both entries before the first effect. The engine sends exact bytes over stdin after establishing a process group or Windows job. Do not pass the runner environment, credentials, child output or shell input to the program. Entry approval authorizes code with the current user's permissions. A hash cannot constrain imports, filesystem writes, daemons or network access. Review the checkout and use a disposable environment with OS controls. Exclude hostile local processes from that environment.
+
+Use only a throwaway test user with an explicitly approved login request. Sessions are scoped to a single run, login ID and exact loopback origin. Nothing copies cookies to a browser or an anonymous API request. Redact evidence by construction. Plan literals, task IDs, script paths and command arguments must never contain secrets.
