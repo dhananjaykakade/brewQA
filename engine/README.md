@@ -155,6 +155,6 @@ Structured records omit request URLs, local paths, headers and bodies. Opt-in sc
 
 ## Verify
 
-Set `BREWQA_TEST_BROWSER=chrome` to opt into the live greeting fixture locally. In PowerShell use `$env:BREWQA_TEST_BROWSER = 'chrome'`. Without this variable, local Go tests skip the live browser case. GitHub Actions enables it on both OS runners through `pnpm check:go`.
+Set `BREWQA_TEST_BROWSER=chrome` to opt into live browser tests locally. In PowerShell use `$env:BREWQA_TEST_BROWSER = 'chrome'`. Without this variable, local Go tests skip the live browser cases. GitHub Actions enables them on both OS runners through `pnpm check:go`. The live suite runs Go packages sequentially to avoid simultaneous browser launches. It covers interactions, redirect blocking, screenshot comparison, page findings and retests.
 
 Run `go vet ./...` and `go test -count=1 -v ./...` here. The HTTP tests start disposable loopback listeners. From the repository root, `pnpm check:go` also checks formatting, builds a temporary native binary and verifies discovery against the web preview and checks the offline plan preview.
