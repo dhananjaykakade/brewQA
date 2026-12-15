@@ -1,4 +1,4 @@
-// Package plan reviews bounded Espresso plans and executes approved snapshots.
+// Package plan reviews bounded HTTP and browser plans and executes approved snapshots.
 package plan
 
 import (
@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
 )
 
@@ -48,9 +49,11 @@ type Task struct {
 	Expect struct {
 		Status int `json:"status"`
 	} `json:"expect"`
-	TimeoutMS int      `json:"timeoutMs"`
-	DependsOn []string `json:"dependsOn"`
-	Required  *bool    `json:"required"`
+	TimeoutMS int            `json:"timeoutMs"`
+	DependsOn []string       `json:"dependsOn"`
+	Required  *bool          `json:"required"`
+	Assets    []string       `json:"assets,omitempty"`
+	Steps     []browser.Step `json:"steps,omitempty"`
 }
 
 // Review describes the checks in the file. It never grants permission to execute.
@@ -60,32 +63,24 @@ type Review struct {
 	Order []string `json:"executionOrder"`
 }
 
-func readFile(dir, name string) ([]byte, error) {
-	if dir == "" || !filepath.IsLocal(name) || !fs.ValidPath(filepath.ToSlash(name)) || filepath.Ext(name) != ".json" {
+func readFile(root *os.Root, name string) ([]byte, error) {
+	if !filepath.IsLocal(name) || !fs.ValidPath(filepath.ToSlash(name)) || filepath.Ext(name) != ".json" {
 		return nil, errors.New("PLAN_PATH_DENIED")
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, errInput
 	}
 	info, err := root.Lstat(name)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxPlanBytes {
-		if closeErr := root.Close(); closeErr != nil {
-			return nil, errInput
-		}
 		if err == nil && info.Size() > maxPlanBytes {
 			return nil, errLimit
 		}
 		return nil, errInput
 	}
-	file, openErr := root.Open(name)
-	closeRootErr := root.Close()
-	if openErr != nil {
+	file, err := root.Open(name)
+	if err != nil {
 		return nil, errInput
 	}
 	data, readErr := io.ReadAll(io.LimitReader(file, maxPlanBytes+1))
 	closeErr := file.Close()
-	if closeRootErr != nil || readErr != nil || closeErr != nil {
+	if readErr != nil || closeErr != nil {
 		return nil, errInput
 	}
 	if len(data) > maxPlanBytes {
@@ -96,7 +91,20 @@ func readFile(dir, name string) ([]byte, error) {
 
 // Load normalizes the typed plan, retaining array order and every assertion.
 func Load(dir, name string) (Review, error) {
-	data, err := readFile(dir, name)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return Review{}, errInput
+	}
+	review, err := LoadRoot(root, name)
+	if closeErr := root.Close(); closeErr != nil {
+		return Review{}, errInput
+	}
+	return review, err
+}
+
+// LoadRoot pins the caller's pre-opened workspace across a local MCP session.
+func LoadRoot(root *os.Root, name string) (Review, error) {
+	data, err := readFile(root, name)
 	if err != nil {
 		return Review{}, err
 	}
@@ -116,20 +124,30 @@ func parse(data []byte) (Review, error) {
 	if err := decoder.Decode(new(json.RawMessage)); !errors.Is(err, io.EOF) {
 		return Review{}, errInvalid
 	}
-	if p.SchemaVersion != "1.0" || p.Profile != "espresso" {
+	interactive := (p.SchemaVersion == "1.1" || p.SchemaVersion == "1.2") && p.Profile == "americano"
+	if !interactive && (p.SchemaVersion != "1.0" || p.Profile != "espresso") {
 		return Review{}, errors.New("UNSUPPORTED_PLAN")
 	}
-	if len(p.Tasks) > maxTasks {
+	if len(p.Tasks) > maxTasks || (interactive && len(p.Tasks) > 4) {
 		return Review{}, errLimit
 	}
 	if !identifier.MatchString(p.ID) || len(p.Tasks) == 0 {
 		return Review{}, errInvalid
 	}
 	for _, t := range p.Tasks {
-		if !identifier.MatchString(t.ID) || t.Kind != "http" || t.Method != "GET" || t.Required == nil || t.DependsOn == nil || t.Expect.Status < 200 || t.Expect.Status > 599 {
+		if !identifier.MatchString(t.ID) || t.Method != "GET" || t.Required == nil || t.DependsOn == nil || t.Expect.Status < 200 || t.Expect.Status > 599 {
 			return Review{}, errInvalid
 		}
-		if t.TimeoutMS < 1 || t.TimeoutMS > maxTimeoutMS {
+		limit := maxTimeoutMS
+		if interactive {
+			limit = 15000
+			if (p.SchemaVersion == "1.1" && !browser.ValidLegacy(t.Steps)) || t.Kind != "browser" || t.Expect.Status != 200 || !browser.Valid(p.Target, t.Path, t.Assets, t.Steps) {
+				return Review{}, errInvalid
+			}
+		} else if t.Kind != "http" || t.Assets != nil || t.Steps != nil {
+			return Review{}, errInvalid
+		}
+		if t.TimeoutMS < 1 || t.TimeoutMS > limit {
 			return Review{}, errLimit
 		}
 		if !strings.HasPrefix(p.Target, "http://") || !httpcheck.Allowed(p.Target, t.Path) {
@@ -149,9 +167,9 @@ func parse(data []byte) (Review, error) {
 }
 
 // encoding/json accepts duplicates and case-insensitive aliases. Reject both before
-// decoding the strict typed document. The deepest leaf is a dependency or status.
+// decoding the strict typed document. Browser step fields are the deepest leaves.
 func validKeys(d *json.Decoder, depth int) bool {
-	if depth > 4 {
+	if depth > 5 {
 		return false
 	}
 	tok, err := d.Token()
@@ -168,7 +186,8 @@ func validKeys(d *json.Decoder, depth int) bool {
 				return false
 			}
 			switch name {
-			case "schemaVersion", "planId", "target", "profile", "tasks", "id", "kind", "method", "path", "expect", "status", "timeoutMs", "dependsOn", "required":
+			case "schemaVersion", "planId", "target", "profile", "tasks", "id", "kind", "method", "path", "expect", "status", "timeoutMs", "dependsOn", "required",
+				"steps", "action", "testId", "value", "assets":
 			default:
 				return false
 			}

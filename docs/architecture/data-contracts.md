@@ -16,7 +16,38 @@ The v1 preview hash is lowercase SHA-256 over compact UTF-8 JSON emitted by Go f
 
 This change adds execution policy without changing the 1.0 wire format. The hash pins the plan, excluding the local file location and app state. Re-review after changing any assertion, dependency, timeout, origin or task order. Reject unsupported versions. Add explicit migration tests and fresh approval before changing normalization or accepting a new wire version.
 
-## Proposed records
+## Americano 1.1
+
+Use the [browser example](../../packages/contracts/examples/americano-browser.v1.1.json) for an interaction plan. Keep existing Espresso files at version 1.0. Their normalized hashes and validation remain unchanged. Browser steps in 1.0 and mixed profiles are rejected. Review the new hash after changing any literal, assertion, dependency, step order or asset. An existing HTTP record cannot authorize a browser run.
+
+- Set `schemaVersion` to `1.1`, `profile` to `americano`, and specify one to four `browser` tasks. Each requires GET, one approved loopback path, status 200, an explicit required flag, dependencies and a timeout of 1 to 15,000 ms. The run budget is 30 seconds. Tasks execute serially.
+- Use one to twelve ordered steps. Each takes an `action` and a `testId` matching the task ID syntax. Only `fill` and `expectText` take a `value`, with 1 to 128 printable ASCII characters and at least one non-space. End with `expectText`. The Go runner checks ordering, dependencies and scope after decoding.
+- Optional `assets` name up to 16 distinct additional paths on the same origin. The HTTP path policy applies to every path. No queries or fragments. Limit each resource to 2 MiB and each task to 32 intercepted requests and 8 MiB of content.
+- The original SHA-256 algorithm also covers the browser steps and asset order. The browser name is a separate launch permission. Browser results add `browser`, `steps` and, on a step error, one-based `failedStep`. These fields are omitted on HTTP results to preserve existing summary checksums. A retest must use the saved browser name.
+
+## Americano 1.2
+
+The [two-page example](../../packages/contracts/examples/americano-journey.v1.2.json) uses a separate `journeyPlanSchema` and retains the size, timeout, dependency, origin and asset limits of 1.1. All limits apply to the whole journey, including subsequent pages. The new version adds these actions to fill, click and expectText.
+
+| Action        | Input and behavior                                                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| follow        | Match a visible link by testId. The value is the exact next path on the approved origin. Accept one top-level document or matching same-document transition. |
+| select        | Set one enabled option by its exact synthetic value, emit input and change events, and check the resulting value.                                            |
+| expectVisible | Require a visible element. Omit value.                                                                                                                       |
+| expectValue   | Check a supported text field or single select against an exact value.                                                                                        |
+| expectChecked | Compare a radio or checkbox with the string `true` or `false`.                                                                                               |
+
+End a journey with an assertion. Preserve the original 1.0 and 1.1 readers and hashes. To migrate, change the version, add the approved actions and preview the new digest. Existing reports do not authorize a new version. Result fields and the summary format remain unchanged. Schema validation describes structure. The Go engine checks paths, step order and runtime permissions.
+
+## Local run records
+
+The Espresso plan contract and its hash are unchanged. The CLI report adds `totalTasks` and, when applicable, `runId`, `retestOf` and `selected`. Only a saved run receives a new ID. The selected IDs describe the explicit request. Results include freshly executed prerequisites and blocked tasks in execution order.
+
+Local summary schema 1 is a Go CLI storage format under `.brewqa/runs/<run-id>/`. It is separate from the shared plan schema. The JSON contains `schemaVersion`, `engineVersion`, UTC start and finish timestamps, the report and a lowercase SHA-256 checksum over the compact Go JSON with the checksum field omitted. Keep the original bytes. Readers reject altered encodings, unsupported versions, mismatched IDs and summaries over 64 KiB. A checksum detects accidental edits. Anyone with write access can recompute it.
+
+Each JSON line in `events.jsonl` contains the run ID, sequence starting at 1, time and type. The `started` event includes the reviewed hash and any parent ID. Each `result` carries a single task result. The `finished` event records the verdict. The HTML view and log are never read as instructions. Retests resolve task IDs against a freshly validated and explicitly approved plan, compare the original hash, required flags and expected statuses, and use no cached outcomes.
+
+## Planned extensions
 
 - A run links a plan hash, engine version, app fingerprint, environment, timestamps and coverage.
 - A result tracks attempts, elapsed time, expected and observed behavior, typed errors and evidence references.

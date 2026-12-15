@@ -6,6 +6,7 @@ BrewQA_Product_and_Technical_Blueprint.docx
 
 # Local runs, credentials and developer settings
 .brewqa/
+.brewqa-hosts*/
 .env
 .env.*
 !.env.example

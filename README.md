@@ -2,9 +2,13 @@
 
 **You vibe. We verify.**
 
-BrewQA is a local-first testing toolkit in development. An AI assistant will propose checks for a web app. A Go runner in the authorized workspace will verify those checks and retain local evidence. The design requires no BrewQA account, paid model API or hosted browser.
+BrewQA is a local-first testing toolkit in development. An AI assistant can propose checks for a web app. A Go runner in the authorized workspace verifies approved checks and can retain local evidence. The design requires no BrewQA account, paid model API or hosted browser.
 
-**Current stage** The native CLI inspects a local web project and runs reviewed Espresso HTTP plans against one loopback test server. A plan can check up to 16 routes in dependency order. The static Next.js preview displays a sample plan. Browser automation, MCP and npm distribution are planned.
+**Current stage** The native CLI inspects web projects and workspace packages and runs reviewed Espresso HTTP plans against one loopback test server. A plan can check up to 16 routes in dependency order. The [Next.js site](apps/web/README.md) includes a replayable greeting test, CLI documentation and a local report viewer. The [Chromium runner](engine/README.md#test-a-chromium-interaction) can fill fields, follow reviewed links, select options and verify text and control state. The [local MCP server](docs/integrations/mcp.md) shares the same test engine. npm distribution is planned.
+
+## Use an assistant
+
+[Generate a Codex plugin or settings for Claude Code, Cursor and Gemini CLI](plugins/README.md). Start with read-only discovery. Enable execution only for an operator-reviewed local plan. Codex has a reproducible host smoke test. The other three configurations have transport tests and await native client verification.
 
 ## Start here
 
@@ -16,7 +20,7 @@ pnpm verify
 pnpm dev
 ```
 
-Open [the local preview](http://127.0.0.1:3000). It displays the sample JSON as text. It never sends the sample request.
+Open [the local preview](http://127.0.0.1:3000). Try the simulated greeting check, open [the quickstart](http://127.0.0.1:3000/docs) or view a [saved summary](http://127.0.0.1:3000/reports). The site never executes a plan or uploads reports.
 
 ## Try the CLI
 
@@ -41,13 +45,19 @@ go run ./cmd/brewqa plan --root .. --plan packages/contracts/examples/espresso-d
 
 Check the target, paths, expected statuses and timeouts. If you control the test server and approve both checks, use the printed SHA-256 in the [run instructions](engine/README.md#review-and-run-an-espresso-plan). A change to an assertion invalidates the previous approval.
 
+Add `--save` to keep an offline HTML report, JSON summary and event log. After fixing the app, [retest selected checks](engine/README.md#save-a-run-and-retest-a-fix) and their prerequisites against the same approved plan. Each saved retest links to the previous run.
+
+## Try a browser interaction
+
+Run `node fixtures/browser/serve.mjs buggy` from this checkout. The [Americano walkthrough](engine/README.md#test-a-chromium-interaction) shows how to review the synthetic greeting flow, see the seeded failure, and retest the fix in a fresh headless browser.
+
 ## Explore the project
 
 | Area                                                 | What you can inspect                                                     |
 | ---------------------------------------------------- | ------------------------------------------------------------------------ |
 | [Shared contracts](packages/contracts/README.md)     | Draft read-only HTTP plan, validation cases and JSON Schema export       |
 | [Engine](engine/README.md)                           | Go CLI, local discovery, HTTP checks and the cross-language example test |
-| [Web](apps/web/README.md)                            | Static engineering preview in Next.js App Router                         |
+| [Web](apps/web/README.md)                            | Next.js site, documentation, report viewer and Vercel setup              |
 | [Architecture](docs/architecture/system-overview.md) | Execution boundaries and the architecture decisions                      |
 | [Backlog](TODO.md)                                   | Deliverables and acceptance criteria from P0 to P5                       |
 

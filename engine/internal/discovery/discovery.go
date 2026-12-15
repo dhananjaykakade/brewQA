@@ -1,4 +1,4 @@
-// Package discovery identifies one web package. It never evaluates project code.
+// Package discovery inventories web packages under an approved root. It never evaluates project code.
 package discovery
 
 import (
@@ -23,41 +23,56 @@ var (
 )
 
 type Project struct {
+	Packages  []Member `json:"packages,omitempty"`
 	Framework string   `json:"framework"`
 	Scripts   []string `json:"scripts"`
 	Routes    []Route  `json:"candidateRoutes"`
 	Gaps      []string `json:"gaps"`
 }
 
+type Member struct {
+	Directory string `json:"directory"`
+	Project
+}
+
 type manifest struct {
+	Workspaces      json.RawMessage   `json:"workspaces"`
 	Dependencies    map[string]string `json:"dependencies"`
 	DevDependencies map[string]string `json:"devDependencies"`
 	Scripts         map[string]string `json:"scripts"`
 }
 
-func readManifest(root *os.Root) (manifest, error) {
-	var m manifest
-	info, err := root.Lstat("package.json")
+func readFile(root *os.Root, name string, limit int64) ([]byte, error) {
+	info, err := root.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
-		return m, ErrMissing
+		return nil, ErrMissing
 	}
 	if err != nil || !info.Mode().IsRegular() {
-		return m, ErrRead
+		return nil, ErrRead
 	}
-	if info.Size() > maxManifestBytes {
-		return m, ErrLimit
+	if info.Size() > limit {
+		return nil, ErrLimit
 	}
-	f, err := root.Open("package.json")
+	f, err := root.Open(name)
 	if err != nil {
-		return m, ErrRead
+		return nil, ErrRead
 	}
-	data, err := io.ReadAll(io.LimitReader(f, maxManifestBytes+1))
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	closeErr := f.Close()
 	if err != nil || closeErr != nil {
-		return m, ErrRead
+		return nil, ErrRead
 	}
-	if len(data) > maxManifestBytes {
-		return m, ErrLimit
+	if int64(len(data)) > limit {
+		return nil, ErrLimit
+	}
+	return data, nil
+}
+
+func readManifest(root *os.Root) (manifest, error) {
+	var m manifest
+	data, err := readFile(root, "package.json", maxManifestBytes)
+	if err != nil {
+		return m, err
 	}
 	var parsed *manifest
 	if err := json.Unmarshal(data, &parsed); err != nil || parsed == nil {
@@ -68,13 +83,31 @@ func readManifest(root *os.Root) (manifest, error) {
 
 // Inspect returns names only. Script bodies can contain secrets and are never returned.
 func Inspect(ctx context.Context, root *os.Root) (Project, error) {
+	remaining := maxEntries
+	p, m, err := inspectPackage(ctx, root, &remaining)
+	if errors.Is(err, ErrMissing) {
+		if info, statErr := root.Lstat("pnpm-workspace.yaml"); statErr == nil && info.Mode().IsRegular() {
+			p.Framework = "Workspace"
+			err = nil
+		}
+	}
+	if err != nil {
+		return Project{}, err
+	}
+	if err := p.members(ctx, root, m.Workspaces, &remaining); err != nil {
+		return Project{}, err
+	}
+	return p, ctx.Err()
+}
+
+func inspectPackage(ctx context.Context, root *os.Root, remaining *int) (Project, manifest, error) {
 	p := Project{Scripts: []string{}, Routes: []Route{}, Gaps: []string{}}
 	if err := ctx.Err(); err != nil {
-		return p, err
+		return p, manifest{}, err
 	}
 	m, err := readManifest(root)
 	if err != nil {
-		return p, err
+		return p, manifest{}, err
 	}
 	for name := range m.Scripts {
 		if scriptName.MatchString(name) {
@@ -91,8 +124,8 @@ func Inspect(ctx context.Context, root *os.Root) (Project, error) {
 		if has("vite") {
 			p.gap("MULTIPLE_FRAMEWORK_HINTS")
 		}
-		if err := p.nextRoutes(ctx, root); err != nil {
-			return Project{}, err
+		if err := p.nextRoutes(ctx, root, remaining); err != nil {
+			return Project{}, m, err
 		}
 		p.gap("FILESYSTEM_ROUTES_ONLY")
 	case has("vite") || has("react"):
@@ -105,15 +138,31 @@ func Inspect(ctx context.Context, root *os.Root) (Project, error) {
 		if info, err := root.Lstat("index.html"); err == nil && info.Mode().IsRegular() {
 			p.Routes = append(p.Routes, Route{Path: "/", Kind: "page"})
 		}
+		if err := p.sourceRoutes(ctx, root, remaining, true); err != nil {
+			return Project{}, m, err
+		}
 		p.gap("CLIENT_ROUTES_UNKNOWN")
 	default:
 		p.Framework = "Node.js"
-		p.gap("PACKAGE_ONLY")
+		server := has("express") || has("fastify") || has("koa") || has("@koa/router")
+		if server || m.Scripts["start"] != "" || m.Scripts["dev"] != "" {
+			if err := p.sourceRoutes(ctx, root, remaining, false); err != nil {
+				return Project{}, m, err
+			}
+			if server || len(p.Routes) > 0 {
+				p.gap("STATIC_ROUTES_ONLY")
+			} else {
+				p.gap("PACKAGE_ONLY")
+			}
+		} else {
+			p.gap("PACKAGE_ONLY")
+		}
 	}
 	if len(p.Routes) == 0 {
 		p.gap("NO_ROUTE_CANDIDATES")
 	}
-	return p, ctx.Err()
+	slices.Sort(p.Gaps)
+	return p, m, ctx.Err()
 }
 
 func (p *Project) gap(gap string) {

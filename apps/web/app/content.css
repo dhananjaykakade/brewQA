@@ -1,0 +1,256 @@
+.docs {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 735px);
+  gap: clamp(40px, 8vw, 112px);
+  padding: 80px 0 104px;
+}
+.docs nav {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  position: sticky;
+  top: 40px;
+  align-self: start;
+  font-size: 15px;
+}
+.docs nav strong {
+  font-size: 18px;
+  margin: 6px 0 14px;
+}
+.docs nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted);
+}
+.docs nav a:hover {
+  color: var(--blue);
+}
+.docs section + section {
+  margin-top: 54px;
+  padding-top: 46px;
+  border-top: 1px solid var(--divider);
+}
+.docs h2,
+.reports .result h2 {
+  font-size: clamp(28px, 3.4vw, 36px);
+}
+.docs p,
+.reports .lead,
+.result p {
+  margin-top: 18px;
+}
+.docs summary {
+  font-size: 17px;
+  min-height: 52px;
+}
+.docs details {
+  margin-top: 22px;
+  border-bottom: 1px solid var(--divider);
+}
+.docs details .snippet {
+  margin-top: 4px;
+}
+.docs .actions {
+  margin-top: 32px;
+}
+code {
+  font-family: 'SF Mono', ui-monospace, Consolas, monospace;
+  letter-spacing: 0;
+  font-size: 0.88em;
+}
+p code {
+  background: var(--paper);
+  padding: 2px 4px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+.snippet {
+  background: #1d1d1f;
+  color: #fafafc;
+  border-radius: 14px;
+  margin: 24px 0;
+  overflow: hidden;
+  max-width: 100%;
+}
+.snippet > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 4px 20px;
+  gap: 12px;
+  font-size: 14px;
+  border-bottom: 1px solid #414145;
+  color: #ccc;
+  overflow-wrap: anywhere;
+}
+.snippet button {
+  color: var(--sky);
+  min-height: 44px;
+  padding: 8px 12px;
+  flex: none;
+}
+.snippet button:hover {
+  text-decoration: underline;
+}
+.snippet pre {
+  font-size: 16px;
+  line-height: 1.55;
+  margin: 0;
+  padding: 19px 20px;
+  overflow: auto;
+  max-height: 360px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.snippet pre:focus-visible,
+.scroll-table:focus-visible {
+  outline-offset: -3px;
+}
+.reports {
+  max-width: 890px;
+  text-align: center;
+  padding: 80px 0 112px;
+}
+.reports .actions {
+  justify-content: center;
+  margin-top: 24px;
+}
+.dropzone {
+  margin: 48px auto 0;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  padding: 56px 24px;
+  border-radius: 20px;
+  background: var(--paper);
+  border: 2px dashed #c8c8cc;
+}
+.dropzone.over {
+  border-color: var(--blue);
+}
+.dropzone h2 {
+  font-size: clamp(22px, 2.9vw, 30px);
+  margin: 20px 0 8px;
+  overflow-wrap: anywhere;
+}
+.dropzone p {
+  color: var(--muted);
+}
+.dropzone .button {
+  margin-top: 24px;
+}
+.dropzone [role='alert'] {
+  margin-top: 22px;
+  color: var(--ink);
+  max-width: 450px;
+}
+.result {
+  text-align: left;
+  margin-top: 54px;
+}
+.result-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.result-title p {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+.result p {
+  font-size: 16px;
+  color: var(--muted);
+}
+.result details {
+  margin-top: 28px;
+  border-bottom: 1px solid var(--divider);
+}
+.result details[open] {
+  padding-bottom: 24px;
+}
+.result summary {
+  font-size: 17px;
+}
+.scroll-table {
+  overflow: auto;
+  margin-top: 22px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: 18px 16px;
+  white-space: nowrap;
+}
+tbody tr {
+  border-bottom: 1px solid var(--divider);
+}
+thead {
+  font-size: 14px;
+  background: var(--paper);
+}
+th {
+  text-align: left;
+  font-weight: 600;
+}
+th:nth-child(n + 3),
+td:nth-child(n + 3) {
+  text-align: right;
+}
+table small {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+  font-weight: 400;
+  margin-top: 4px;
+}
+@media (max-width: 833px) {
+  .docs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    padding-top: 24px;
+  }
+  .docs nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    position: static;
+    gap: 0 18px;
+    border-bottom: 1px solid var(--divider);
+    padding-bottom: 12px;
+  }
+  .docs nav strong {
+    width: 100%;
+    margin-bottom: 4px;
+  }
+  .reports {
+    padding-block: 56px 72px;
+  }
+}
+@media (max-width: 640px) {
+  .docs {
+    padding-bottom: 60px;
+  }
+  .snippet pre {
+    padding: 16px;
+    font-size: 15px;
+  }
+  .snippet > div {
+    padding-left: 16px;
+  }
+  .reports .actions {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .dropzone {
+    margin-top: 30px;
+    padding: 38px 18px;
+  }
+}

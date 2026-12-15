@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Discover packages from declared workspaces and literal route candidates from React, Vite and Node source without running it.
+- Add Americano 1.2 for scoped links, single-select controls and visible, value and checked assertions. Existing plans retain their hashes.
+- Add nine local MCP tools, a Codex plugin, a disposable Codex integration check and configuration generation for Claude Code, Cursor and Gemini CLI.
+
+- Add a Next.js quickstart, an interactive browser-check replay and a local viewer for version 1 run summaries. Configure the web workspace for Vercel.
+
+- Run approved Americano 1.1 interactions in local Chromium. Fill text, click controls, verify visible text and retest with the same plan and browser.
+
+- Add opt-in local JSON, event and HTML reports with `test --save`. Use `retest --run ID --only TASK` to repeat approved assertions and their prerequisites.
+
 - Preview Espresso plans offline with `plan` and require an exact origin and reviewed digest for `test`.
 - Add bounded HTTP dependencies, task results, verdicts and a second shared contract example.
 

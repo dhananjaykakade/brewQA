@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
 )
 
 const example = `{"schemaVersion":"1.0","planId":"smoke","target":"http://localhost:3000","profile":"espresso","tasks":[{"id":"home","kind":"http","method":"GET","path":"/","expect":{"status":200},"timeoutMs":5000,"dependsOn":[],"required":true}]}`
@@ -150,7 +152,7 @@ func TestApprovalBeforeNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := func(target, hash string) error {
-		_, err := Run(t.Context(), dir, "plan.json", target, hash)
+		_, err := Run(t.Context(), Request{Root: dir, File: "plan.json", Target: target, Approved: hash})
 		return err
 	}
 	if run(server.URL, "") == nil || run("", r.Hash) == nil || run(server.URL+"/", r.Hash) == nil || run(server.URL, "wrong") == nil {
@@ -203,7 +205,7 @@ func TestExecutionOrderAndBlocking(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := Run(t.Context(), dir, "plan.json", srv.URL, r.Hash)
+	report, err := Run(t.Context(), Request{Root: dir, File: "plan.json", Target: srv.URL, Approved: r.Hash})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +241,7 @@ func TestCancellationAndTimeout(t *testing.T) {
 		ctx  context.Context
 		want string
 	}{{canceled, "CANCELLED"}, {t.Context(), "TEST_TIMEOUT"}} {
-		report, err := Run(tc.ctx, dir, "plan.json", srv.URL, r.Hash)
+		report, err := Run(tc.ctx, Request{Root: dir, File: "plan.json", Target: srv.URL, Approved: r.Hash})
 		if err != nil || report.Verdict != Incomplete || report.Results[0].Code != tc.want {
 			t.Errorf("error %v report %+v", err, report)
 		}
@@ -247,22 +249,94 @@ func TestCancellationAndTimeout(t *testing.T) {
 }
 
 func TestVerdictPrecedence(t *testing.T) {
-	result := func(required bool, outcome string) TaskResult {
-		var row TaskResult
+	result := func(required bool, outcome string) evidence.TaskResult {
+		var row evidence.TaskResult
 		row.Required = required
 		row.Outcome = outcome
 		return row
 	}
 	pass, fail, blocked, optional := result(true, "PASS"), result(true, "FAIL"), result(true, "BLOCKED"), result(false, "FAIL")
 	for _, tc := range []struct {
-		rows []TaskResult
+		rows []evidence.TaskResult
 		want string
 	}{
-		{[]TaskResult{pass}, Passed}, {[]TaskResult{pass, optional}, ReviewNeeded}, {[]TaskResult{result(false, "PASS")}, ReviewNeeded},
-		{[]TaskResult{blocked, optional}, Incomplete}, {[]TaskResult{optional, blocked, fail}, NotReady},
+		{[]evidence.TaskResult{pass}, Passed}, {[]evidence.TaskResult{pass, optional}, ReviewNeeded}, {[]evidence.TaskResult{result(false, "PASS")}, ReviewNeeded},
+		{[]evidence.TaskResult{blocked, optional}, Incomplete}, {[]evidence.TaskResult{optional, blocked, fail}, NotReady},
 	} {
 		if v := verdict(tc.rows); v != tc.want {
 			t.Errorf("%s, want %s", v, tc.want)
 		}
+	}
+}
+
+func TestCancelledRunPreservesCompletedResults(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 2 {
+			cancel()
+			select {
+			case <-r.Context().Done():
+			case <-time.After(2 * time.Second):
+			}
+		}
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	p := fixture(t, srv.URL)
+	for _, id := range []string{"interrupted", "pending"} {
+		task := p.Tasks[0]
+		task.ID = id
+		p.Tasks = append(p.Tasks, task)
+	}
+	write(t, dir, p)
+	review, err := Load(dir, "plan.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := Request{Root: dir, File: "plan.json", Target: srv.URL, Approved: review.Hash, Save: true, Version: "test"}
+	report, err := Run(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := evidence.Read(root, report.RunID)
+	if closeErr := root.Close(); err != nil || closeErr != nil {
+		t.Fatal(err, closeErr)
+	}
+	if calls.Load() != 2 || saved.Verdict != Incomplete || len(saved.Results) != 3 || saved.Results[0].Outcome != "PASS" ||
+		saved.Results[1].Code != "CANCELLED" || saved.Results[2].Outcome != "BLOCKED" || saved.Results[2].Code != "CANCELLED" {
+		t.Fatalf("incorrect cancellation evidence %+v", saved)
+	}
+}
+
+func TestSavePreflightBeforeRequests(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
+	defer srv.Close()
+	dir := t.TempDir()
+	write(t, dir, fixture(t, srv.URL))
+	req := Request{Root: dir, File: "plan.json", Target: srv.URL, Approved: "wrong", Save: true}
+	if _, err := Run(t.Context(), req); err == nil {
+		t.Fatal("accepted bad approval")
+	}
+	path := filepath.Join(dir, ".brewqa")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("unauthorized write")
+	}
+	if err := os.WriteFile(path, []byte("existing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	review, err := Load(dir, "plan.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Approved = review.Hash
+	if _, err := Run(t.Context(), req); !errors.Is(err, evidence.ErrWrite) || calls.Load() != 0 {
+		t.Fatal("failed save preflight did not block requests", err)
 	}
 }

@@ -16,9 +16,11 @@ On Windows use [the PowerShell instructions](../INSTRUCTIONS.md). Omit `--json` 
 ## Inspect a project
 
 - `doctor` verifies that the project directory opens and looks for Node, npm, pnpm, Git and a Chromium-family executable. Missing tools appear as capability flags or warnings. It never launches those programs or verifies their versions.
-- `discover` reads one package. Pass the app directory for a monorepo. The default root is the current directory. Script names are filtered and sorted. Script bodies stay out of output. No project code runs.
+- `discover` reads an app or workspace. For a narrower scope pass one app directory. The default root is the current directory. Script names are filtered and sorted. Script bodies stay out of output. No project code runs.
 - Next.js discovery reads App Router and Pages Router filenames, including route groups and dynamic segments. It labels candidate pages and API handlers. File names cannot establish supported HTTP methods, rewrites, middleware behavior or reachable URLs. Parallel and intercepted segments are skipped.
-- React and Vite projects with an `index.html` yield a possible home page. Other Node packages report limited coverage. Gaps and untested candidates are distinct from passing checks. Review names before sharing output.
+- React and Vite projects with an `index.html` yield a possible home page. Static inspection also recognizes absolute literal React Router paths, common Node router methods and simple request URL comparisons. It omits relative, computed and runtime routes. Mount prefixes and allowed methods need manual review. Gaps and untested candidates are distinct from passing checks. Review names before sharing output.
+
+Workspace discovery accepts package.json workspaces arrays or packages lists, plus a simple pnpm-workspace.yaml packages block. Use literal directories or a final single-level wildcard like `apps/*`. Exclusions, recursive globs and unsupported lists stop package expansion with a coverage gap. Inspect up to 32 direct packages. Source inspection reads JS and TS files at package level and under src, app, api, routes, pages or server. It has a 256 KiB per-file limit, a 4 MiB budget per package and 512 source candidates per package. Nothing is fetched.
 
 Discovery uses Go's rooted file access. The manifest must be a regular file up to 1 MiB. Traversal has a budget of 5,000 entries, 32 nested directories and a cooperative ten-second deadline. An exceeded limit ends inspection with an error. No dependencies are installed.
 
@@ -67,8 +69,82 @@ The runner dispatches one GET at a time, with a 30-second overall budget and at 
 | 2                      | `INCOMPLETE` for missing required results or cancellation, or an error before execution |
 | 3                      | `REVIEW` for an optional gap or a plan with no required check                           |
 
-A required failure takes precedence over incomplete evidence, then optional gaps. The verdict applies only to the approved assertions. The CLI writes no report files. Browser automation, MCP and persistent retests are planned.
+A required failure takes precedence over incomplete evidence, then optional gaps. The verdict applies only to the approved assertions. The same verdicts and exit codes apply to browser checks.
+
+## Test a Chromium interaction
+
+An Americano 1.1 plan describes a single-page interaction on a local test app. You need an installed system copy of Chrome, Chromium or Edge. Browser startup requires both `--profile americano` and `--browser chrome`, `--browser chromium` or `--browser edge`. The program checks fixed installation locations. A browser detected on PATH by `doctor` may still be unavailable for execution. It never attaches to an existing browser or installs a driver.
+
+Try a known failure first. From the repository root run `node fixtures/browser/serve.mjs buggy`. It serves only the greeting page and its script on 127.0.0.1 port 4173. In a second terminal inside `engine`, build the CLI as above and preview the [browser plan](../packages/contracts/examples/americano-browser.v1.1.json).
+
+```sh
+./bin/brewqa plan --root .. --plan packages/contracts/examples/americano-browser.v1.1.json
+```
+
+Review the page, allowed asset, test IDs, input and assertion. If you approve them, replace `REVIEWED_SHA256` with the digest from the preview. Use synthetic data only. Preview output includes every literal.
+
+```sh
+./bin/brewqa test --root .. --plan packages/contracts/examples/americano-browser.v1.1.json --target http://127.0.0.1:4173 --approve REVIEWED_SHA256 --profile americano --browser chrome --save
+```
+
+The fixture enables its button only after trusted input. The click should display **Hello, Sam!**. The buggy variant greets a stranger, so step 3 should report `TEXT_MISMATCH` and exit 1. Copy the run ID, stop your fixture with Ctrl+C, then start `node fixtures/browser/serve.mjs clean` from the repository root. Recheck your approval and use the same digest and browser.
+
+```sh
+./bin/brewqa retest --root .. --plan packages/contracts/examples/americano-browser.v1.1.json --target http://127.0.0.1:4173 --approve REVIEWED_SHA256 --profile americano --browser chrome --run RUN_ID --only greeting --save
+```
+
+The corrected fixture should pass. Stop the fixture when finished. Omit `--save` to avoid persistent reports. A fresh temporary browser profile is still required for every task.
+
+### Supported interactions
+
+- Target exactly one visible HTML element using its `data-testid`. Use stable, non-sensitive IDs. Each step waits up to two seconds within the task deadline.
+- `fill` selects a writable text or search input or textarea and inserts synthetic text. `click` uses pointer events on an unobstructed button or checkbox. Form submit controls, password fields and file pickers are outside this flow.
+- In 1.1 finish with `expectText` to compare visible text, trimmed at the edges, with the approved value. Console errors, uncaught exceptions and failed assertions fail a required check. A policy denial, missing browser or infrastructure failure leaves the result incomplete.
+- In 1.1 only the initial HTML page and explicitly listed script, stylesheet and raster image paths can be fetched. Use a self-contained page or list its assets. Network APIs, redirects, extra navigations, frames, authentication, downloads and writes are outside this version. The runner adds a restrictive content policy. Apps that depend on these capabilities may render differently.
+- Reports show the browser, step count and failing step where applicable. They omit selectors, typed values, page content and raw console output. No screenshots or traces are taken.
+
+See the [scope and size limits](../docs/architecture/data-contracts.md#americano-11) and [browser isolation notes](../docs/security/security-boundaries.md#chromium-checks).
+
+## Test a two-page journey
+
+Start the same fixture with `node fixtures/browser/serve.mjs clean` at the repository root. From the engine directory run the preview. If you approve the displayed link, actions and assertions, use its reviewed SHA-256 in the next command.
+
+```sh
+./bin/brewqa plan --root .. --plan packages/contracts/examples/americano-journey.v1.2.json
+./bin/brewqa test --root .. --plan packages/contracts/examples/americano-journey.v1.2.json --target http://127.0.0.1:4173 --approve REVIEWED_SHA256 --profile americano --browser chrome
+```
+
+The browser opens the menu, follows the approved link to options, chooses decaf, checks the selected value, clicks the milk checkbox and verifies the state and resulting text. The [1.2 contract](../docs/architecture/data-contracts.md#americano-12) keeps redirects, unrelated requests, form submission and login outside this scope. Use [MCP](../docs/integrations/mcp.md) to expose these checks to an assistant.
+
+## Save a run and retest a fix
+
+Both `test` and `retest` print results without saving by default. Add `--save` to authorize local evidence under the supplied root. Use the same reviewed example and authorized server as above.
+
+```sh
+./bin/brewqa test --root .. --plan packages/contracts/examples/espresso-dependencies.v1.json --target http://127.0.0.1:3000 --approve REVIEWED_SHA256 --save
+```
+
+Copy the printed run ID (`report.runId` in JSON). Open `.brewqa/runs/RUN_ID/report.html` under the project root to inspect the statuses and reasons offline. After fixing the app, confirm the same plan and server are still authorized. Replace both placeholders below.
+
+```sh
+./bin/brewqa retest --root .. --plan packages/contracts/examples/espresso-dependencies.v1.json --target http://127.0.0.1:3000 --approve REVIEWED_SHA256 --run RUN_ID --only missing-page --save
+```
+
+This reruns `home` before `missing-page` because the second check depends on the first. Use `--only home` to run just the first check. Repeat `--only` for multiple distinct IDs. Each prerequisite runs once in the original order. A failed prerequisite still blocks its dependents.
+
+- The verdict and exit code cover only the checks shown, including prerequisites. Compare the number of results with `report.totalTasks`. Run the complete plan again for a full verdict.
+- Each saved retest gets a new ID. Its `retestOf` points to the source run. When retesting a retest, select only IDs present in that run. Omit `--save` to display the retest without retaining it.
+- The original file can move within the approved root. Preserve its contents, including the target, timeouts, dependency order and assertions. A changed plan requires a new preview, approval and `test`, even if you already approved the new digest.
+- Exit 2 includes unreadable or incomplete records (`RUN_UNREADABLE`), scope changes (`RUN_PLAN_MISMATCH`), invalid selections (`INVALID_RETEST_SELECTION`) and storage failures (`RUN_WRITE_FAILED`). A write failure during execution stops further requests. Inspect any completed events before retrying.
+
+### Local evidence and retention
+
+Each saved run has a private directory with a random 32-character lowercase hexadecimal ID. It contains `events.jsonl` with ordered task results, a self-contained HTML report and a versioned `summary.json`. The summary is published last. A hard stop can leave partial files and a log of completed tasks. Only a complete summary is eligible for retesting. A handled cancellation records incomplete checks and keeps earlier results.
+
+Artifacts omit request URLs, local paths, headers and bodies. They retain plan and task IDs, so choose non-sensitive identifiers. Keep `.brewqa/` ignored in your own project, restrict access to the project directory and review artifacts before sharing them. Nothing is uploaded or automatically deleted. Remove individual run directories when you no longer need their evidence or retests. The [record format](../docs/architecture/data-contracts.md#local-run-records) explains integrity limits.
 
 ## Verify
+
+Set `BREWQA_TEST_BROWSER=chrome` to opt into the live greeting fixture locally. In PowerShell use `$env:BREWQA_TEST_BROWSER = 'chrome'`. Without this variable, local Go tests skip the live browser case. GitHub Actions enables it on both OS runners through `pnpm check:go`.
 
 Run `go vet ./...` and `go test -count=1 -v ./...` here. The HTTP tests start disposable loopback listeners. From the repository root, `pnpm check:go` also checks formatting, builds a temporary native binary and verifies discovery against the web preview and checks the offline plan preview.

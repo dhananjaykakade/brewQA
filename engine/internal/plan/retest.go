@@ -1,0 +1,79 @@
+package plan
+
+import (
+	"errors"
+	"os"
+
+	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
+)
+
+var errSelection = errors.New("INVALID_RETEST_SELECTION")
+
+// Rebuild the scope from the freshly approved plan. Prior results establish
+// membership only. They can never supply a request, an assertion or a pass.
+func retestOrder(root *os.Root, req Request, review Review, tasks map[string]Task) ([]string, error) {
+	if req.RetestOf == "" || len(req.Only) == 0 || len(req.Only) > len(tasks) {
+		return nil, errSelection
+	}
+	prior, err := evidence.Read(root, req.RetestOf)
+	if err != nil {
+		return nil, err
+	}
+	if prior.Hash != review.Hash || prior.PlanID != review.Plan.ID || prior.TotalTasks != len(tasks) {
+		return nil, errors.New("RUN_PLAN_MISMATCH")
+	}
+	original := review.Order
+	if prior.RetestOf != "" {
+		original, err = subset(review.Order, tasks, prior.Selected)
+		if err != nil {
+			return nil, evidence.ErrRead
+		}
+	}
+	if len(prior.Results) != len(original) || prior.Verdict != verdict(prior.Results) {
+		return nil, evidence.ErrRead
+	}
+	available := make(map[string]bool, len(original))
+	for i, id := range original {
+		row, task := prior.Results[i], tasks[id]
+		if row.ID != id || row.Expected != task.Expect.Status || row.Required != *task.Required || row.Steps != len(task.Steps) || row.Browser != req.Browser {
+			return nil, evidence.ErrRead
+		}
+		available[id] = true
+	}
+	for _, id := range req.Only {
+		if !available[id] {
+			return nil, errSelection
+		}
+	}
+	return subset(review.Order, tasks, req.Only)
+}
+
+// A reverse pass over the topological order includes all prerequisites once,
+// even when multiple selected tasks share a dependency.
+func subset(order []string, tasks map[string]Task, selected []string) ([]string, error) {
+	if len(selected) == 0 || len(selected) > len(order) {
+		return nil, errSelection
+	}
+	keep := make(map[string]bool, len(order))
+	for _, id := range selected {
+		if _, exists := tasks[id]; !exists || keep[id] {
+			return nil, errSelection
+		}
+		keep[id] = true
+	}
+	for i := len(order) - 1; i >= 0; i-- {
+		id := order[i]
+		if keep[id] {
+			for _, dep := range tasks[id].DependsOn {
+				keep[dep] = true
+			}
+		}
+	}
+	var scope []string
+	for _, id := range order {
+		if keep[id] {
+			scope = append(scope, id)
+		}
+	}
+	return scope, nil
+}
