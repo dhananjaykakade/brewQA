@@ -30,35 +30,53 @@ const route = z
   .string()
   .max(2048)
   .regex(/^\/(?!\/)[a-zA-Z0-9._~/-]*$/);
-const interaction = z.discriminatedUnion('action', [
+const basicActions = [
   z.strictObject({ action: z.literal('fill'), testId: identifier, value: literal }),
   z.strictObject({ action: z.literal('click'), testId: identifier }),
   z.strictObject({ action: z.literal('expectText'), testId: identifier, value: literal }),
+] as const;
+const interaction = z.discriminatedUnion('action', basicActions);
+const journeyInteraction = z.discriminatedUnion('action', [
+  ...basicActions,
+  z.strictObject({ action: z.literal('follow'), testId: identifier, value: route }),
+  z.strictObject({ action: z.literal('select'), testId: identifier, value: literal }),
+  z.strictObject({ action: z.literal('expectValue'), testId: identifier, value: literal }),
+  z.strictObject({ action: z.literal('expectVisible'), testId: identifier }),
+  z.strictObject({
+    action: z.literal('expectChecked'),
+    testId: identifier,
+    value: z.enum(['true', 'false']),
+  }),
 ]);
 
 // Validation describes the shape. Go also checks the action order, path
 // policy, dependency graph and permission to start a specific browser.
-export const browserPlanSchema = z.strictObject({
-  schemaVersion: z.literal('1.1'),
-  planId: identifier,
-  target: z.string().regex(/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):[1-9][0-9]{0,4}\/?$/),
-  profile: z.literal('americano'),
-  tasks: z
-    .array(
-      z.strictObject({
-        id: identifier,
-        kind: z.literal('browser'),
-        method: z.literal('GET'),
-        path: route,
-        expect: z.strictObject({ status: z.literal(200) }),
-        timeoutMs: z.int().positive().max(15000),
-        dependsOn: z.array(identifier).max(3),
-        required: z.boolean(),
-        assets: z.array(route).max(16).optional(),
-        steps: z.array(interaction).min(1).max(12),
-      }),
-    )
-    .min(1)
-    .max(4),
-});
+function browserSchema<V extends '1.1' | '1.2', A extends z.ZodType>(version: V, action: A) {
+  return z.strictObject({
+    schemaVersion: z.literal(version),
+    planId: identifier,
+    target: z.string().regex(/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):[1-9][0-9]{0,4}\/?$/),
+    profile: z.literal('americano'),
+    tasks: z
+      .array(
+        z.strictObject({
+          id: identifier,
+          kind: z.literal('browser'),
+          method: z.literal('GET'),
+          path: route,
+          expect: z.strictObject({ status: z.literal(200) }),
+          timeoutMs: z.int().positive().max(15000),
+          dependsOn: z.array(identifier).max(3),
+          required: z.boolean(),
+          assets: z.array(route).max(16).optional(),
+          steps: z.array(action).min(1).max(12),
+        }),
+      )
+      .min(1)
+      .max(4),
+  });
+}
+export const browserPlanSchema = browserSchema('1.1', interaction);
+export const journeyPlanSchema = browserSchema('1.2', journeyInteraction);
+export type AmericanoJourneyPlan = z.infer<typeof journeyPlanSchema>;
 export type AmericanoBrowserPlan = z.infer<typeof browserPlanSchema>;

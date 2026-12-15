@@ -16,9 +16,11 @@ On Windows use [the PowerShell instructions](../INSTRUCTIONS.md). Omit `--json` 
 ## Inspect a project
 
 - `doctor` verifies that the project directory opens and looks for Node, npm, pnpm, Git and a Chromium-family executable. Missing tools appear as capability flags or warnings. It never launches those programs or verifies their versions.
-- `discover` reads one package. Pass the app directory for a monorepo. The default root is the current directory. Script names are filtered and sorted. Script bodies stay out of output. No project code runs.
+- `discover` reads an app or workspace. For a narrower scope pass one app directory. The default root is the current directory. Script names are filtered and sorted. Script bodies stay out of output. No project code runs.
 - Next.js discovery reads App Router and Pages Router filenames, including route groups and dynamic segments. It labels candidate pages and API handlers. File names cannot establish supported HTTP methods, rewrites, middleware behavior or reachable URLs. Parallel and intercepted segments are skipped.
-- React and Vite projects with an `index.html` yield a possible home page. Other Node packages report limited coverage. Gaps and untested candidates are distinct from passing checks. Review names before sharing output.
+- React and Vite projects with an `index.html` yield a possible home page. Static inspection also recognizes absolute literal React Router paths, common Node router methods and simple request URL comparisons. It omits relative, computed and runtime routes. Mount prefixes and allowed methods need manual review. Gaps and untested candidates are distinct from passing checks. Review names before sharing output.
+
+Workspace discovery accepts package.json workspaces arrays or packages lists, plus a simple pnpm-workspace.yaml packages block. Use literal directories or a final single-level wildcard like `apps/*`. Exclusions, recursive globs and unsupported lists stop package expansion with a coverage gap. Inspect up to 32 direct packages. Source inspection reads JS and TS files at package level and under src, app, api, routes, pages or server. It has a 256 KiB per-file limit, a 4 MiB budget per package and 512 source candidates per package. Nothing is fetched.
 
 Discovery uses Go's rooted file access. The manifest must be a regular file up to 1 MiB. Traversal has a budget of 5,000 entries, 32 nested directories and a cooperative ten-second deadline. An exceeded limit ends inspection with an error. No dependencies are installed.
 
@@ -97,11 +99,22 @@ The corrected fixture should pass. Stop the fixture when finished. Omit `--save`
 
 - Target exactly one visible HTML element using its `data-testid`. Use stable, non-sensitive IDs. Each step waits up to two seconds within the task deadline.
 - `fill` selects a writable text or search input or textarea and inserts synthetic text. `click` uses pointer events on an unobstructed button or checkbox. Form submit controls, password fields and file pickers are outside this flow.
-- Finish with `expectText` to compare visible text, trimmed at the edges, with the approved value. Console errors, uncaught exceptions and failed assertions fail a required check. A policy denial, missing browser or infrastructure failure leaves the result incomplete.
-- Only the initial HTML page and explicitly listed script, stylesheet and raster image paths can be fetched. Use a self-contained page or list its assets. Network APIs, redirects, extra navigations, frames, authentication, downloads and writes are outside this version. The runner adds a restrictive content policy. Apps that depend on these capabilities may render differently.
+- In 1.1 finish with `expectText` to compare visible text, trimmed at the edges, with the approved value. Console errors, uncaught exceptions and failed assertions fail a required check. A policy denial, missing browser or infrastructure failure leaves the result incomplete.
+- In 1.1 only the initial HTML page and explicitly listed script, stylesheet and raster image paths can be fetched. Use a self-contained page or list its assets. Network APIs, redirects, extra navigations, frames, authentication, downloads and writes are outside this version. The runner adds a restrictive content policy. Apps that depend on these capabilities may render differently.
 - Reports show the browser, step count and failing step where applicable. They omit selectors, typed values, page content and raw console output. No screenshots or traces are taken.
 
 See the [scope and size limits](../docs/architecture/data-contracts.md#americano-11) and [browser isolation notes](../docs/security/security-boundaries.md#chromium-checks).
+
+## Test a two-page journey
+
+Start the same fixture with `node fixtures/browser/serve.mjs clean` at the repository root. From the engine directory run the preview. If you approve the displayed link, actions and assertions, use its reviewed SHA-256 in the next command.
+
+```sh
+./bin/brewqa plan --root .. --plan packages/contracts/examples/americano-journey.v1.2.json
+./bin/brewqa test --root .. --plan packages/contracts/examples/americano-journey.v1.2.json --target http://127.0.0.1:4173 --approve REVIEWED_SHA256 --profile americano --browser chrome
+```
+
+The browser opens the menu, follows the approved link to options, chooses decaf, checks the selected value, clicks the milk checkbox and verifies the state and resulting text. The [1.2 contract](../docs/architecture/data-contracts.md#americano-12) keeps redirects, unrelated requests, form submission and login outside this scope. Use [MCP](../docs/integrations/mcp.md) to expose these checks to an assistant.
 
 ## Save a run and retest a fix
 

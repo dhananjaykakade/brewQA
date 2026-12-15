@@ -1,4 +1,4 @@
-import { browserPlanSchema, planSchema } from '../dist/plan.js';
+import { browserPlanSchema, journeyPlanSchema, planSchema } from '../dist/plan.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import Ajv from 'ajv';
 import { z } from 'zod';
@@ -20,4 +20,5 @@ validateExamples(planSchema, 'espresso-http.v1', [
   'espresso-dependencies.v1.json',
 ]);
 validateExamples(browserPlanSchema, 'americano-browser.v1.1', ['americano-browser.v1.1.json']);
+validateExamples(journeyPlanSchema, 'americano-journey.v1.2', ['americano-journey.v1.2.json']);
 console.info('Validated Espresso HTTP and Americano browser schemas and examples.');

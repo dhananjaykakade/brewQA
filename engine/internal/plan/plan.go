@@ -95,14 +95,15 @@ func Load(dir, name string) (Review, error) {
 	if err != nil {
 		return Review{}, errInput
 	}
-	review, err := load(root, name)
+	review, err := LoadRoot(root, name)
 	if closeErr := root.Close(); closeErr != nil {
 		return Review{}, errInput
 	}
 	return review, err
 }
 
-func load(root *os.Root, name string) (Review, error) {
+// LoadRoot pins the caller's pre-opened workspace across a local MCP session.
+func LoadRoot(root *os.Root, name string) (Review, error) {
 	data, err := readFile(root, name)
 	if err != nil {
 		return Review{}, err
@@ -123,7 +124,7 @@ func parse(data []byte) (Review, error) {
 	if err := decoder.Decode(new(json.RawMessage)); !errors.Is(err, io.EOF) {
 		return Review{}, errInvalid
 	}
-	interactive := p.SchemaVersion == "1.1" && p.Profile == "americano"
+	interactive := (p.SchemaVersion == "1.1" || p.SchemaVersion == "1.2") && p.Profile == "americano"
 	if !interactive && (p.SchemaVersion != "1.0" || p.Profile != "espresso") {
 		return Review{}, errors.New("UNSUPPORTED_PLAN")
 	}
@@ -140,7 +141,7 @@ func parse(data []byte) (Review, error) {
 		limit := maxTimeoutMS
 		if interactive {
 			limit = 15000
-			if t.Kind != "browser" || t.Expect.Status != 200 || !browser.Valid(p.Target, t.Path, t.Assets, t.Steps) {
+			if (p.SchemaVersion == "1.1" && !browser.ValidLegacy(t.Steps)) || t.Kind != "browser" || t.Expect.Status != 200 || !browser.Valid(p.Target, t.Path, t.Assets, t.Steps) {
 				return Review{}, errInvalid
 			}
 		} else if t.Kind != "http" || t.Assets != nil || t.Steps != nil {

@@ -38,6 +38,56 @@ func browserFixture(t *testing.T, target string) (string, plan.Review) {
 	return dir, *review.Review
 }
 
+func TestApprovedLinkJourney(t *testing.T) {
+	name := os.Getenv("BREWQA_TEST_BROWSER")
+	if name == "" {
+		t.Skip("set BREWQA_TEST_BROWSER for the multi-page fixture")
+	}
+	menu := fixtureFile(t, "fixtures/browser/menu.html")
+	options := fixtureFile(t, "fixtures/browser/options.html")
+	var changed atomic.Bool
+	var unexpected, visits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		var content []byte
+		switch r.URL.Path {
+		case "/menu":
+			content = menu
+			if changed.Load() {
+				content = bytes.Replace(menu, []byte("/options"), []byte("/forbidden"), 1)
+			}
+		case "/options":
+			visits.Add(1)
+			content = options
+		default:
+			unexpected.Add(1)
+			w.WriteHeader(403)
+			return
+		}
+		if _, err := w.Write(content); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	data := fixtureFile(t, "packages/contracts/examples/americano-journey.v1.2.json")
+	data = bytes.Replace(data, []byte("http://127.0.0.1:4173"), []byte(srv.URL), 1)
+	if err := os.WriteFile(filepath.Join(dir, "plan.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	preview := invokeJSON(t, 0, "plan", "--root", dir, "--plan", "plan.json")
+	args := []string{"test", "--root", dir, "--plan", "plan.json", "--target", srv.URL, "--profile", "americano", "--browser", name, "--approve", preview.Review.Hash}
+	out := invokeJSON(t, 0, args...)
+	if out.Report.Verdict != plan.Passed || out.Report.Results[0].Steps != 7 {
+		t.Fatal(out.Report)
+	}
+	changed.Store(true)
+	out = invokeJSON(t, 2, args...)
+	if out.Report == nil || out.Report.Results[0].Code != "BROWSER_ACTION_DENIED" || out.Report.Results[0].FailedStep != 2 || unexpected.Load() != 0 || visits.Load() != 1 {
+		t.Fatal(out.Report)
+	}
+}
+
 func TestBrowserApprovalBeforeStartup(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))

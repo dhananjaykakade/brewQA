@@ -1,0 +1,15 @@
+{
+  "name": "brewqa",
+  "version": "0.1.0-dev",
+  "description": "Inspect a local web app, review scoped HTTP or Chromium plans, and retest verified failures.",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "BrewQA",
+    "shortDescription": "Check a local web app with approved plans",
+    "defaultPrompt": [
+      "Use BrewQA to discover my app and review a local test plan.",
+      "Show me what failed and retest the approved fix."
+    ]
+  }
+}

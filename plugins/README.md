@@ -1,3 +1,47 @@
-# Assistant integrations
+# Connect BrewQA to a local assistant
 
-Codex is the first planned local host. Claude Code, Cursor and Gemini CLI follow independent compatibility checks. Add a host directory when its reviewed configuration exists. Each adapter will use the [same local MCP interface](../docs/integrations/mcp.md). The three design and development skills are user tools and must stay outside this repository.
+Build the Go executable with the [engine prerequisites](../engine/README.md). From the repository root on macOS or Linux run the following.
+
+```sh
+(cd engine && go build -trimpath -o bin/brewqa ./cmd/brewqa)
+node plugins/configure.mjs --bin engine/bin/brewqa --root . --out .brewqa-hosts
+```
+
+On Windows use PowerShell.
+
+```powershell
+Push-Location engine
+go build -trimpath -o bin/brewqa.exe ./cmd/brewqa
+Pop-Location
+node plugins/configure.mjs --bin engine/bin/brewqa.exe --root . --out .brewqa-hosts
+```
+
+Use an absolute path to your own local test project in place of `.`. The generator uses Node built-ins and writes a new directory only. Keep it private and outside shared history. Never overwrite existing client settings. Review the absolute executable and root paths before trusting a configuration. Rebuild the executable when updating BrewQA.
+
+| Host                                                       | File inside the output         | How to use it                                                                                                 | Evidence                                                  |
+| ---------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| [Codex](../docs/integrations/codex.md)                     | `codex/`                       | Add this directory as a local marketplace, then enable BrewQA                                                 | Installed CLI app server tested with a disposable profile |
+| [Claude Code](https://code.claude.com/docs/en/mcp)         | `claude/.mcp.json`             | Merge the brewqa entry under mcpServers in the project's `.mcp.json`. Approve it and inspect `/mcp`           | Generated command tested over stdio                       |
+| [Cursor](https://cursor.com/docs/context/mcp)              | `cursor/.cursor/mcp.json`      | Merge under mcpServers in the project's `.cursor/mcp.json` and enable the server in MCP settings              | Generated command tested over stdio                       |
+| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | `gemini/.gemini/settings.json` | Merge under mcpServers in the project's `.gemini/settings.json`. Keep trust disabled. Check `gemini mcp list` | Generated command tested over stdio                       |
+
+The three non-Codex clients still need in-app testing. An MCP launch test exercises the exact executable and arguments. It cannot prove a client's discovery, approval prompts or tool selection.
+
+## Try discovery first
+
+Ask the assistant to “Use BrewQA to inspect this project, list route candidates by package and explain what remains untested.” A default launch permits inspection and plan preview. A reviewed file is required for execution. Never send credentials or confidential plan literals to a model.
+
+## Enable one reviewed plan
+
+1. Start a test app you control. To try the supplied two-page demo, run `node fixtures/browser/serve.mjs clean` from the BrewQA checkout.
+2. From another terminal run `engine/bin/brewqa plan --root . --plan packages/contracts/examples/americano-journey.v1.2.json`. Review every request, interaction and assertion. On Windows append `.exe` to the executable.
+3. If approved, generate a fresh bundle. Use the same root as the preview and replace the placeholder with the reviewed digest. For HTTP omit `--browser chrome`. Omit `--allow-save` to forbid persistent reports.
+
+```sh
+node plugins/configure.mjs --bin engine/bin/brewqa --root . --out .brewqa-hosts-run --target http://127.0.0.1:4173 --approve REVIEWED_SHA256 --browser chrome --allow-save
+```
+
+4. Replace only the BrewQA configuration in your host, or reinstall the regenerated Codex plugin. Reconnect and check `brewqa_doctor`. Ask to run the reviewed plan, save the local result if desired, explain any failure, and retest the same assertion after an approved fix.
+5. Stop the fixture and remove the grant or switch back to a read-only configuration. Each grant can be reused while configured. Protect the configuration and binary from writes by untrusted projects and agents. A local user who can rewrite them can also replace the runner.
+
+See [MCP operations](../docs/integrations/mcp.md) for arguments, job lifetimes and cancellation.

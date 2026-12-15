@@ -19,10 +19,10 @@ const (
 
 type page struct {
 	*client
-	target, origin, document       string
-	assets                         map[string]string
-	status, world, requests, bytes int
-	loaded                         bool
+	target, origin, document, pending, frame string
+	assets                                   map[string]string
+	status, world, requests, bytes           int
+	loaded                                   bool
 }
 
 func newPage(c *client, target, route string, assets []string) *page {
@@ -62,13 +62,18 @@ func (p *page) open() error {
 	if navigation.ErrorText != "" || navigation.FrameID == "" {
 		return problem{"ERROR", "NAVIGATION_FAILED"}
 	}
-	for !p.loaded {
+	p.frame = navigation.FrameID
+	return p.awaitDocument()
+}
+
+func (p *page) awaitDocument() error {
+	for !p.loaded || p.pending != "" {
 		if _, err := p.next(); err != nil {
 			return err
 		}
 	}
 	var world struct{ ExecutionContextID int }
-	if err := p.call("Page.createIsolatedWorld", params{"frameId": navigation.FrameID, "worldName": "brewqa"}, &world); err != nil {
+	if err := p.call("Page.createIsolatedWorld", params{"frameId": p.frame, "worldName": "brewqa"}, &world); err != nil {
 		return err
 	}
 	if world.ExecutionContextID == 0 || p.status != 200 {
@@ -84,7 +89,13 @@ func (p *page) handle(m message) error {
 		return p.request(m.Params)
 	case "Page.loadEventFired":
 		p.loaded = p.status == 200
-	case "Page.windowOpen", "Page.javascriptDialogOpening", "Page.navigatedWithinDocument":
+	case "Page.navigatedWithinDocument":
+		var change struct{ FrameID, URL string }
+		if json.Unmarshal(m.Params, &change) != nil || p.pending == "" || p.pending != change.URL || p.frame != change.FrameID {
+			return problem{"BLOCKED", "BROWSER_NAVIGATION_DENIED"}
+		}
+		p.document, p.pending, p.loaded = change.URL, "", true
+	case "Page.windowOpen", "Page.javascriptDialogOpening":
 		return problem{"BLOCKED", "BROWSER_NAVIGATION_DENIED"}
 	case "Runtime.exceptionThrown":
 		return problem{"FAIL", "PAGE_EXCEPTION"}
@@ -116,8 +127,8 @@ func (p *page) handle(m message) error {
 // paths with fresh, credential-free responses from the shared Go transport.
 func (p *page) request(raw json.RawMessage) error {
 	var req struct {
-		RequestID, ResourceType string
-		Request                 struct{ URL, Method string }
+		RequestID, ResourceType, FrameID string
+		Request                          struct{ URL, Method string }
 	}
 	if json.Unmarshal(raw, &req) != nil || req.RequestID == "" {
 		return errProtocol
@@ -130,6 +141,9 @@ func (p *page) request(raw json.RawMessage) error {
 	path, asset := p.assets[req.Request.URL]
 	switch {
 	case doc && p.status == 0 && req.Request.URL == p.document:
+		path = strings.TrimPrefix(p.document, p.origin)
+	case doc && p.status == 200 && p.frame != "" && req.FrameID == p.frame && p.pending != "" && req.Request.URL == p.pending:
+		p.document, p.pending, p.loaded = p.pending, "", false
 		path = strings.TrimPrefix(p.document, p.origin)
 	case asset && p.status == 200 && (req.ResourceType == "Script" || req.ResourceType == "Stylesheet" || req.ResourceType == "Image"):
 	case req.ResourceType == "Other" && req.Request.URL == p.origin+"/favicon.ico":

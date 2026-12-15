@@ -16,6 +16,7 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/doctor"
 	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
+	"github.com/dhananjaykakade/brewQA/engine/internal/mcp"
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
@@ -30,6 +31,7 @@ const (
   brewqa plan --root DIR --plan FILE.json [--json]
   brewqa test --root DIR --plan FILE.json --target ORIGIN --approve SHA256 [--save] [--json]
   brewqa retest --root DIR --plan FILE.json --target ORIGIN --approve SHA256 --run ID --only TASK [--only TASK...] [--save] [--json]
+  brewqa mcp --root DIR [--target ORIGIN --approve SHA256 [--browser NAME] [--allow-save]]
   brewqa --version
 
 Doctor and discover never start your app. Espresso makes one GET to an authorized
@@ -68,6 +70,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	if len(args) == 1 && args[0] == "--version" {
 		return emit(stdout, "brewqa "+version, 0)
+	}
+	if args[0] == "mcp" {
+		if err := mcp.Serve(ctx, args[1:], version, os.Stdin, stdout); err != nil {
+			return emit(stderr, "BrewQA MCP: "+err.Error(), 2)
+		}
+		return 0
 	}
 	jsonMode := slices.Contains(args, "--json") || slices.Contains(args, "--json=true")
 	result := execute(ctx, args, &jsonMode)
@@ -197,6 +205,15 @@ func (o output) text() string {
 		fmt.Fprintf(&b, "Framework: %s\nScripts: %s\nCandidate routes (untested): %d", p.Framework, strings.Join(p.Scripts, ", "), len(p.Routes))
 		for _, route := range p.Routes {
 			fmt.Fprintf(&b, "\n  %s %s", route.Kind, route.Path)
+		}
+		for _, child := range p.Packages {
+			fmt.Fprintf(&b, "\nPackage %s | %s\nScripts: %s", child.Directory, child.Framework, strings.Join(child.Scripts, ", "))
+			for _, route := range child.Routes {
+				fmt.Fprintf(&b, "\n  %s %s", route.Kind, route.Path)
+			}
+			if len(child.Gaps) > 0 {
+				fmt.Fprintf(&b, "\n  Limits: %s", strings.Join(child.Gaps, ", "))
+			}
 		}
 		if len(p.Gaps) > 0 {
 			fmt.Fprintf(&b, "\nCoverage limits: %s", strings.Join(p.Gaps, ", "))

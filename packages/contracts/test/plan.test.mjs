@@ -1,9 +1,30 @@
-import { browserPlanSchema, planSchema } from '../dist/plan.js';
+import { browserPlanSchema, journeyPlanSchema, planSchema } from '../dist/plan.js';
 import Ajv from 'ajv';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { z } from 'zod';
+
+test('only version 1.2 allows typed navigation and form checks', () => {
+  const plan = JSON.parse(readFileSync('examples/americano-journey.v1.2.json', 'utf8'));
+  const validate = new Ajv({ strict: true }).compile(
+    z.toJSONSchema(journeyPlanSchema, { target: 'draft-7' }),
+  );
+  assert.ok(validate(plan) && journeyPlanSchema.safeParse(plan).success);
+  assert.equal(browserPlanSchema.safeParse({ ...plan, schemaVersion: '1.1' }).success, false);
+  for (const [index, value] of [
+    [1, '//other'],
+    [1, '/options?x=1'],
+    [2, ''],
+    [5, 'yes'],
+    [0, 'ignored'],
+  ]) {
+    const bad = structuredClone(plan);
+    bad.tasks[0].steps[index].value = value;
+    assert.equal(validate(bad), false);
+    assert.equal(journeyPlanSchema.safeParse(bad).success, false);
+  }
+});
 
 const input = JSON.parse(readFileSync('examples/espresso-http.v1.json', 'utf8'));
 const check = new Ajv({ strict: true }).compile(z.toJSONSchema(planSchema, { target: 'draft-7' }));
