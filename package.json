@@ -11,11 +11,12 @@
   "scripts": {
     "prepare": "node scripts/prepare.mjs",
     "dev": "pnpm --filter @brewqa/web dev",
+    "benchmark": "node benchmarks/run.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "pnpm -r --if-present run typecheck",
-    "test": "node --test scripts/quality.test.mjs && pnpm --filter @brewqa/contracts test && pnpm --filter @brewqa/web test",
+    "test": "node --test scripts/quality.test.mjs benchmarks/results.test.mjs && pnpm --filter @brewqa/contracts test && pnpm --filter @brewqa/web test",
     "check:go": "node scripts/go.mjs",
     "check:contracts": "pnpm --filter @brewqa/contracts check",
     "check:repo": "node scripts/repository.mjs",
