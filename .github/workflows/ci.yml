@@ -64,6 +64,7 @@ jobs:
       - run: pnpm test
       - run: pnpm check:contracts
       - run: pnpm check:go
+      - run: pnpm check:npm
       - run: pnpm build
       - run: git diff --exit-code
 

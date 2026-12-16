@@ -20,6 +20,8 @@ A source snapshot without Git metadata must first be reconciled with the intende
 | `pnpm test`                              | Repository rule tests and contract cases                             |
 | `pnpm check:contracts`                   | Compile the draft schema and validate the example                    |
 | `pnpm check:go`                          | Check formatting, vet, tests, CLI build and discovery                |
+| `pnpm check:npm`                         | Build six targets and test an offline install with the bundled npm   |
+| `pnpm package:native`                    | Keep a new private build under `packages/npm/dist/`                  |
 | `pnpm check:repo` / `pnpm check:secrets` | Verify repository consistency / check local files for common secrets |
 | `pnpm build`                             | Emit contract types, JavaScript and JSON Schema, then build Next.js  |
 | `pnpm verify`                            | Run the local verification sequence used before push                 |

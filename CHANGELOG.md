@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Build [private native packages and an npm launcher](packages/npm/README.md) for Windows, Linux and macOS on x64 and arm64. Verify exact versions, executable hashes and offline installation. Route termination and hangup signals through CLI cancellation.
+
 - Add [assistant compatibility checks](docs/integrations/host-compatibility.md) for Claude Code, Gemini CLI and Cursor project settings in the Grok Build terminal. Reject duplicate configuration options and verify read-only and approved runs for each local launch configuration.
 
 - Add [local benchmarks](benchmarks/README.md) for native startup, discovery, HTTP checks and report publication. Optionally measure a Chromium interaction with separate CPU and memory samples for the runner, browser and helpers.

@@ -5,7 +5,7 @@
 | `apps/web`                  | App Router preview and future public site                    |
 | `engine`                    | Local Go CLI, inspection, HTTP checks and compatibility test |
 | `packages/contracts`        | Authoritative schema source, fixture and validation tests    |
-| `packages/npm`              | Distribution design, pending package implementation          |
+| `packages/npm`              | Private launcher sources and platform selection tests        |
 | `plugins`                   | Integration scope and support status                         |
 | `fixtures` and `benchmarks` | Test-data conventions and measurement protocol               |
 | `scripts` and `.husky`      | Cross-platform checks and Git entry points                   |
