@@ -1,0 +1,194 @@
+package plan
+
+import (
+	"errors"
+	"flag"
+	"image"
+	"os"
+	"strings"
+
+	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
+	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
+	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
+	"github.com/dhananjaykakade/brewQA/engine/internal/lifecycle"
+)
+
+func (t Task) apiCall() httpcheck.Call {
+	return httpcheck.Call{ID: t.ID, Kind: t.Kind, Method: t.Method, Path: t.Path, Session: t.Session, Cookie: t.Cookie, Body: t.Body, Expect: t.Expect}
+}
+
+func validateSuite(target string, t Task) error {
+	if !strings.HasPrefix(target, "http://") || !httpcheck.Allowed(target, "/") {
+		return errors.New("TARGET_DENIED")
+	}
+	if t.Kind == "browser" && t.Steps != nil && len(t.Steps) == 0 {
+		return errInvalid
+	}
+	if t.Kind != "browser" && (t.Steps != nil || t.Assets != nil) {
+		return errInvalid
+	}
+	if t.Kind != "api" && t.Kind != "login" && t.Kind != "logout" && (t.Session != "" || t.Cookie != "" || t.Body != nil) {
+		return errInvalid
+	}
+	if t.Kind == "build" || t.Kind == "start" {
+		if !*t.Required || t.Command == nil || !t.Command.Valid() {
+			return errInvalid
+		}
+	} else if t.Command != nil {
+		return errInvalid
+	}
+	limit := maxTimeoutMS
+	switch t.Kind {
+	case "build":
+		limit = 120000
+		e := t.Expect
+		if e.ExitCode == nil || *e.ExitCode != 0 || e.Status != 0 || t.Method != "" || t.Path != "" {
+			return errInvalid
+		}
+		e.ExitCode = nil
+		if !e.Plain() {
+			return errInvalid
+		}
+	case "start":
+		limit = 30000
+		if t.Method != "GET" || !httpcheck.Allowed(target, t.Path) || t.Expect.Status != 200 || !t.Expect.Plain() {
+			return errInvalid
+		}
+	case "browser":
+		limit = 15000
+		if t.Method != "GET" || !browser.ValidScope(target, t.Path, t.Assets, t.Steps, t.Audit || t.Visual != nil) || t.Expect.Status != 200 || !t.Expect.Plain() {
+			return errInvalid
+		}
+	case "api", "login", "logout":
+		if !t.apiCall().Valid(target) || t.Kind != "api" && !*t.Required {
+			return errInvalid
+		}
+	default:
+		return errInvalid
+	}
+	if t.TimeoutMS < 1 || t.TimeoutMS > limit {
+		return errLimit
+	}
+	return nil
+}
+
+// Every selected retest must pull in the same lifecycle and login prerequisites.
+// The file order alone is never permission to use a session.
+func validateOrder(tasks []Task, order []string) error {
+	single := map[string]string{}
+	byID := map[string]Task{}
+	browsers := 0
+	for _, t := range tasks {
+		byID[t.ID] = t
+		switch t.Kind {
+		case "browser":
+			browsers++
+			if browsers > 4 {
+				return errLimit
+			}
+		case "build", "start", "login", "logout":
+			if single[t.Kind] != "" {
+				return errGraph
+			}
+			single[t.Kind] = t.ID
+		}
+	}
+	ancestors := map[string]map[string]bool{}
+	loggedOut := false
+	for _, id := range order {
+		t := byID[id]
+		deps := map[string]bool{}
+		for _, dep := range t.DependsOn {
+			deps[dep] = true
+			for ancestor := range ancestors[dep] {
+				deps[ancestor] = true
+			}
+		}
+		ancestors[id] = deps
+		if build := single["build"]; build != "" && t.Kind != "build" && !deps[build] {
+			return errGraph
+		}
+		if app := single["start"]; app != "" && t.Kind != "build" && t.Kind != "start" && !deps[app] {
+			return errGraph
+		}
+		if t.Session != "" && (t.Session != single["login"] || !deps[t.Session] || loggedOut) {
+			return errGraph
+		}
+		if t.Kind == "logout" {
+			loggedOut = true
+		}
+	}
+	return nil
+}
+
+type Permissions struct{ Build, Start, Auth, Write, Screenshots bool }
+
+func (p *Permissions) Bind(flags *flag.FlagSet, node *string) {
+	flags.BoolVar(&p.Screenshots, "allow-screenshots", false, "approve local PNG evidence for the reviewed browser steps")
+	flags.BoolVar(&p.Build, "allow-build", false, "approve the reviewed build")
+	flags.BoolVar(&p.Start, "allow-start", false, "approve local app startup and shutdown")
+	flags.BoolVar(&p.Auth, "allow-auth", false, "approve login and logout with a synthetic account")
+	flags.BoolVar(&p.Write, "allow-write", false, "approve non-GET API calls")
+	flags.StringVar(node, "node", "", "absolute path to trusted Node executable")
+}
+
+func (p Permissions) Allows(request Permissions) bool {
+	return (!request.Screenshots || p.Screenshots) && (!request.Build || p.Build) && (!request.Start || p.Start) && (!request.Auth || p.Auth) && (!request.Write || p.Write)
+}
+
+type execution struct {
+	baselines map[string]*image.RGBA
+	writer    *evidence.Writer
+	app       *lifecycle.Runner
+	session   *httpcheck.Session
+	suite     bool
+}
+
+func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, doc Document) (execution, error) {
+	var need Permissions
+	commands := map[string]lifecycle.Command{}
+	for _, id := range order {
+		t := tasks[id]
+		if t.Command != nil {
+			commands[id] = *t.Command
+		}
+		switch t.Kind {
+		case "browser":
+			need.Screenshots = need.Screenshots || t.Visual != nil
+		case "build":
+			need.Build = true
+		case "start":
+			need.Start = true
+		case "login", "logout":
+			need.Auth = true
+		case "api":
+			need.Write = need.Write || t.Method != "GET"
+		}
+	}
+	if !req.Permissions.Allows(need) {
+		return execution{}, errors.New("ACTION_APPROVAL_REQUIRED")
+	}
+	if need.Screenshots && !req.Save {
+		return execution{}, errors.New("SCREENSHOT_SAVE_REQUIRED")
+	}
+	baselines := map[string]*image.RGBA{}
+	for _, id := range order {
+		spec := tasks[id].Visual
+		if spec != nil && spec.Mode == "compare" {
+			img, err := evidence.Baseline(root, doc.ID, id, req.Browser, *spec)
+			if err != nil {
+				return execution{}, err
+			}
+			baselines[id] = img
+		}
+	}
+	session, err := httpcheck.NewSession(need.Auth)
+	if err != nil {
+		return execution{}, err
+	}
+	app, err := lifecycle.Prepare(root, req.Target, req.Node, commands)
+	if err != nil {
+		return execution{}, err
+	}
+	return execution{app: app, session: session, suite: doc.SchemaVersion == "1.3" || doc.SchemaVersion == "1.4", baselines: baselines}, nil
+}

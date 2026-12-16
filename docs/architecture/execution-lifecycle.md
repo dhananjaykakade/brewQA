@@ -1,6 +1,6 @@
 # Execution lifecycle
 
-The CLI previews and runs approved, sequential Espresso HTTP and Americano browser plans on a separately started test service. It reports results on stdout. With explicit `--save` permission the runner also records each result locally and publishes the summary after the HTML report. [Targeted retests](../../engine/README.md#save-a-run-and-retest-a-fix) reuse the approval checks and scheduler. App startup remains separate.
+The CLI previews and runs approved, sequential Espresso HTTP and Americano browser plans against an existing test service. [Application plans](../testing/app-checks.md) can also build and start an approved Node service before checking its API or browser interface. It reports results on stdout. With explicit `--save` permission the runner also records each result locally and publishes the summary after the HTML report. [Targeted retests](../../engine/README.md#save-a-run-and-retest-a-fix) reuse the approval checks and scheduler. A job stops the app it started before publishing its summary. The operator approves builds, startup, test identities and mutating API requests separately.
 
 ## Full design
 

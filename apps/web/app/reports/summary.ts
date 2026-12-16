@@ -7,26 +7,99 @@ const runId = z.string().regex(/^[a-f0-9]{32}$/);
 const count = z.int().min(1).max(16);
 const step = z.int().min(1).max(12);
 
+const issue = z.strictObject({
+  code: z.enum([
+    'DUPLICATE_ID',
+    'MISSING_IMAGE_ALT',
+    'BROKEN_IMAGE',
+    'UNLABELED_FIELD',
+    'UNNAMED_BUTTON',
+    'HORIZONTAL_OVERFLOW',
+  ]),
+  count: z.int().min(1).max(5000),
+});
+const visual = z
+  .strictObject({
+    sha256: digest,
+    diffSha256: digest.optional(),
+    changedPixels: z.int().min(0).max(1152000).optional(),
+    maxChangedPixels: z.int().min(0).max(115200).optional(),
+  })
+  .refine(
+    (row) =>
+      (row.changedPixels === undefined) === (row.maxChangedPixels === undefined) &&
+      !!row.diffSha256 === !!row.changedPixels,
+  );
+
 // Field order matches engine/internal/evidence. Re-encoding below rejects
 // duplicate keys and alternate encodings, just like the CLI's summary reader.
 const task = z
   .strictObject({
     id,
     required: z.boolean(),
+    kind: z.enum(['build', 'start', 'api', 'login', 'logout', 'browser']).optional(),
     browser: z.enum(['chrome', 'chromium', 'edge']).optional(),
     steps: step.optional(),
     failedStep: step.optional(),
+    audit: z.literal(true).optional(),
+    capture: z.literal(true).optional(),
+    issues: z.array(issue).min(1).max(6).optional(),
+    visual: visual.optional(),
     outcome: z.enum(['PASS', 'FAIL', 'BLOCKED', 'ERROR']),
     code: z
       .string()
       .regex(/^[A-Z][A-Z0-9_]{0,63}$/)
       .optional(),
-    expectedStatus: z.int().min(200).max(599),
+    expectedStatus: z.int().min(200).max(599).optional(),
     actualStatus: z.int().min(100).max(999).optional(),
+    exitCode: z.int().nonnegative().optional(),
     durationMs: z.int().nonnegative(),
   })
   .refine((row) => {
-    if (row.browser ? !row.steps || row.expectedStatus !== 200 : row.steps) return false;
+    if ((row.audit || row.capture || row.visual || row.issues) && row.kind !== 'browser')
+      return false;
+    if (
+      row.issues &&
+      (!row.audit ||
+        row.outcome === 'PASS' ||
+        new Set(row.issues.map((i) => i.code)).size !== row.issues.length)
+    )
+      return false;
+    if (row.visual && (!row.capture || !['PASS', 'FAIL'].includes(row.outcome))) return false;
+    if (row.capture && row.outcome === 'PASS' && !row.visual) return false;
+    const mismatch = (row.visual?.changedPixels ?? 0) > (row.visual?.maxChangedPixels ?? 0);
+    if (mismatch && row.outcome !== 'FAIL') return false;
+    if (row.code === 'DOM_ISSUES' && (!row.issues || row.outcome !== 'FAIL')) return false;
+    if (row.code === 'VISUAL_MISMATCH' && !mismatch) return false;
+    if (row.kind === 'build') {
+      if (
+        !row.required ||
+        row.browser ||
+        row.steps ||
+        row.failedStep ||
+        row.expectedStatus ||
+        row.actualStatus
+      )
+        return false;
+      if (row.outcome === 'PASS') return row.exitCode === 0 && !row.code;
+      if (row.outcome === 'FAIL') return !!row.exitCode && row.code === 'BUILD_FAILED';
+      return !!row.code;
+    }
+    if (!row.expectedStatus || row.exitCode !== undefined) return false;
+    if (row.kind && (row.kind === 'browser') !== !!row.browser) return false;
+    if (row.kind === 'start' && (!row.required || row.expectedStatus !== 200)) return false;
+    if (
+      (row.kind === 'login' || row.kind === 'logout') &&
+      (!row.required || row.expectedStatus >= 300)
+    )
+      return false;
+    if (row.kind === 'api' && row.expectedStatus >= 300 && row.expectedStatus < 400) return false;
+    if (
+      row.browser
+        ? (!row.steps && !row.audit && !row.capture) || row.expectedStatus !== 200
+        : row.steps
+    )
+      return false;
     if (row.failedStep && (!row.steps || row.failedStep > row.steps)) return false;
     if (row.outcome === 'PASS')
       return row.expectedStatus === row.actualStatus && !row.code && !row.failedStep;
@@ -74,7 +147,18 @@ const report = z
       data.verdict !== outcome(data.results)
     )
       return false;
-    if ((browser && data.totalTasks > 4) || data.results.some((row) => row.browser !== browser))
+    if (data.results[0]?.kind) {
+      const browsers = data.results.filter((row) => row.browser);
+      if (
+        data.results.some((row) => !row.kind) ||
+        browsers.length > 4 ||
+        browsers.some((row) => row.browser !== browsers[0]?.browser)
+      )
+        return false;
+    } else if (
+      (browser && data.totalTasks > 4) ||
+      data.results.some((row) => row.kind || row.browser !== browser)
+    )
       return false;
     if (!data.retestOf) return !data.selected && ids.size === data.totalTasks;
     return (
@@ -116,4 +200,26 @@ export async function readSummary(file: Blob): Promise<Summary> {
   ).join('');
   if (actual !== checksum) throw new Error('checksum');
   return decoded;
+}
+
+// Only user-selected PNG bytes matching both the report and capture geometry
+// can become a local object URL. Never dereference a path from a report.
+export async function readScreenshot(file: Blob, expected: string): Promise<Blob> {
+  if (file.size < 33 || file.size > 5 * 1024 * 1024 || !digest.safeParse(expected).success)
+    throw new Error('size');
+  const data = await file.arrayBuffer();
+  const header = new DataView(data);
+  if (
+    header.getUint32(0) !== 0x89504e47 ||
+    header.getUint32(4) !== 0x0d0a1a0a ||
+    header.getUint32(8) !== 13 ||
+    header.getUint32(12) !== 0x49484452 ||
+    header.getUint32(16) !== 1280 ||
+    header.getUint32(20) !== 900
+  )
+    throw new Error('format');
+  const hash = await crypto.subtle.digest('SHA-256', data);
+  const actual = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
+  if (actual !== expected) throw new Error('checksum');
+  return new Blob([data], { type: 'image/png' });
 }

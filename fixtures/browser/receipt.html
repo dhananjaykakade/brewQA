@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Order 42 · BrewQA test café</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #efece4;
+        color: #202c28;
+        display: grid;
+        min-height: 100vh;
+        place-content: center;
+        font:
+          18px/1.45 system-ui,
+          sans-serif;
+      }
+      main {
+        width: min(420px, 94vw);
+        background: #fffefa;
+        padding: 36px;
+        box-shadow: 0 10px 32px #30281712;
+        border-top: 6px solid #21483b;
+      }
+      header,
+      dl div,
+      footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      header {
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+      h1 {
+        font:
+          normal 44px/1.1 Georgia,
+          serif;
+        margin: 32px 0 22px;
+      }
+      dl {
+        margin: 0 0 26px;
+        font-variant-numeric: tabular-nums;
+      }
+      dl div {
+        padding: 6px 0;
+      }
+      dl div:last-child {
+        margin-top: 16px;
+        padding: 18px 0 0;
+        border-top: 1px dashed #b5b8ad;
+        font-weight: 650;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        color: white;
+        border: 0;
+        width: 100%;
+        padding: 13px;
+        background: #21483b;
+        cursor: pointer;
+      }
+      footer {
+        color: #626e67;
+        font: 14px monospace;
+        margin-top: 24px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header><span>BrewQA test café</span><span>№ 042</span></header>
+      <h1 data-testid="state">Order in progress</h1>
+      <dl>
+        <div>
+          <dt>Flat white</dt>
+          <dd>₹160</dd>
+        </div>
+        <div>
+          <dt>Butter croissant</dt>
+          <dd>₹110</dd>
+        </div>
+        <div>
+          <dt>Total</dt>
+          <dd>₹270</dd>
+        </div>
+      </dl>
+      <button type="button" data-testid="pay">Mark as ready</button>
+      <footer><span>Counter 03</span><span>Fixture only</span></footer>
+    </main>
+    <script>
+      const button = document.querySelector('button');
+      button.addEventListener('click', () => {
+        document.querySelector('h1').textContent = 'Order ready';
+        button.textContent = 'Ready for pickup';
+        button.disabled = true;
+      });
+    </script>
+  </body>
+</html>

@@ -4,7 +4,11 @@
 
 BrewQA is a local-first testing toolkit in development. An AI assistant can propose checks for a web app. A Go runner in the authorized workspace verifies approved checks and can retain local evidence. The design requires no BrewQA account, paid model API or hosted browser.
 
-**Current stage** The native CLI inspects web projects and workspace packages and runs reviewed Espresso HTTP plans against one loopback test server. A plan can check up to 16 routes in dependency order. The [Next.js site](apps/web/README.md) includes a replayable greeting test, CLI documentation and a local report viewer. The [Chromium runner](engine/README.md#test-a-chromium-interaction) can fill fields, follow reviewed links, select options and verify text and control state. The [local MCP server](docs/integrations/mcp.md) shares the same test engine. npm distribution is planned.
+**Current stage** The native CLI inspects web projects and workspace packages and runs reviewed Espresso HTTP plans against one loopback test server. A plan can check up to 16 routes in dependency order. [Americano application plans](docs/testing/app-checks.md) verify Node builds, start local apps, test cookie login and logout, and check protected JSON APIs. The [Next.js site](apps/web/README.md) includes a replayable greeting test, CLI documentation and a local report viewer. The [Chromium runner](engine/README.md#test-a-chromium-interaction) can fill fields, follow reviewed links, select options and verify text and control state. The [local MCP server](docs/integrations/mcp.md) shares the same test engine. npm distribution is planned.
+
+## Check a page visually
+
+[Capture a receipt and reproduce a visual regression](docs/testing/visual-checks.md) with an approved local browser. Compare a pinned reference, inspect changed pixels and check for six common image, layout and labeling problems. Images stay in the run directory. Ask your existing assistant to draft page checks with `brewqa_draft`, or use `brewqa draft` for an offline starting point.
 
 ## Use an assistant
 
@@ -53,13 +57,13 @@ Run `node fixtures/browser/serve.mjs buggy` from this checkout. The [Americano w
 
 ## Explore the project
 
-| Area                                                 | What you can inspect                                                     |
-| ---------------------------------------------------- | ------------------------------------------------------------------------ |
-| [Shared contracts](packages/contracts/README.md)     | Draft read-only HTTP plan, validation cases and JSON Schema export       |
-| [Engine](engine/README.md)                           | Go CLI, local discovery, HTTP checks and the cross-language example test |
-| [Web](apps/web/README.md)                            | Next.js site, documentation, report viewer and Vercel setup              |
-| [Architecture](docs/architecture/system-overview.md) | Execution boundaries and the architecture decisions                      |
-| [Backlog](TODO.md)                                   | Deliverables and acceptance criteria from P0 to P5                       |
+| Area                                                 | What you can inspect                                          |
+| ---------------------------------------------------- | ------------------------------------------------------------- |
+| [Shared contracts](packages/contracts/README.md)     | Versioned HTTP, browser and app plans, tests and JSON Schemas |
+| [Engine](engine/README.md)                           | Go CLI, local discovery, browser, API and application checks  |
+| [Web](apps/web/README.md)                            | Next.js site, documentation, report viewer and Vercel setup   |
+| [Architecture](docs/architecture/system-overview.md) | Execution boundaries and the architecture decisions           |
+| [Backlog](TODO.md)                                   | Deliverables and acceptance criteria from P0 to P5            |
 
 See [Windows setup](INSTRUCTIONS.md), [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md) and the [change log](CHANGELOG.md).
 

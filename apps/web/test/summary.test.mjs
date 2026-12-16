@@ -1,4 +1,4 @@
-import { maxBytes, readSummary } from '../app/reports/summary.ts';
+import { maxBytes, readScreenshot, readSummary } from '../app/reports/summary.ts';
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -82,4 +82,97 @@ test('a valid checksum cannot authorize unknown fields, unsafe labels or contrad
   ]) {
     await assert.rejects(load(sign({ ...source, ...change })));
   }
+});
+
+test('mixes build exits and HTTP results only for application plans', async () => {
+  const build = {
+    id: 'compile',
+    required: true,
+    kind: 'build',
+    outcome: 'PASS',
+    exitCode: 0,
+    durationMs: 78,
+  };
+  const check = {
+    id: 'menu',
+    required: true,
+    kind: 'api',
+    outcome: 'PASS',
+    expectedStatus: 200,
+    actualStatus: 200,
+    durationMs: 4,
+  };
+  const report = { ...sample.report, totalTasks: 2, results: [build, check] };
+  assert.deepEqual((await load(sign(report))).report, report);
+  for (const results of [
+    [{ ...build, exitCode: 2 }, check],
+    [{ ...build, exitCode: undefined }, check],
+    [{ ...build, kind: 'login' }, check],
+    [build, { ...check, kind: undefined }],
+    [build, { ...check, exitCode: 0 }],
+    [build, { ...check, expectedStatus: undefined }],
+  ]) {
+    await assert.rejects(load(sign({ ...report, results })));
+  }
+});
+
+test('reports keep screenshot hashes, diagnostics and threshold outcomes consistent', async () => {
+  const image = {
+    sha256: 'b'.repeat(64),
+    diffSha256: 'c'.repeat(64),
+    changedPixels: 42,
+    maxChangedPixels: 2,
+  };
+  const row = {
+    id: 'receipt',
+    required: true,
+    kind: 'browser',
+    browser: 'chrome',
+    audit: true,
+    capture: true,
+    visual: image,
+    outcome: 'FAIL',
+    code: 'VISUAL_MISMATCH',
+    expectedStatus: 200,
+    actualStatus: 200,
+    durationMs: 90,
+  };
+  const report = { ...sample.report, totalTasks: 1, verdict: 'NOT READY', results: [row] };
+  assert.deepEqual((await load(sign(report))).report, report);
+  for (const change of [
+    { visual: { ...image, changedPixels: 2 } },
+    { visual: { ...image, diffSha256: undefined } },
+    { visual: { ...image, sha256: '../../other.png' } },
+    { capture: undefined },
+    { browser: undefined },
+    { code: 'DOM_ISSUES' },
+  ]) {
+    await assert.rejects(load(sign({ ...report, results: [{ ...row, ...change }] })));
+  }
+  const audit = {
+    id: 'menu',
+    required: true,
+    kind: 'browser',
+    browser: 'edge',
+    audit: true,
+    issues: [{ code: 'DUPLICATE_ID', count: 2 }],
+    outcome: 'FAIL',
+    code: 'DOM_ISSUES',
+    expectedStatus: 200,
+    actualStatus: 200,
+    durationMs: 18,
+  };
+  assert.deepEqual((await load(sign({ ...report, results: [audit] }))).report.results[0], audit);
+  audit.issues[0].code = 'PRIVATE_PAGE_DATA';
+  await assert.rejects(load(sign({ ...report, results: [audit] })));
+});
+
+test('rejects a different image, non-PNG or oversized image before display', async () => {
+  const data = Buffer.alloc(40);
+  Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').copy(data);
+  data.writeUInt32BE(1280, 16);
+  data.writeUInt32BE(900, 20);
+  await assert.rejects(readScreenshot(new Blob([data]), 'a'.repeat(64)), /checksum/);
+  await assert.rejects(readScreenshot(new Blob([Buffer.alloc(48)]), 'a'.repeat(64)), /format/);
+  await assert.rejects(readScreenshot({ size: 5 * 1024 * 1024 + 1 }, 'a'.repeat(64)), /size/);
 });

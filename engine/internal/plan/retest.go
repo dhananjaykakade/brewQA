@@ -35,7 +35,14 @@ func retestOrder(root *os.Root, req Request, review Review, tasks map[string]Tas
 	available := make(map[string]bool, len(original))
 	for i, id := range original {
 		row, task := prior.Results[i], tasks[id]
-		if row.ID != id || row.Expected != task.Expect.Status || row.Required != *task.Required || row.Steps != len(task.Steps) || row.Browser != req.Browser {
+		var browserName, kind string
+		if task.Kind == "browser" {
+			browserName = req.Browser
+		}
+		if review.Plan.SchemaVersion == "1.3" || review.Plan.SchemaVersion == "1.4" {
+			kind = task.Kind
+		}
+		if row.Audit != task.Audit || row.Capture != (task.Visual != nil) || row.Kind != kind || row.ID != id || row.Expected != task.Expect.Status || row.Required != *task.Required || row.Steps != len(task.Steps) || row.Browser != browserName {
 			return nil, evidence.ErrRead
 		}
 		available[id] = true

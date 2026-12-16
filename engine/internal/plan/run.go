@@ -9,6 +9,7 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
 	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
+	"github.com/dhananjaykakade/brewQA/engine/internal/visual"
 )
 
 const (
@@ -20,6 +21,8 @@ const (
 )
 
 type Request struct {
+	Permissions
+	Node                         string
 	Root, File, Target, Approved string
 	Profile, Browser             string
 	Save                         bool
@@ -62,13 +65,14 @@ func RunRoot(parent context.Context, root *os.Root, req Request, progress func(e
 	if req.Profile == "" {
 		req.Profile = "espresso"
 	}
-	if req.Profile != review.Plan.Profile || (req.Profile == "americano" && !browser.Supported(req.Browser)) ||
-		(req.Profile == "espresso" && req.Browser != "") {
-		return report, errors.New("PROFILE_SCOPE_MISMATCH")
-	}
 	tasks := make(map[string]Task, len(review.Order))
+	hasBrowser := false
 	for _, task := range review.Plan.Tasks {
 		tasks[task.ID] = task
+		hasBrowser = hasBrowser || task.Kind == "browser"
+	}
+	if req.Profile != review.Plan.Profile || (hasBrowser && !browser.Supported(req.Browser)) || (!hasBrowser && req.Browser != "") {
+		return report, errors.New("PROFILE_SCOPE_MISMATCH")
 	}
 	order := review.Order
 	if req.RetestOf != "" || len(req.Only) != 0 {
@@ -76,6 +80,10 @@ func RunRoot(parent context.Context, root *os.Root, req Request, progress func(e
 		if err != nil {
 			return report, err
 		}
+	}
+	execution, err := prepare(root, req, tasks, order, review.Plan)
+	if err != nil {
+		return report, err
 	}
 	report = evidence.Report{
 		PlanID: review.Plan.ID, Hash: review.Hash, TotalTasks: len(tasks),
@@ -93,7 +101,12 @@ func RunRoot(parent context.Context, root *os.Root, req Request, progress func(e
 			}
 		}()
 	}
-	if err := execute(parent, req, tasks, order, writer, &report, progress); err != nil {
+	execution.writer = writer
+	err = execution.execute(parent, req, tasks, order, &report, progress)
+	if execution.app.Close() != nil {
+		return evidence.Report{}, errors.New("CLEANUP_FAILED")
+	}
+	if err != nil {
 		return evidence.Report{}, err
 	}
 	if writer != nil {
@@ -104,21 +117,33 @@ func RunRoot(parent context.Context, root *os.Root, req Request, progress func(e
 	return report, nil
 }
 
-func execute(parent context.Context, req Request, tasks map[string]Task, order []string, writer *evidence.Writer, report *evidence.Report, progress func(evidence.TaskResult)) error {
-	ctx, cancel := context.WithTimeout(parent, runBudget)
+func (e execution) execute(parent context.Context, req Request, tasks map[string]Task, order []string, report *evidence.Report, progress func(evidence.TaskResult)) error {
+	budget := runBudget
+	if e.suite {
+		budget = 210 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(parent, budget)
 	defer cancel()
 	passed := map[string]bool{}
 	for _, id := range order {
 		task := tasks[id]
-		row := evidence.TaskResult{ID: id, Required: *task.Required, Browser: req.Browser, Steps: len(task.Steps)}
-		row.Result = check(ctx, req.Target, task, passed, &row)
+		row := evidence.TaskResult{ID: id, Required: *task.Required, Steps: len(task.Steps)}
+		if task.Kind == "browser" {
+			row.Browser = req.Browser
+			row.Audit = task.Audit
+			row.Capture = task.Visual != nil
+		}
+		if e.suite {
+			row.Kind = task.Kind
+		}
+		row.Result = e.check(ctx, req.Target, task, passed, &row)
 		passed[id] = row.Outcome == "PASS"
 		report.Results = append(report.Results, row)
 		if progress != nil {
 			progress(row)
 		}
-		if writer != nil {
-			if err := writer.Record(row); err != nil {
+		if e.writer != nil {
+			if err := e.writer.Record(row); err != nil {
 				return err
 			}
 		}
@@ -127,7 +152,7 @@ func execute(parent context.Context, req Request, tasks map[string]Task, order [
 	return nil
 }
 
-func check(ctx context.Context, target string, t Task, passed map[string]bool, row *evidence.TaskResult) httpcheck.Result {
+func (e execution) check(ctx context.Context, target string, t Task, passed map[string]bool, row *evidence.TaskResult) httpcheck.Result {
 	blocked := httpcheck.Result{Outcome: "BLOCKED", Expected: t.Expect.Status}
 	if ctx.Err() != nil {
 		blocked.Code = "CANCELLED"
@@ -142,17 +167,62 @@ func check(ctx context.Context, target string, t Task, passed map[string]bool, r
 			return blocked
 		}
 	}
+	if !e.app.Alive() {
+		blocked.Code = "APP_EXITED"
+		return blocked
+	}
 	taskCtx, cancel := context.WithTimeout(ctx, time.Duration(t.TimeoutMS)*time.Millisecond)
 	defer cancel()
 	var result httpcheck.Result
-	if t.Kind == "browser" {
-		result, row.FailedStep = browser.Run(taskCtx, row.Browser, target, t.Path, t.Assets, t.Steps)
-	} else {
+	switch t.Kind {
+	case "build":
+		result = e.app.Build(taskCtx, t.ID)
+	case "start":
+		result = e.app.Start(taskCtx, t.ID, t.Path)
+	case "api", "login", "logout":
+		result = e.session.Run(taskCtx, target, t.apiCall())
+	case "browser":
+		result = e.browserCheck(taskCtx, target, t, row)
+	default:
 		result = httpcheck.Run(taskCtx, target, t.Path, t.Expect.Status)
 	}
 	if result.Code == "TEST_TIMEOUT" && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		result.Code = "RUN_TIMEOUT"
 	}
+	return result
+}
+
+func (e execution) browserCheck(ctx context.Context, target string, t Task, row *evidence.TaskResult) httpcheck.Result {
+	start := time.Now()
+	observe := browser.Observation{Audit: t.Audit, Capture: t.Visual != nil}
+	result, step := browser.Observe(ctx, row.Browser, target, t.Path, t.Assets, t.Steps, &observe)
+	row.FailedStep = step
+	row.Issues = observe.Issues
+	if t.Visual == nil || len(observe.PNG) == 0 || result.Outcome != "PASS" && result.Outcome != "FAIL" {
+		return result
+	}
+	meta, shot, diff, err := visual.Render(ctx, observe.PNG, e.baselines[t.ID], *t.Visual)
+	if err != nil {
+		if result.Outcome == "PASS" {
+			result.Outcome, result.Code = "ERROR", "SCREENSHOT_INVALID"
+			if errors.Is(err, context.DeadlineExceeded) {
+				result.Code = "TEST_TIMEOUT"
+			}
+			if errors.Is(err, context.Canceled) {
+				result.Code = "CANCELLED"
+			}
+		}
+	} else if err := e.writer.Images(shot, diff); err != nil {
+		if result.Outcome == "PASS" {
+			result.Outcome, result.Code = "ERROR", "SCREENSHOT_WRITE_FAILED"
+		}
+	} else {
+		row.Visual = &meta
+		if result.Outcome == "PASS" && meta.Mismatch() {
+			result.Outcome, result.Code = "FAIL", "VISUAL_MISMATCH"
+		}
+	}
+	result.DurationMS = time.Since(start).Milliseconds()
 	return result
 }
 

@@ -16,7 +16,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
+	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
+	"github.com/dhananjaykakade/brewQA/engine/internal/lifecycle"
+	"github.com/dhananjaykakade/brewQA/engine/internal/visual"
 )
 
 const (
@@ -42,18 +45,22 @@ type Document struct {
 }
 
 type Task struct {
-	ID     string `json:"id"`
-	Kind   string `json:"kind"`
-	Method string `json:"method"`
-	Path   string `json:"path"`
-	Expect struct {
-		Status int `json:"status"`
-	} `json:"expect"`
-	TimeoutMS int            `json:"timeoutMs"`
-	DependsOn []string       `json:"dependsOn"`
-	Required  *bool          `json:"required"`
-	Assets    []string       `json:"assets,omitempty"`
-	Steps     []browser.Step `json:"steps,omitempty"`
+	ID        string                `json:"id"`
+	Kind      string                `json:"kind"`
+	Method    string                `json:"method,omitempty"`
+	Path      string                `json:"path,omitempty"`
+	Expect    httpcheck.Expectation `json:"expect"`
+	TimeoutMS int                   `json:"timeoutMs"`
+	DependsOn []string              `json:"dependsOn"`
+	Required  *bool                 `json:"required"`
+	Assets    []string              `json:"assets,omitempty"`
+	Steps     []browser.Step        `json:"steps,omitempty"`
+	Command   *lifecycle.Command    `json:"command,omitempty"`
+	Body      []httpcheck.Field     `json:"body,omitempty"`
+	Session   string                `json:"session,omitempty"`
+	Cookie    string                `json:"cookie,omitempty"`
+	Audit     bool                  `json:"audit,omitempty"`
+	Visual    *visual.Spec          `json:"visual,omitempty"`
 }
 
 // Review describes the checks in the file. It never grants permission to execute.
@@ -108,11 +115,27 @@ func LoadRoot(root *os.Root, name string) (Review, error) {
 	if err != nil {
 		return Review{}, err
 	}
-	return parse(data)
+	review, err := parse(data)
+	if err != nil {
+		return Review{}, err
+	}
+	for _, task := range review.Plan.Tasks {
+		if task.Visual != nil && task.Visual.Mode == "compare" {
+			if _, err := evidence.Baseline(root, review.Plan.ID, task.ID, "", *task.Visual); err != nil {
+				return Review{}, err
+			}
+		}
+		if task.Command != nil {
+			if err := lifecycle.Check(root, *task.Command); err != nil {
+				return Review{}, err
+			}
+		}
+	}
+	return review, nil
 }
 
 func parse(data []byte) (Review, error) {
-	if !utf8.Valid(data) || !validKeys(json.NewDecoder(bytes.NewReader(data)), 0) {
+	if !utf8.Valid(data) || !validKeys(json.NewDecoder(bytes.NewReader(data)), 0, "") {
 		return Review{}, errInvalid
 	}
 	var p Document
@@ -125,7 +148,8 @@ func parse(data []byte) (Review, error) {
 		return Review{}, errInvalid
 	}
 	interactive := (p.SchemaVersion == "1.1" || p.SchemaVersion == "1.2") && p.Profile == "americano"
-	if !interactive && (p.SchemaVersion != "1.0" || p.Profile != "espresso") {
+	suite := (p.SchemaVersion == "1.3" || p.SchemaVersion == "1.4") && p.Profile == "americano"
+	if !suite && !interactive && (p.SchemaVersion != "1.0" || p.Profile != "espresso") {
 		return Review{}, errors.New("UNSUPPORTED_PLAN")
 	}
 	if len(p.Tasks) > maxTasks || (interactive && len(p.Tasks) > 4) {
@@ -135,7 +159,21 @@ func parse(data []byte) (Review, error) {
 		return Review{}, errInvalid
 	}
 	for _, t := range p.Tasks {
-		if !identifier.MatchString(t.ID) || t.Method != "GET" || t.Required == nil || t.DependsOn == nil || t.Expect.Status < 200 || t.Expect.Status > 599 {
+		if !identifier.MatchString(t.ID) || t.Required == nil || t.DependsOn == nil {
+			return Review{}, errInvalid
+		}
+		if t.Visual != nil || t.Audit {
+			if p.SchemaVersion != "1.4" || t.Kind != "browser" || t.Visual != nil && !t.Visual.Valid() {
+				return Review{}, errInvalid
+			}
+		}
+		if suite {
+			if err := validateSuite(p.Target, t); err != nil {
+				return Review{}, err
+			}
+			continue
+		}
+		if t.Command != nil || t.Body != nil || t.Session != "" || t.Cookie != "" || !t.Expect.Plain() || t.Method != "GET" || t.Expect.Status < 200 || t.Expect.Status > 599 {
 			return Review{}, errInvalid
 		}
 		limit := maxTimeoutMS
@@ -158,6 +196,11 @@ func parse(data []byte) (Review, error) {
 	if err != nil {
 		return Review{}, err
 	}
+	if suite {
+		if err := validateOrder(p.Tasks, order); err != nil {
+			return Review{}, err
+		}
+	}
 	normalized, err := json.Marshal(p)
 	if err != nil {
 		return Review{}, errInvalid
@@ -167,14 +210,29 @@ func parse(data []byte) (Review, error) {
 }
 
 // encoding/json accepts duplicates and case-insensitive aliases. Reject both before
-// decoding the strict typed document. Browser step fields are the deepest leaves.
-func validKeys(d *json.Decoder, depth int) bool {
-	if depth > 5 {
+// decoding the strict typed document. Response assertions are the deepest leaves.
+func validKeys(d *json.Decoder, depth int, key string) bool {
+	if depth > 6 {
 		return false
 	}
 	tok, err := d.Token()
 	if err != nil || tok == nil {
 		return false
+	}
+	// An explicitly empty optional field must not disappear from the reviewed hash.
+	switch key {
+	case "audit", "capture":
+		if tok != true {
+			return false
+		}
+	case "method", "path", "session", "cookie", "mediaType", "baselineRun", "sha256":
+		if tok == "" {
+			return false
+		}
+	case "status":
+		if tok == float64(0) {
+			return false
+		}
 	}
 	switch tok {
 	case json.Delim('{'):
@@ -187,18 +245,18 @@ func validKeys(d *json.Decoder, depth int) bool {
 			}
 			switch name {
 			case "schemaVersion", "planId", "target", "profile", "tasks", "id", "kind", "method", "path", "expect", "status", "timeoutMs", "dependsOn", "required",
-				"steps", "action", "testId", "value", "assets":
+				"steps", "action", "testId", "value", "assets", "command", "entry", "sha256", "args", "body", "session", "cookie", "exitCode", "mediaType", "headers", "json", "name", "pointer", "equals", "audit", "capture", "visual", "mode", "baselineRun", "maxChangedPixels":
 			default:
 				return false
 			}
 			seen[name] = true
-			if !validKeys(d, depth+1) {
+			if !validKeys(d, depth+1, name) {
 				return false
 			}
 		}
 	case json.Delim('['):
 		for d.More() {
-			if !validKeys(d, depth+1) {
+			if !validKeys(d, depth+1, "") {
 				return false
 			}
 		}

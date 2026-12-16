@@ -23,18 +23,20 @@ type message struct {
 }
 
 type client struct {
-	ctx     context.Context
-	out     io.Writer
-	in      *bufio.Scanner
-	session string
-	id      int
-	events  int
-	onEvent func(message) error
+	ctx          context.Context
+	out          io.Writer
+	in           *bufio.Scanner
+	session      string
+	id           int
+	events       int
+	screenshotID int
+	onEvent      func(message) error
 }
 
 func newClient(ctx context.Context, out io.Writer, in io.Reader) *client {
 	scanner := bufio.NewScanner(in)
-	scanner.Buffer(make([]byte, 8192), 1<<20)
+	// The only larger response permitted below is the requested base64 PNG.
+	scanner.Buffer(make([]byte, 8192), 8<<20)
 	scanner.Split(func(data []byte, eof bool) (int, []byte, error) {
 		if i := bytes.IndexByte(data, 0); i >= 0 {
 			return i + 1, data[:i], nil
@@ -77,7 +79,7 @@ func (c *client) next() (message, error) {
 		return m, err
 	}
 	c.events++
-	if c.events > 4096 || !c.in.Scan() || json.Unmarshal(c.in.Bytes(), &m) != nil || m.Error != nil {
+	if c.events > 4096 || !c.in.Scan() || (len(c.in.Bytes()) > 1<<20 && c.screenshotID == 0) || json.Unmarshal(c.in.Bytes(), &m) != nil || m.Error != nil || (len(c.in.Bytes()) > 1<<20 && m.ID != c.screenshotID) {
 		return m, errProtocol
 	}
 	if m.Method != "" && c.session != "" && m.Session == c.session && c.onEvent != nil {
@@ -91,6 +93,10 @@ func (c *client) call(method string, fields params, reply any) error {
 		return err
 	}
 	id := c.id
+	if method == "Page.captureScreenshot" {
+		c.screenshotID = id
+		defer func() { c.screenshotID = 0 }()
+	}
 	for {
 		m, err := c.next()
 		if err != nil {

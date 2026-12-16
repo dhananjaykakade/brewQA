@@ -1,13 +1,13 @@
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { execFileSync, spawn } from 'node:child_process';
 import { join, resolve } from 'node:path';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { configure } from '../plugins/configure.mjs';
-import { createHash } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { setTimeout as pause } from 'node:timers/promises';
-import { spawn } from 'node:child_process';
 
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
@@ -17,7 +17,8 @@ async function check(config, grant) {
   const child = spawn(config.command, config.args, {
     stdio: ['pipe', 'pipe', 'inherit'],
     windowsHide: true,
-    timeout: 16000,
+    timeout: 20000,
+    env: grant?.identity ? { ...process.env, ...grant.identity } : process.env,
   });
   const exit = once(child, 'exit');
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
@@ -47,14 +48,40 @@ async function check(config, grant) {
     assert.equal(hello.serverInfo.name, 'brewqa');
     send({ method: 'notifications/initialized' });
     const list = await rpc('tools/list');
-    assert.equal(list.tools.length, 9);
+    assert.equal(list.tools.length, 10);
+    const prompts = await rpc('prompts/list');
+    assert.equal(prompts.prompts[0].name, 'brewqa_generate_plan');
+    const proposal = await rpc('prompts/get', {
+      name: 'brewqa_generate_plan',
+      arguments: {
+        target: 'http://127.0.0.1:4173',
+        goal: 'Check the home page for layout issues.',
+      },
+    });
+    assert.match(proposal.messages[0].content.text, /brewqa_draft/);
+    const suggestion = await call('draft', {
+      target: 'http://127.0.0.1:4173',
+      checks: [{ path: '/', status: 200, audit: true, capture: true }],
+    });
+    assert.equal(suggestion.plan.tasks[0].visual.mode, 'capture');
+    assert.equal(suggestion.plan.tasks[0].audit, true);
+    assert.equal(
+      (
+        await call(
+          'draft',
+          { target: 'http://127.0.0.1:4173', checks: [{ path: '/unknown', status: 200 }] },
+          true,
+        )
+      ).error,
+      'PAGE_NOT_DISCOVERED',
+    );
     assert.equal((await call('discover')).framework, 'Next.js');
     assert.equal((await call('doctor')).executionEnabled, Boolean(grant));
-    const file = 'fixture.json';
+    const file = grant?.identity ? 'app.json' : 'fixture.json';
     const review = await call('plan', { file });
     const input = {
       file,
-      profile: 'espresso',
+      profile: review.plan.profile,
       approve: review.sha256,
       target: review.plan.target,
       save: true,
@@ -66,10 +93,10 @@ async function check(config, grant) {
     assert.equal(review.sha256, grant.hash);
     async function run(method, args) {
       const { jobId } = await call(method, args);
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 400; i++) {
         const state = await call('status', { jobId });
         if (state.state === 'finished') {
-          assert.equal(state.completed, 2);
+          assert.equal(state.completed, grant.identity ? 8 : 2);
           return {
             issues: (await call('failures', { jobId })).issues,
             report: await call('report', { jobId }),
@@ -79,6 +106,23 @@ async function check(config, grant) {
       }
       throw new Error('Job did not finish');
     }
+    if (grant.identity) {
+      const { report, issues } = await run('run', {
+        ...input,
+        build: true,
+        start: true,
+        auth: true,
+        write: true,
+      });
+      assert.deepEqual(issues, []);
+      assert.equal(report.verdict, 'PASSED CHECKED SCOPE');
+      assert.equal(report.results[0].exitCode, 0);
+      assert.equal(report.results[7].actualStatus, 401);
+      for (const value of Object.values(grant.identity))
+        assert.ok(!JSON.stringify(report).includes(value));
+      return;
+    }
+    assert.equal((await call('run', { ...input, auth: true }, true)).error, 'SESSION_SCOPE_DENIED');
     const failure = await run('run', input);
     assert.equal(failure.report.verdict, 'NOT READY');
     assert.deepEqual(
@@ -104,6 +148,8 @@ const [cli, workspace] = process.argv.slice(2);
 const root = join(workspace, 'app with spaces');
 mkdirSync(root);
 writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { next: '16' } }));
+mkdirSync(join(root, 'app'));
+writeFileSync(join(root, 'app', 'page.tsx'), 'export default function Test() {return null}');
 let fixed = false;
 const fixture = createServer((req, res) =>
   res.writeHead(req.url === '/' ? 200 : fixed ? 404 : 500).end(),
@@ -124,6 +170,20 @@ try {
   assert.throws(() => configure([...settings, '--out', view]), { code: 'EEXIST' });
   assert.throws(() => configure([...settings, '--out', run, '--allow-save']), /reviewed/);
   configure([...settings, '--out', run, '--target', doc.target, '--approve', hash, '--allow-save']);
+  assert.throws(
+    () =>
+      configure([
+        ...settings,
+        '--out',
+        join(workspace, 'denied'),
+        '--target',
+        doc.target,
+        '--approve',
+        hash,
+        '--allow-screenshots',
+      ]),
+    /Screenshots require/,
+  );
   const market = read(join(view, 'codex/.agents/plugins/marketplace.json'));
   const plugin = join(view, 'codex', market.plugins[0].source.path);
   const metadata = read(join(plugin, '.codex-plugin/plugin.json'));
@@ -155,3 +215,50 @@ try {
 } finally {
   fixture.close();
 }
+
+// Use a disposable identity and a copy of the reviewed fixture. Do not persist
+// environment values in the generated client files or reuse the HTTP server.
+const app = join(root, 'fixtures', 'app');
+mkdirSync(app, { recursive: true });
+for (const name of ['identity.mjs', 'build.mjs', 'server.mjs', 'menu.json'])
+  copyFileSync(join('fixtures/app', name), join(app, name));
+const identity = { BREWQA_TEST_USER: randomUUID(), BREWQA_TEST_PASSWORD: randomUUID() };
+execFileSync(process.execPath, [join(app, 'identity.mjs')], {
+  env: { ...process.env, ...identity },
+  timeout: 5000,
+  windowsHide: true,
+});
+const reserve = createServer();
+reserve.listen(0, '127.0.0.1');
+await once(reserve, 'listening');
+const suite = read('packages/contracts/examples/americano-app.v1.3.json');
+suite.target = 'http://127.0.0.1:' + reserve.address().port;
+reserve.close();
+await once(reserve, 'close');
+writeFileSync(join(root, 'app.json'), JSON.stringify(suite));
+const preview = JSON.parse(
+  execFileSync(cli, ['plan', '--root', root, '--plan', 'app.json', '--json'], {
+    encoding: 'utf8',
+    timeout: 5000,
+  }),
+).review;
+const out = join(workspace, 'app-host');
+const args = [
+  '--root',
+  root,
+  '--bin',
+  resolve(cli),
+  '--out',
+  out,
+  '--allow-build',
+  '--allow-start',
+  '--allow-auth',
+  '--allow-write',
+  '--allow-save',
+];
+assert.throws(() => configure(args), /reviewed/);
+configure([...args, '--target', suite.target, '--approve', preview.sha256]);
+const config = read(join(out, 'codex/plugins/brewqa/.mcp.json')).mcpServers.brewqa;
+for (const value of Object.values(identity)) assert.ok(!JSON.stringify(config).includes(value));
+await check(config, { hash: preview.sha256, identity });
+console.info('Verified an eight-step local application run over MCP with scoped permissions.');

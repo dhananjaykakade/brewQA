@@ -28,6 +28,7 @@ const (
   brewqa doctor [--root DIR] [--json]
   brewqa discover [--root DIR] [--json]
   brewqa espresso --target http://127.0.0.1:PORT [--path /] [--expect 200] [--json]
+  brewqa draft --root DIR --target ORIGIN [--package DIR] [--path PAGE...] [--audit] [--capture] [--json]
   brewqa plan --root DIR --plan FILE.json [--json]
   brewqa test --root DIR --plan FILE.json --target ORIGIN --approve SHA256 [--save] [--json]
   brewqa retest --root DIR --plan FILE.json --target ORIGIN --approve SHA256 --run ID --only TASK [--only TASK...] [--save] [--json]
@@ -36,11 +37,15 @@ const (
 
 Doctor and discover never start your app. Espresso makes one GET to an authorized
 local test server. Use an explicit port and a literal path. Redirects stop the check.
-Plan previews every GET without contacting the app. Test requires the reviewed
+Plan previews the checks without contacting the app. Test requires the reviewed
 hash and exact loopback origin. Never approve a plan without reviewing it.
 For browser plans add --profile americano --browser chrome (or chromium or edge)
 to test or retest. This permits a temporary profile and the reviewed interactions.
+For app plans add --profile americano and explicitly approve the required actions
+  --allow-build --allow-start --allow-auth --allow-write
+Build and startup also require --node ABSOLUTE_PATH. MCP accepts the same action grants.
 Retest runs selected checks and their prerequisites with the original assertions.
+Screenshots require the reviewed visual task, --allow-screenshots and --save.
 Use --save to write a new local record under .brewqa/runs/ in the approved root.
 Exit codes: 0 completed, 1 required assertion failed, 2 incomplete or invalid, 3 review.`
 )
@@ -128,6 +133,9 @@ func emit(w io.Writer, s string, code int) int {
 func execute(ctx context.Context, args []string, jsonMode *bool) output {
 	out := output{Version: version, Command: "unknown"}
 	command := args[0]
+	if command == "draft" {
+		return draftCommand(ctx, args, jsonMode)
+	}
 	if command == "plan" || command == "test" || command == "retest" {
 		return planCommand(ctx, args, jsonMode)
 	}
@@ -186,6 +194,13 @@ func execute(ctx context.Context, args []string, jsonMode *bool) output {
 }
 
 func (o output) text() string {
+	if o.Command == "draft" && o.Review != nil {
+		data, err := json.MarshalIndent(o.Review.Plan, "", "  ")
+		if err != nil {
+			return "PLAN_INVALID"
+		}
+		return string(data)
+	}
 	if o.Review != nil || o.Report != nil {
 		return o.planText()
 	}

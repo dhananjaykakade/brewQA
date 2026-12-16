@@ -3,6 +3,7 @@
 import { maxBytes, readSummary, type Summary } from './summary';
 import { useRef, useState } from 'react';
 import { Chevron } from '../components/icons';
+import { Evidence } from './evidence';
 import example from './sample.json';
 import Link from 'next/link';
 
@@ -151,7 +152,9 @@ export function Viewer() {
                     <th scope="row">
                       {row.id}
                       <small>
-                        {row.browser || 'HTTP'} · {row.required ? 'Required' : 'Optional'}
+                        {row.browser || row.kind || 'HTTP'} ·{' '}
+                        {row.required ? 'Required' : 'Optional'}
+                        {row.audit ? ' · Page checks' : ''}
                         {row.steps ? ' · ' + row.steps + ' steps' : ''}
                       </small>
                     </th>
@@ -164,14 +167,19 @@ export function Viewer() {
                         </small>
                       )}
                     </td>
-                    <td>{row.expectedStatus}</td>
-                    <td>{row.actualStatus ?? '—'}</td>
+                    <td>{row.kind === 'build' ? 'Exit 0' : row.expectedStatus}</td>
+                    <td>
+                      {row.exitCode !== undefined
+                        ? 'Exit ' + row.exitCode
+                        : (row.actualStatus ?? '—')}
+                    </td>
                     <td>{row.durationMs} ms</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <Evidence rows={data.report.results} />
           <details>
             <summary>Run details</summary>
             <p>

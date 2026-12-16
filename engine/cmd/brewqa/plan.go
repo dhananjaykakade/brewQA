@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -19,6 +20,7 @@ func planCommand(ctx context.Context, args []string, jsonMode *bool) output {
 	flags.StringVar(&req.Root, "root", "", "approved project directory")
 	flags.StringVar(&req.File, "plan", "", "relative JSON plan path")
 	if out.Command != "plan" {
+		req.Permissions.Bind(flags, &req.Node)
 		flags.StringVar(&req.Target, "target", "", "approved loopback origin")
 		flags.StringVar(&req.Approved, "approve", "", "reviewed plan SHA-256")
 		flags.StringVar(&req.Profile, "profile", "espresso", "test profile")
@@ -60,6 +62,14 @@ func (o output) planText() string {
 	if r := o.Review; r != nil {
 		fmt.Fprintf(&b, "Preview only | %s | %s | %s\n", r.Plan.ID, r.Plan.Target, r.Plan.Profile)
 		for _, t := range r.Plan.Tasks {
+			if r.Plan.SchemaVersion == "1.3" || r.Plan.SchemaVersion == "1.4" {
+				task, err := json.MarshalIndent(t, "", "  ")
+				if err != nil {
+					return "PLAN_INVALID"
+				}
+				fmt.Fprintf(&b, "%s\n", task)
+				continue
+			}
 			fmt.Fprintf(&b, "%s  GET %s  expect %d  %d ms  required=%t  dependsOn=%v\n", t.ID, t.Path, t.Expect.Status, t.TimeoutMS, *t.Required, t.DependsOn)
 			for _, asset := range t.Assets {
 				fmt.Fprintf(&b, "  Asset GET %s\n", asset)
@@ -84,7 +94,14 @@ func (o output) planText() string {
 		fmt.Fprintf(&b, "\nRun ID: %s\nReport: .brewqa/runs/%s/report.html", r.RunID, r.RunID)
 	}
 	for _, t := range r.Results {
-		fmt.Fprintf(&b, "\n%s  %s  expected %d", t.Outcome, t.ID, t.Expected)
+		if t.Kind == "build" {
+			fmt.Fprintf(&b, "\n%s  %s  expected exit 0", t.Outcome, t.ID)
+			if t.ExitCode != nil {
+				fmt.Fprintf(&b, ", received exit %d", *t.ExitCode)
+			}
+		} else {
+			fmt.Fprintf(&b, "\n%s  %s  expected %d", t.Outcome, t.ID, t.Expected)
+		}
 		if t.Actual != 0 {
 			fmt.Fprintf(&b, ", received %d", t.Actual)
 		}
@@ -92,6 +109,24 @@ func (o output) planText() string {
 			fmt.Fprintf(&b, "  %s  %d steps", t.Browser, t.Steps)
 			if t.FailedStep != 0 {
 				fmt.Fprintf(&b, "  failed step %d", t.FailedStep)
+			}
+		}
+		if t.Audit {
+			b.WriteString("  page checks")
+		}
+		if t.Capture && t.Visual == nil {
+			b.WriteString("  screenshot unavailable")
+		}
+		for _, issue := range t.Issues {
+			fmt.Fprintf(&b, "  %s x%d", issue.Code, issue.Count)
+		}
+		if v := t.Visual; v != nil {
+			fmt.Fprintf(&b, "  shot-%s.png", v.SHA256)
+			if v.ChangedPixels != nil {
+				fmt.Fprintf(&b, "  %d changed pixels (limit %d)", *v.ChangedPixels, *v.MaxChangedPixels)
+			}
+			if v.DiffSHA256 != "" {
+				fmt.Fprintf(&b, "  diff-%s.png", v.DiffSHA256)
 			}
 		}
 		fmt.Fprintf(&b, "  %d ms", t.DurationMS)
