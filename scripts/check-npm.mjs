@@ -7,6 +7,8 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
+  truncateSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -143,6 +145,14 @@ function install(root, files, omit) {
   const native = read(join(modules, host.name, 'package.json'));
   assert.equal(native.private, true);
   assert.equal(native.scripts, undefined);
+  // Windows can keep a launched image locked after process exit. Check the
+  // disposable installation before its first launch, then restore its bytes.
+  const size = statSync(binary).size;
+  appendFileSync(binary, 'changed');
+  const corrupt = invoke(['--version'], 2);
+  assert.equal(corrupt.stdout, '');
+  assert.match(corrupt.stderr, /Checksum mismatch/);
+  truncateSync(binary, size);
   // Exercise the actual installed command. Only fixed literals enter cmd.exe.
   const version = windows
     ? execFileSync(
@@ -171,7 +181,7 @@ function install(root, files, omit) {
   const request = JSON.stringify(init) + '\n';
   const reply = invoke(['mcp', '--root', app], 0, request);
   assert.equal(JSON.parse(reply.stdout).result.serverInfo.version, files.version);
-  return { entry, options, binary, invoke, app, request };
+  return { entry, options, app, request };
 }
 
 async function checkIdleMCP({ entry, options, app, request }) {
@@ -251,10 +261,6 @@ try {
       'Verified POSIX interrupt, termination and hangup during live checks and idle MCP shutdown.',
     );
   } else console.info('Windows uses signal relay tests. Live POSIX checks require Linux or macOS.');
-  appendFileSync(installed.binary, 'changed');
-  const corrupt = installed.invoke(['--version'], 2);
-  assert.equal(corrupt.stdout, '');
-  assert.match(corrupt.stderr, /Checksum mismatch/);
   console.info(
     'Verified 13 SHA-256 digests, offline install, missing optional package, CLI, MCP, exit codes and tamper rejection on',
     host.name,
