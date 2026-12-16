@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add [local benchmarks](benchmarks/README.md) for native startup, discovery, the first HTTP result, a two-check suite and report publication.
+- Add [local benchmarks](benchmarks/README.md) for native startup, discovery, HTTP checks and report publication. Optionally measure a Chromium interaction with separate CPU and memory samples for the runner, browser and helpers.
 
 - Add [Americano 1.4 visual checks](docs/testing/visual-checks.md), local PNG comparison and six automatic page diagnostics. Add the `brewqa_generate_plan` MCP prompt, `brewqa_draft` tool and offline `draft` command.
 

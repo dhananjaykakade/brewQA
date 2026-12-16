@@ -16,7 +16,7 @@ func TestBatch(t *testing.T) {
 	for _, key := range []string{"TMPDIR", "TMP", "TEMP"} {
 		t.Setenv(key, dir)
 	}
-	got, err := run(t.Context())
+	got, err := run(t.Context(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestTrialFailures(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	req, err := fixture(root, server.URL)
+	req, err := fixture(root, server.URL, "")
 	if err != nil {
 		t.Fatal(err)
 	}

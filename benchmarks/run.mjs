@@ -1,4 +1,4 @@
-import { aggregate, batches, readBatch, trialsPerBatch } from './results.mjs';
+import { aggregate, batches, parseBrowser, readBatch, trialsPerBatch } from './results.mjs';
 import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { cpus, release, tmpdir, totalmem } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -18,7 +18,7 @@ function startup(cli) {
   return { startupNs };
 }
 
-function measure(dir) {
+function measure(dir, browser) {
   const git = (...args) => execFileSync('git', args, options).trim();
   const revision = git('rev-parse', '--verify', 'HEAD');
   const modified = git('status', '--porcelain', '--', 'engine', 'benchmarks') !== '';
@@ -43,20 +43,23 @@ function measure(dir) {
   const series = [];
   const planSha256 = [];
   let goVersion;
+  const workerArgs = browser ? ['--browser', browser] : [];
+  if (browser) platform.browserVersion = null;
   for (let batch = 0; batch < batches; batch++) {
     // First invocation at a fresh path, followed by four launches at that path.
     const cli = join(dir, 'brewqa-' + batch + suffix);
     copyFileSync(join(dir, 'brewqa' + suffix), cli);
     const launches = Array.from({ length: trialsPerBatch }, () => startup(cli));
-    const worker = spawnSync(join(dir, 'bench' + suffix), [], {
+    const worker = spawnSync(join(dir, 'bench' + suffix), workerArgs, {
       ...options,
       // Keep fixtures under the parent's cleanup boundary even on a hard timeout.
       env: { ...process.env, TMPDIR: dir, TEMP: dir, TMP: dir },
-      timeout: 60000,
+      timeout: browser ? 110000 : 60000,
       killSignal: 'SIGKILL',
     });
     if (worker.error || worker.status !== 0) throw new Error('Benchmark worker did not finish');
-    const data = readBatch(worker.stdout);
+    const data = readBatch(worker.stdout, browser, platform.browserVersion);
+    if (data.browserVersion) platform.browserVersion = data.browserVersion;
     goVersion = data.goVersion;
     planSha256.push(data.planSha256);
     series.push(data.trials.map((trial, i) => ({ batch, ...launches[i], ...trial })));
@@ -66,17 +69,18 @@ function measure(dir) {
     revision,
     modified,
     platform: { ...platform, goVersion },
-    taskCount: 2,
+    ...(browser ? { browser } : {}),
+    taskCount: browser ? 1 : 2,
     workerCap: 1,
     planSha256,
-    ...aggregate(series),
+    ...aggregate(series, browser),
   };
 }
 
-if (process.argv.length !== 2) throw new Error('Benchmark accepts no arguments');
+const browser = parseBrowser(process.argv.slice(2));
 const dir = mkdtempSync(join(tmpdir(), 'brewqa-bench-'));
 try {
-  const report = measure(dir);
+  const report = measure(dir, browser);
   console.info(JSON.stringify(report, null, 2));
   if ([report.cold, report.warm].some((group) => group.startupFailures || group.suiteFailures)) {
     process.exitCode = 1;

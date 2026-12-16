@@ -135,7 +135,12 @@ func Observe(parent context.Context, name, target, route string, assets []string
 			}
 		}
 		if observe {
-			return page.observePage(o)
+			if err := page.observePage(o); err != nil {
+				return err
+			}
+		}
+		if o != nil && o.Sample != nil {
+			return c.sample(o.Sample)
 		}
 		return nil
 	})

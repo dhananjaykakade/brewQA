@@ -61,7 +61,7 @@ Run `node fixtures/browser/serve.mjs buggy` from this checkout. The [Americano w
 | ---------------------------------------------------- | ------------------------------------------------------------- |
 | [Shared contracts](packages/contracts/README.md)     | Versioned HTTP, browser and app plans, tests and JSON Schemas |
 | [Engine](engine/README.md)                           | Go CLI, local discovery, browser, API and application checks  |
-| [Benchmarks](benchmarks/README.md)                   | Cold and warm CLI, discovery, HTTP and report measurements    |
+| [Benchmarks](benchmarks/README.md)                   | CLI, HTTP and Chromium timings, CPU and memory samples        |
 | [Web](apps/web/README.md)                            | Next.js site, documentation, report viewer and Vercel setup   |
 | [Architecture](docs/architecture/system-overview.md) | Execution boundaries and the architecture decisions           |
 | [Backlog](TODO.md)                                   | Deliverables and acceptance criteria from P0 to P5            |

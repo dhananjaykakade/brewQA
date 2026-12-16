@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
 	"github.com/dhananjaykakade/brewQA/engine/internal/discovery"
 	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
@@ -21,12 +22,15 @@ import (
 )
 
 type batch struct {
-	GoVersion string   `json:"goVersion"`
-	PlanHash  string   `json:"planSha256"`
-	Trials    [5]trial `json:"trials"`
+	GoVersion      string   `json:"goVersion"`
+	BrowserVersion string   `json:"browserVersion,omitempty"`
+	PlanHash       string   `json:"planSha256"`
+	Trials         [5]trial `json:"trials"`
 }
 
 type trial struct {
+	*usage
+	product        string
 	DiscoveryNS    int64  `json:"discoveryNs"`
 	FirstResultNS  int64  `json:"firstResultNs"`
 	SuiteNS        int64  `json:"suiteNs"`
@@ -36,12 +40,13 @@ type trial struct {
 }
 
 func main() {
-	if len(os.Args) != 1 {
-		fmt.Fprintln(os.Stderr, "Benchmark accepts no arguments.")
+	name, ok := browserChoice(os.Args[1:])
+	if !ok {
+		fmt.Fprintln(os.Stderr, "Usage: bench [--browser chrome|chromium|edge]")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	result, err := run(ctx)
+	result, err := run(ctx, name)
 	stop()
 	if err != nil || json.NewEncoder(os.Stdout).Encode(result) != nil {
 		fmt.Fprintln(os.Stderr, "Benchmark worker failed.")
@@ -49,8 +54,22 @@ func main() {
 	}
 }
 
-func run(ctx context.Context) (out batch, err error) {
-	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+func browserChoice(args []string) (string, bool) {
+	if len(args) == 0 {
+		return "", true
+	}
+	if len(args) == 2 && args[0] == "--browser" && browser.Supported(args[1]) {
+		return args[1], true
+	}
+	return "", false
+}
+
+func run(ctx context.Context, name string) (out batch, err error) {
+	budget := 45 * time.Second
+	if name != "" {
+		budget = 95 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	dir, err := os.MkdirTemp("", "brewqa-bench-")
 	if err != nil {
@@ -64,6 +83,10 @@ func run(ctx context.Context) (out batch, err error) {
 	defer func() { err = errors.Join(err, root.Close()) }()
 
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if name != "" {
+			serveGreeting(w, r)
+			return
+		}
 		switch r.Method + " " + r.RequestURI {
 		case "GET /":
 			w.WriteHeader(http.StatusOK)
@@ -78,18 +101,24 @@ func run(ctx context.Context) (out batch, err error) {
 	server.Start()
 	defer server.Close()
 
-	req, err := fixture(root, server.URL)
+	req, err := fixture(root, server.URL, name)
 	if err != nil {
 		return out, err
 	}
 	out.GoVersion, out.PlanHash = runtime.Version(), req.Approved
 	for i := range out.Trials {
 		out.Trials[i] = measure(ctx, root, req)
+		if product := out.Trials[i].product; product != "" && out.Trials[i].Error == "" {
+			if out.BrowserVersion != "" && out.BrowserVersion != product {
+				return out, errors.New("browser version changed during measurement")
+			}
+			out.BrowserVersion = product
+		}
 	}
 	return out, nil
 }
 
-func fixture(root *os.Root, target string) (plan.Request, error) {
+func fixture(root *os.Root, target, name string) (plan.Request, error) {
 	required := true
 	doc := plan.Document{
 		SchemaVersion: "1.0", ID: "preview-smoke", Target: target, Profile: "espresso",
@@ -100,12 +129,15 @@ func fixture(root *os.Root, target string) (plan.Request, error) {
 				TimeoutMS: 3000, DependsOn: []string{"home"}, Required: &required},
 		},
 	}
+	if name != "" {
+		doc = greetingPlan(target)
+	}
 	data, err := json.Marshal(doc)
 	if err != nil {
 		return plan.Request{}, err
 	}
 	// Pin the in-memory fixture before writing. Never grant a digest read from disk.
-	req := plan.Request{File: "plan.json", Target: target, Profile: doc.Profile, Approved: fmt.Sprintf("%x", sha256.Sum256(data))}
+	req := plan.Request{File: "plan.json", Target: target, Profile: doc.Profile, Browser: name, Approved: fmt.Sprintf("%x", sha256.Sum256(data))}
 	if err := root.Mkdir("app", 0700); err != nil {
 		return plan.Request{}, err
 	}
@@ -129,7 +161,11 @@ func fixture(root *os.Root, target string) (plan.Request, error) {
 }
 
 func measure(parent context.Context, root *os.Root, req plan.Request) (t trial) {
-	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
+	budget := 15 * time.Second
+	if req.Browser != "" {
+		budget += 3 * time.Second // Leave time for browser shutdown and evidence publication.
+	}
+	ctx, cancel := context.WithTimeout(parent, budget)
 	defer cancel()
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
@@ -150,17 +186,37 @@ func measure(parent context.Context, root *os.Root, req plan.Request) (t trial) 
 		return t
 	}
 
+	if req.Browser != "" {
+		beforeCPU, err := runnerCPU()
+		if err != nil {
+			t.Error = "RESOURCE_FAILED"
+			return t
+		}
+		req.SampleBrowser = func(product string, browserProcess browser.Process, children []browser.Process) error {
+			snapshot, err := sampleUsage(beforeCPU, browserProcess, children)
+			if err != nil {
+				t.Error = "RESOURCE_FAILED"
+				return err
+			}
+			t.product, t.usage = product, snapshot
+			return nil
+		}
+	}
 	elapsed = startTimer()
 	report, err := plan.RunRoot(ctx, root, req, func(row evidence.TaskResult) {
-		if row.ID == "home" {
+		if row.ID == "home" || row.ID == "greeting" {
 			t.FirstResultNS = elapsed()
+		}
+		if row.Code == "BROWSER_MISSING" {
+			t.Error = "BROWSER_MISSING"
 		}
 	})
 	t.SuiteNS = elapsed()
+	if t.Error != "" {
+		return t
+	}
 	if err != nil || report.Verdict != plan.Passed || report.Hash != req.Approved || t.FirstResultNS == 0 ||
-		t.SuiteNS < t.FirstResultNS ||
-		len(report.Results) != 2 || report.Results[0].ID != "home" || report.Results[0].Actual != 200 ||
-		report.Results[1].ID != "missing-page" || report.Results[1].Actual != 404 {
+		t.SuiteNS < t.FirstResultNS || !t.expected(report.Results, req.Browser) {
 		t.Error = "SUITE_FAILED"
 		return t
 	}
@@ -172,6 +228,15 @@ func measure(parent context.Context, root *os.Root, req plan.Request) (t trial) 
 		t.Error = "REPORT_FAILED"
 	}
 	return t
+}
+
+func (t trial) expected(rows []evidence.TaskResult, name string) bool {
+	if name != "" {
+		return t.usage != nil && len(rows) == 1 && rows[0].ID == "greeting" &&
+			rows[0].Browser == name && rows[0].Steps == 3 && rows[0].Actual == 200
+	}
+	return len(rows) == 2 && rows[0].ID == "home" && rows[0].Actual == 200 &&
+		rows[1].ID == "missing-page" && rows[1].Actual == 404
 }
 
 func publish(root *os.Root, report *evidence.Report) (err error) {
