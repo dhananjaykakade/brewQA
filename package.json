@@ -11,17 +11,20 @@
   "scripts": {
     "prepare": "node scripts/prepare.mjs",
     "dev": "pnpm --filter @brewqa/web dev",
+    "benchmark": "node benchmarks/run.mjs",
+    "package:native": "go -C engine run ./cmd/pack",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "pnpm -r --if-present run typecheck",
-    "test": "node --test scripts/quality.test.mjs && pnpm --filter @brewqa/contracts test && pnpm --filter @brewqa/web test",
+    "test": "node --test scripts/quality.test.mjs scripts/host-smoke.test.mjs benchmarks/results.test.mjs packages/npm/launcher.test.mjs && pnpm --filter @brewqa/contracts test && pnpm --filter @brewqa/web test",
     "check:go": "node scripts/go.mjs",
+    "check:npm": "node scripts/check-npm.mjs",
     "check:contracts": "pnpm --filter @brewqa/contracts check",
     "check:repo": "node scripts/repository.mjs",
     "check:secrets": "node scripts/secrets.mjs",
     "build": "pnpm --filter @brewqa/contracts build && pnpm --filter @brewqa/web build",
-    "verify": "pnpm check:repo && pnpm check:secrets && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:contracts && pnpm check:go && pnpm build"
+    "verify": "pnpm check:repo && pnpm check:secrets && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:contracts && pnpm check:go && pnpm check:npm && pnpm build"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -10,8 +11,10 @@ import (
 	"os/signal"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/dhananjaykakade/brewQA/engine/internal/buildinfo"
 	"github.com/dhananjaykakade/brewQA/engine/internal/discovery"
 	"github.com/dhananjaykakade/brewQA/engine/internal/doctor"
 	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
@@ -21,7 +24,7 @@ import (
 )
 
 const (
-	version           = "0.1.0-dev"
+	version           = buildinfo.Version
 	inspectionTimeout = 10 * time.Second
 	usage             = `BrewQA — local web project checks
 
@@ -62,7 +65,7 @@ type output struct {
 }
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)
@@ -77,7 +80,18 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return emit(stdout, "brewqa "+version, 0)
 	}
 	if args[0] == "mcp" {
-		if err := mcp.Serve(ctx, args[1:], version, os.Stdin, stdout); err != nil {
+		input, err := mcpInput()
+		if err != nil {
+			return emit(stderr, "BrewQA MCP: INPUT_UNAVAILABLE", 2)
+		}
+		err = mcp.Serve(ctx, args[1:], version, input, stdout)
+		if input != os.Stdin {
+			// Serve also closes the input on cancellation.
+			if closeErr := input.Close(); closeErr != nil && !errors.Is(closeErr, os.ErrClosed) && err == nil {
+				err = errors.New("INPUT_CLOSE_ERROR")
+			}
+		}
+		if err != nil {
 			return emit(stderr, "BrewQA MCP: "+err.Error(), 2)
 		}
 		return 0

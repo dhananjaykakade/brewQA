@@ -24,6 +24,7 @@ type message struct {
 
 type client struct {
 	ctx          context.Context
+	browserPID   int
 	out          io.Writer
 	in           *bufio.Scanner
 	session      string
@@ -58,7 +59,9 @@ func (c *client) send(method string, fields params) error {
 	if fields != nil {
 		m["params"] = fields
 	}
-	if c.session != "" {
+	// Process metadata belongs to the browser target. Keep the page session
+	// active for any events that arrive while waiting for these replies.
+	if c.session != "" && method != "Browser.getVersion" && method != "SystemInfo.getProcessInfo" {
 		m["sessionId"] = c.session
 	}
 	data, err := json.Marshal(m)

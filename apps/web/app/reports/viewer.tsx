@@ -1,27 +1,242 @@
 'use client';
 
 import { maxBytes, readSummary, type Summary } from './summary';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Chevron } from '../components/icons';
 import { Evidence } from './evidence';
 import example from './sample.json';
 import Link from 'next/link';
 
+type Report = Summary['report'];
+type Check = Report['results'][number];
+
+const outcomes = { PASS: 'Passed', FAIL: 'Failed', BLOCKED: 'Blocked', ERROR: 'Error' };
+const kinds = {
+  build: 'Build',
+  start: 'App startup',
+  login: 'Sign-in',
+  logout: 'Sign-out',
+  api: 'API',
+  browser: 'Browser',
+};
+const browsers = { chrome: 'Chrome', edge: 'Edge', chromium: 'Chromium' };
+
+function verdict({ verdict, results, retestOf }: Report) {
+  switch (verdict) {
+    case 'PASSED CHECKED SCOPE':
+      if (retestOf) return 'Retest passed';
+      return results.length === 1 ? 'Check passed' : 'All checks passed';
+    case 'NOT READY':
+      return results.filter((row) => row.required && row.outcome === 'FAIL').length === 1
+        ? 'A required check failed'
+        : 'Required checks failed';
+    case 'INCOMPLETE':
+      return 'The run is incomplete';
+    case 'REVIEW':
+      return 'Review the optional checks';
+  }
+}
+
+const reasons: Record<string, string> = {
+  STATUS_MISMATCH: 'The server returned a different status than expected.',
+  HEADER_MISMATCH: 'A response header didn’t match the plan.',
+  MEDIA_TYPE_MISMATCH: 'The server sent an unexpected type of content.',
+  INVALID_JSON_RESPONSE: 'The response wasn’t valid JSON.',
+  SESSION_COOKIE_MISSING: 'The app didn’t send the expected sign-in cookie.',
+  SESSION_NOT_CLEARED: 'The app didn’t clear the session at sign-out.',
+  TEXT_MISMATCH: 'The text on the page didn’t match the expected wording.',
+  INPUT_MISMATCH: 'The field showed a different value than expected.',
+  CHECKED_MISMATCH: 'The control was in the wrong state.',
+  ELEMENT_MISSING: 'The browser couldn’t find the element on the page.',
+  ELEMENT_HIDDEN: 'The element was hidden.',
+  ELEMENT_COVERED: 'Another element covered the control.',
+  ELEMENT_DISABLED: 'The control was disabled.',
+  ELEMENT_AMBIGUOUS: 'More than one element matched this step.',
+  OPTION_UNAVAILABLE: 'The requested option wasn’t available.',
+  ASSET_UNAVAILABLE: 'A file needed by the page failed to load.',
+  CONSOLE_ERROR: 'The page logged an error in the browser.',
+  PAGE_EXCEPTION: 'A script on the page ran into an error.',
+  DOM_ISSUES: 'See the page findings below.',
+  VISUAL_MISMATCH: 'More pixels changed than the plan allows.',
+  SCREENSHOT_MASK_FAILED: 'BrewQA couldn’t hide the selected areas in the screenshot.',
+  BUILD_FAILED: 'The build ended with an error.',
+  APP_EXITED: 'The app stopped during the run.',
+  PREREQUISITE_FAILED: 'An earlier check had to pass first.',
+  BROWSER_MISSING: 'BrewQA couldn’t find the selected browser.',
+  HTTP_UNAVAILABLE: 'Check that the app is running at the approved address.',
+  REDIRECT_DENIED: 'BrewQA stopped at a redirect.',
+  TARGET_BUSY: 'Another app is using the selected port.',
+  START_TIMEOUT: 'The app took too long to start.',
+  BUILD_TIMEOUT: 'The build ran out of time.',
+  TEST_TIMEOUT: 'The check ran out of time.',
+  RUN_TIMEOUT: 'The run reached its time limit.',
+  CANCELLED: 'The run was cancelled.',
+};
+
+function explain(row: Check) {
+  if (row.outcome === 'PASS') {
+    if (row.actualStatus === 404) return 'The plan expected “Not found” (404) for this address.';
+    if (row.actualStatus === 401) return 'The plan expected a sign-in requirement (401).';
+    return '';
+  }
+  if (row.code?.startsWith('JSON_MISMATCH_'))
+    return 'A value in the response didn’t match the plan.';
+  if (row.code?.endsWith('_DENIED') && !reasons[row.code])
+    return 'This action fell outside the approved limits.';
+  return reasons[row.code ?? ''] ?? 'Check the error code below in the local run log.';
+}
+
+function Results({ data, sample, close }: { data: Summary; sample: boolean; close: () => void }) {
+  const { report } = data;
+  const { results, selected, totalTasks } = report;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  const counts = (['PASS', 'FAIL', 'BLOCKED', 'ERROR'] as const).flatMap((outcome) => {
+    const count = results.filter((row) => row.outcome === outcome).length;
+    if (!count) return [];
+    if (outcome === 'ERROR') return [count === 1 ? '1 error' : count + ' errors'];
+    return [count + ' ' + outcomes[outcome].toLowerCase()];
+  });
+  return (
+    <section className="result" data-verdict={report.verdict}>
+      <div className="result-title">
+        <div>
+          <p>
+            {sample ? 'Sample report' : report.retestOf ? 'Retest' : 'Local report'} for{' '}
+            {report.planId}
+          </p>
+          <h2 ref={heading} tabIndex={-1}>
+            {verdict(report)}
+          </h2>
+        </div>
+        <button type="button" className="text-link" onClick={close}>
+          Close report
+        </button>
+      </div>
+      <p className="result-scope" role="status">
+        {new Intl.ListFormat('en').format(counts)}.
+        {selected &&
+          (totalTasks === 1
+            ? ' This retest covered the only planned check.'
+            : ` This retest covered ${results.length} of ${totalTasks} planned checks, including any prerequisites.`)}
+      </p>
+      {report.verdict === 'REVIEW' && (
+        <p className="result-note">
+          {results.some((row) => row.required)
+            ? 'The required checks passed. At least one optional check didn’t pass.'
+            : 'All checks in this run were optional. Decide whether the results are enough.'}
+        </p>
+      )}
+      <div className="scroll-table" tabIndex={0} role="region" aria-label="Task results">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Check</th>
+              <th scope="col">Result</th>
+              <th scope="col">Expected</th>
+              <th scope="col">Actual</th>
+              <th scope="col">Time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {results.map((row) => {
+              const reason = explain(row);
+              const type = row.browser
+                ? browsers[row.browser]
+                : row.kind
+                  ? kinds[row.kind]
+                  : 'HTTP';
+              return (
+                <tr key={row.id} data-outcome={row.outcome}>
+                  <th scope="row" data-label="Check">
+                    {row.id}
+                    <small>
+                      {type}, {row.required ? 'required' : 'optional'}
+                      {row.audit && ', page checks'}
+                      {row.steps && `, ${row.steps} ${row.steps === 1 ? 'step' : 'steps'}`}
+                    </small>
+                    {selected && (
+                      <small>
+                        {selected.includes(row.id) ? 'Selected for retest' : 'Prerequisite'}
+                      </small>
+                    )}
+                  </th>
+                  <td data-label="Result">
+                    <span>
+                      <strong className="outcome">{outcomes[row.outcome]}</strong>
+                      {row.failedStep && ` at step ${row.failedStep} of ${row.steps}`}
+                    </span>
+                    {reason && <small className="check-explanation">{reason}</small>}
+                    {row.code && (
+                      <small>
+                        <code>{row.code}</code>
+                      </small>
+                    )}
+                  </td>
+                  <td data-label="Expected">
+                    {row.kind === 'build' ? 'Exit 0' : row.expectedStatus}
+                  </td>
+                  <td data-label="Actual">
+                    {row.exitCode !== undefined
+                      ? 'Exit ' + row.exitCode
+                      : (row.actualStatus ?? '—')}
+                  </td>
+                  <td data-label="Time">{row.durationMs} ms</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <Evidence rows={results} />
+      <details className="run-details">
+        <summary>Run details</summary>
+        <p>
+          Finished {new Date(data.finishedAt).toLocaleString()} with BrewQA {data.engineVersion}
+        </p>
+        <p>
+          Verdict <code>{report.verdict}</code>
+        </p>
+        <p>
+          Run ID <code>{report.runId}</code>
+        </p>
+        {report.retestOf && (
+          <p>
+            Retest of <code>{report.retestOf}</code>
+          </p>
+        )}
+        <p>
+          Plan SHA-256 <code>{report.sha256}</code>
+        </p>
+        <p>The checksum matches the file contents. It cannot prove who created the report.</p>
+      </details>
+    </section>
+  );
+}
+
 export function Viewer() {
   const input = useRef<HTMLInputElement>(null);
+  const choose = useRef<HTMLButtonElement>(null);
+  const showSample = useRef<HTMLButtonElement>(null);
   const [data, setData] = useState<Summary | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [sample, setSample] = useState(false);
   const [over, setOver] = useState(false);
 
+  function close() {
+    setData(null);
+    const button = sample ? showSample : choose;
+    requestAnimationFrame(() => button.current?.focus());
+  }
+
   async function open(file: Blob | undefined, demo = false) {
     if (busy) return;
     setData(null);
     setError('');
     setSample(demo);
-    if (!file || file.size > maxBytes) {
-      setError('Choose a single summary.json up to 64 KiB.');
+    if (!file || !file.size || file.size > maxBytes) {
+      setError('Choose one nonempty summary.json file up to 64 KiB.');
       return;
     }
     if (!window.crypto.subtle) {
@@ -31,10 +246,17 @@ export function Viewer() {
     setBusy(true);
     try {
       setData(await readSummary(file));
-    } catch {
-      setError(
-        'This file couldn’t be verified. Choose the original version 1 summary.json from a completed BrewQA run.',
-      );
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : '';
+      if (reason === 'checksum' || reason === 'encoding') {
+        setError(
+          'The file didn’t pass the integrity check. Choose the original summary.json without editing or reformatting it.',
+        );
+      } else {
+        setError(
+          'This file couldn’t be verified. Choose the original summary.json from a saved run. Plans and benchmark results use a different format.',
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -85,8 +307,9 @@ export function Viewer() {
               <path d="M29 4H10v40h28V13L29 4v10h9M16 22h16M16 29h16M16 36h9" />
             </svg>
             <h2>Drop your summary.json here</h2>
-            <p>Version 1 · Up to 64 KiB</p>
+            <p>Open a version 1 report up to 64 KiB.</p>
             <button
+              ref={choose}
               className="button"
               type="button"
               disabled={busy}
@@ -98,6 +321,7 @@ export function Viewer() {
           </div>
           <div className="actions">
             <button
+              ref={showSample}
               type="button"
               className="text-link"
               disabled={busy}
@@ -111,91 +335,7 @@ export function Viewer() {
           </div>
         </>
       ) : (
-        <section className="result">
-          <div className="result-title">
-            <div>
-              <p>
-                {sample ? 'Sample report' : data.report.retestOf ? 'Retest' : 'Local report'} ·{' '}
-                {data.report.planId}
-              </p>
-              <h2 role="status">{data.report.verdict}</h2>
-            </div>
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => {
-                setData(null);
-                setError('');
-              }}
-            >
-              Close report
-            </button>
-          </div>
-          <p>
-            {data.report.results.length} of {data.report.totalTasks} checks included ·{' '}
-            {new Date(data.finishedAt).toLocaleString()} · BrewQA {data.engineVersion}
-          </p>
-          <div className="scroll-table" tabIndex={0} role="region" aria-label="Task results">
-            <table>
-              <thead>
-                <tr>
-                  <th>Check</th>
-                  <th>Result</th>
-                  <th>Expected</th>
-                  <th>Actual</th>
-                  <th>Time</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.report.results.map((row) => (
-                  <tr key={row.id}>
-                    <th scope="row">
-                      {row.id}
-                      <small>
-                        {row.browser || row.kind || 'HTTP'} ·{' '}
-                        {row.required ? 'Required' : 'Optional'}
-                        {row.audit ? ' · Page checks' : ''}
-                        {row.steps ? ' · ' + row.steps + ' steps' : ''}
-                      </small>
-                    </th>
-                    <td>
-                      {row.outcome}
-                      {row.code && (
-                        <small>
-                          {row.code}
-                          {row.failedStep ? ' · Step ' + row.failedStep : ''}
-                        </small>
-                      )}
-                    </td>
-                    <td>{row.kind === 'build' ? 'Exit 0' : row.expectedStatus}</td>
-                    <td>
-                      {row.exitCode !== undefined
-                        ? 'Exit ' + row.exitCode
-                        : (row.actualStatus ?? '—')}
-                    </td>
-                    <td>{row.durationMs} ms</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Evidence rows={data.report.results} />
-          <details>
-            <summary>Run details</summary>
-            <p>
-              Run ID <code>{data.report.runId}</code>
-            </p>
-            {data.report.retestOf && (
-              <p>
-                Retest of <code>{data.report.retestOf}</code>
-              </p>
-            )}
-            <p>
-              Plan SHA-256 <code>{data.report.sha256}</code>
-            </p>
-            <p>The checksum matches the file contents. It cannot prove who created the report.</p>
-          </details>
-        </section>
+        <Results data={data} sample={sample} close={close} />
       )}
     </>
   );

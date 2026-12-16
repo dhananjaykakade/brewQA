@@ -4,7 +4,7 @@
 
 BrewQA is a local-first testing toolkit in development. An AI assistant can propose checks for a web app. A Go runner in the authorized workspace verifies approved checks and can retain local evidence. The design requires no BrewQA account, paid model API or hosted browser.
 
-**Current stage** The native CLI inspects web projects and workspace packages and runs reviewed Espresso HTTP plans against one loopback test server. A plan can check up to 16 routes in dependency order. [Americano application plans](docs/testing/app-checks.md) verify Node builds, start local apps, test cookie login and logout, and check protected JSON APIs. The [Next.js site](apps/web/README.md) includes a replayable greeting test, CLI documentation and a local report viewer. The [Chromium runner](engine/README.md#test-a-chromium-interaction) can fill fields, follow reviewed links, select options and verify text and control state. The [local MCP server](docs/integrations/mcp.md) shares the same test engine. npm distribution is planned.
+**Current stage** The native CLI inspects web projects and workspace packages and runs reviewed Espresso HTTP plans against one loopback test server. A plan can check up to 16 routes in dependency order. [Americano application plans](docs/testing/app-checks.md) verify Node builds, start local apps, test cookie login and logout, and check protected JSON APIs. The [Next.js site](apps/web/README.md) includes a replayable greeting test, CLI documentation and a local report viewer. The [Chromium runner](engine/README.md#test-a-chromium-interaction) can fill fields, follow reviewed links, select options and verify text and control state. The [local MCP server](docs/integrations/mcp.md) shares the same test engine. [Private native builds and an npm launcher](packages/npm/README.md) are available for local testing. Nothing has been published.
 
 ## Check a page visually
 
@@ -12,7 +12,7 @@ BrewQA is a local-first testing toolkit in development. An AI assistant can prop
 
 ## Use an assistant
 
-[Generate a Codex plugin or settings for Claude Code, Cursor and Gemini CLI](plugins/README.md). Start with read-only discovery. Enable execution only for an operator-reviewed local plan. Codex has a reproducible host smoke test. The other three configurations have transport tests and await native client verification.
+[Generate a Codex plugin or settings for Claude Code, Cursor and Gemini CLI](plugins/README.md). Start with read-only discovery. Enable execution only for an operator-reviewed local plan. See [host compatibility](docs/integrations/host-compatibility.md) for tested versions, repeatable connection checks and the limits of Cursor desktop and Codex Cloud coverage.
 
 ## Start here
 
@@ -61,6 +61,7 @@ Run `node fixtures/browser/serve.mjs buggy` from this checkout. The [Americano w
 | ---------------------------------------------------- | ------------------------------------------------------------- |
 | [Shared contracts](packages/contracts/README.md)     | Versioned HTTP, browser and app plans, tests and JSON Schemas |
 | [Engine](engine/README.md)                           | Go CLI, local discovery, browser, API and application checks  |
+| [Benchmarks](benchmarks/README.md)                   | CLI, HTTP and Chromium timings, CPU and memory samples        |
 | [Web](apps/web/README.md)                            | Next.js site, documentation, report viewer and Vercel setup   |
 | [Architecture](docs/architecture/system-overview.md) | Execution boundaries and the architecture decisions           |
 | [Backlog](TODO.md)                                   | Deliverables and acceptance criteria from P0 to P5            |

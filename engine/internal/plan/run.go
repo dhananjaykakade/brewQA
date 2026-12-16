@@ -29,6 +29,8 @@ type Request struct {
 	Version                      string
 	RetestOf                     string
 	Only                         []string
+	// Set only by the local benchmark. Plans and MCP inputs cannot opt in.
+	SampleBrowser browser.Sampler `json:"-"`
 }
 
 // Run reads a fresh snapshot, validates every task and checks approval before
@@ -194,7 +196,7 @@ func (e execution) check(ctx context.Context, target string, t Task, passed map[
 
 func (e execution) browserCheck(ctx context.Context, target string, t Task, row *evidence.TaskResult) httpcheck.Result {
 	start := time.Now()
-	observe := browser.Observation{Audit: t.Audit, Capture: t.Visual != nil}
+	observe := browser.Observation{Audit: t.Audit, Capture: t.Visual != nil, Sample: e.sampleBrowser}
 	result, step := browser.Observe(ctx, row.Browser, target, t.Path, t.Assets, t.Steps, &observe)
 	row.FailedStep = step
 	row.Issues = observe.Issues

@@ -130,9 +130,9 @@ function outcome(rows: Task[]) {
 const report = z
   .strictObject({
     runId,
-    totalTasks: count,
     retestOf: runId.optional(),
     selected: z.array(id).min(1).max(16).optional(),
+    totalTasks: count,
     planId: id,
     sha256: digest,
     verdict: z.enum(['NOT READY', 'INCOMPLETE', 'REVIEW', 'PASSED CHECKED SCOPE']),

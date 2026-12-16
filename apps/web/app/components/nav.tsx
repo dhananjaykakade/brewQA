@@ -1,15 +1,14 @@
 'use client';
 
-import { Chevron, Cup, GitHub } from './icons';
+import { Cup, GitHub } from './icons';
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const links = [
-  ['Overview', '/'],
   ['How it works', '/#demo'],
-  ['Documentation', '/docs'],
-  ['Report viewer', '/reports'],
+  ['Guides', '/docs'],
+  ['Reports', '/reports'],
 ] as const;
 
 export function Nav() {
@@ -65,11 +64,19 @@ export function Nav() {
             </Link>
           ))}
         </div>
-        <a className="github" href="https://github.com/dhananjaykakade/brewQA">
-          <GitHub />
-          GitHub
-          <Chevron external />
-        </a>
+        <div className="nav-actions">
+          <a
+            className="github"
+            href="https://github.com/dhananjaykakade/brewQA"
+            aria-label="BrewQA on GitHub"
+          >
+            <GitHub />
+            <span>GitHub</span>
+          </a>
+          <Link href="/docs" className="button" onClick={() => setOpen(false)}>
+            Get started
+          </Link>
+        </div>
       </nav>
     </header>
   );

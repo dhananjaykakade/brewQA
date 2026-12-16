@@ -1,7 +1,7 @@
 'use client';
 
+import { Chevron, Cup } from './icons';
 import { useEffect, useState } from 'react';
-import { Chevron } from './icons';
 import Link from 'next/link';
 import plan from '../../../../packages/contracts/examples/americano-browser.v1.1.json';
 
@@ -44,8 +44,25 @@ export function Demo() {
     <section className="demo" id="demo" aria-labelledby="demo-title">
       <div className="shell split">
         <div>
-          <h2 id="demo-title">See a test in action.</h2>
-          <p className="lead">Replay a sample browser check. Can the app greet Sam by name?</p>
+          <h2 id="demo-title">Can it greet Sam?</h2>
+          <p className="lead">
+            Run this sample to catch a name mix-up. Then apply the fix and see if it works.
+          </p>
+          <div className="actions">
+            <button type="button" className="button" onClick={play} disabled={running}>
+              {running
+                ? 'Playing…'
+                : finished
+                  ? fixed
+                    ? 'Replay demo'
+                    : 'Apply fix and retest'
+                  : 'Run demo'}
+            </button>
+            <Link href="/docs#browser" className="text-link">
+              View plan <Chevron />
+            </Link>
+          </div>
+          <p className="step-label">What the demo does</p>
           <ol className="steps">
             {actions.map((label, i) => {
               const failed = finished && !fixed && i === 2;
@@ -64,68 +81,66 @@ export function Demo() {
               );
             })}
           </ol>
-          <div className="actions">
-            <button type="button" className="button" onClick={play} disabled={running}>
-              {running
-                ? 'Playing…'
-                : finished
-                  ? fixed
-                    ? 'Replay demo'
-                    : 'Apply fix and retest'
-                  : 'Run demo'}
-            </button>
-            <Link href="/docs#browser" className="text-link">
-              View plan <Chevron />
-            </Link>
-          </div>
         </div>
         <div className="example">
-          <div className="window">
-            <div className="chrome">
-              <span aria-hidden="true" />
-              <span>Example · {plan.target.replace('http://', '')}</span>
-            </div>
-            <div className="mock">
-              <h3>Try a greeting</h3>
-              <label htmlFor="sample-name" className="mock-label">
-                Test name
-              </label>
-              <input
-                type="text"
-                autoComplete="off"
-                maxLength={32}
-                id="sample-name"
-                value={entry}
-                disabled={running}
-                className={'mock-input' + (step === 1 ? ' active' : '')}
-                onChange={(event) => {
-                  setEntry(event.currentTarget.value);
-                  setManual('');
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') greet();
-                }}
-              />
-              <button
-                type="button"
-                disabled={!entry.trim() || running}
-                onClick={greet}
-                className={'mock-button' + (step === 2 ? ' active' : '')}
-              >
-                Say hello
-              </button>
-              <div className="output" aria-live="polite">
-                {manual ?? (step >= 3 ? greeting : '')}
-              </div>
-            </div>
+          <h3>
+            <Cup /> Try a greeting
+          </h3>
+          <noscript>
+            <p>
+              Enable JavaScript to run the demo. The original greeting says “Hello, stranger!” and
+              the fix changes it to “Hello, Sam!”
+            </p>
+          </noscript>
+          <label htmlFor="sample-name" className="mock-label">
+            Test name
+          </label>
+          <div className="entry">
+            <input
+              type="text"
+              autoComplete="off"
+              maxLength={32}
+              id="sample-name"
+              value={entry}
+              disabled={running}
+              className={'mock-input' + (step === 1 ? ' active' : '')}
+              onChange={(event) => {
+                setEntry(event.currentTarget.value);
+                setManual(null);
+                setRun({ fixed, step: 0 });
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') greet();
+              }}
+            />
+            <button
+              type="button"
+              disabled={!entry.trim() || running}
+              onClick={greet}
+              className={'mock-button' + (step === 2 ? ' active' : '')}
+            >
+              Say hello
+            </button>
           </div>
-          <p className="demo-status" role="status">
+          <div className="output" aria-live="polite">
+            <p>
+              Expected <strong>{entry.trim() ? 'Hello, ' + entry.trim() + '!' : expected}</strong>
+            </p>
+            <p>
+              Actual <strong>{manual ?? (step >= 3 ? greeting : 'Waiting for a greeting')}</strong>
+            </p>
+          </div>
+          <p
+            className="demo-status"
+            role="status"
+            data-state={finished ? (fixed ? 'passed' : 'failed') : undefined}
+          >
             {manual !== null
               ? fixed
                 ? 'Manual example with the fix applied.'
                 : 'Manual example with the original bug.'
               : summary ||
-                (running ? actions[step - 1] : 'Simulated replay. No browser session starts.')}
+                (running ? actions[step - 1] : 'This demo simulates a check in this tab.')}
           </p>
         </div>
       </div>
