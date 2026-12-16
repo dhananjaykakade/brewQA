@@ -18,12 +18,41 @@ test('opens the exact v1 summary, including an expected 404', async () => {
   const result = await load(JSON.stringify(sample));
   assert.deepEqual(result, sample);
 });
+test('reads canonical Go retest bytes with a prerequisite and rejects reordered fields', async () => {
+  // Encoded by engine/internal/evidence.summary.encode for the two-check Espresso example.
+  // Keep the original bytes and checksum independent of the viewer's serialization.
+  const raw =
+    '{"schemaVersion":1,"engineVersion":"0.1.0-dev","startedAt":"2026-12-16T08:00:00.123456789Z",' +
+    '"finishedAt":"2026-12-16T08:00:00.177Z","report":{"runId":"02db613071debcd781945634111a440a",' +
+    '"retestOf":"aea123ee83719bdd37f74e256d40d0be","selected":["missing-page"],"totalTasks":2,' +
+    '"planId":"preview-smoke","sha256":"efcc8c3ddde03f0f24edcb6e2f44e5580a79ee4da50fe6b577bb3872d3865321",' +
+    '"verdict":"PASSED CHECKED SCOPE","results":[{"id":"home","required":true,"outcome":"PASS",' +
+    '"expectedStatus":200,"actualStatus":200,"durationMs":23},{"id":"missing-page","required":true,' +
+    '"outcome":"PASS","expectedStatus":404,"actualStatus":404,"durationMs":14}]},' +
+    '"checksum":"514ab1154e53e9944f8c5936a4f94b055dafeb648ea4cf7ef437a9be1f7c372a"}';
+  const { report } = await load(raw);
+  assert.deepEqual(report.selected, ['missing-page']);
+  assert.deepEqual(
+    report.results.map((row) => row.id),
+    ['home', 'missing-page'],
+  );
+  const { runId, retestOf, selected, totalTasks, ...rest } = report;
+  await assert.rejects(load(sign({ runId, totalTasks, retestOf, selected, ...rest })), /encoding/);
+  for (const change of [
+    { retestOf: runId },
+    { selected: ['unknown'] },
+    { selected: ['home', 'home'] },
+    { selected: undefined },
+  ]) {
+    await assert.rejects(load(sign({ ...report, ...change })));
+  }
+});
 test('opens a failed browser retest with precise scope and failing step', async () => {
   const report = {
     runId: '1'.repeat(32),
-    totalTasks: 2,
     retestOf: sample.report.runId,
     selected: ['greeting'],
+    totalTasks: 2,
     planId: 'greeting-smoke',
     sha256: 'a'.repeat(64),
     verdict: 'NOT READY',

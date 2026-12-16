@@ -4,14 +4,15 @@ import { readScreenshot, type Summary } from './summary';
 import { useEffect, useRef, useState } from 'react';
 
 const help = {
-  DUPLICATE_ID: 'Repeated IDs. Give each element a unique ID and check label references.',
+  DUPLICATE_ID: 'Repeated IDs. Give each element a unique ID so labels point to the right control.',
   MISSING_IMAGE_ALT:
     'Images without alternative text. Give meaningful images a description and mark decorative images with empty alt text.',
-  BROKEN_IMAGE: 'Images failed to decode. Check the source and response format.',
+  BROKEN_IMAGE: 'Images couldn’t load. Check the image files and their addresses.',
   UNLABELED_FIELD:
     'Form fields without a detected label. Connect each control to a descriptive label.',
   UNNAMED_BUTTON: 'Buttons without a detected name. Provide visible text or an accessible name.',
-  HORIZONTAL_OVERFLOW: 'Content extends beyond the viewport. Check fixed widths and long text.',
+  HORIZONTAL_OVERFLOW:
+    'Content runs off the side of the screen. Check wide elements and long text.',
 };
 
 function Shot({ digest, kind, id }: { digest: string; kind: 'shot' | 'diff'; id: string }) {
@@ -47,12 +48,15 @@ function Shot({ digest, kind, id }: { digest: string; kind: 'shot' | 'diff'; id:
   }
   return (
     <figure>
-      <figcaption>
-        {title} · {kind}-{digest}.png
-      </figcaption>
+      <figcaption>{title}</figcaption>
       {image ? (
         <>
-          <button className="text-link" type="button" onClick={() => setImage('')}>
+          <button
+            className="text-link"
+            type="button"
+            aria-label={'Close ' + title.toLowerCase() + ' for ' + id}
+            onClick={() => setImage('')}
+          >
             Close {title.toLowerCase()}
           </button>
           <img
@@ -84,25 +88,40 @@ function Shot({ digest, kind, id }: { digest: string; kind: 'shot' | 'diff'; id:
             type="button"
             disabled={busy}
             className="text-link"
+            aria-label={busy ? 'Checking file' : 'Open ' + title.toLowerCase() + ' for ' + id}
             onClick={() => input.current?.click()}
           >
             {busy ? 'Checking file…' : 'Open ' + title.toLowerCase()}
           </button>
         </>
       )}
-      {error && <p role="alert">Choose the original PNG that matches this report.</p>}
+      {error && (
+        <p role="alert">
+          Choose the original 1280 × 900 PNG from this run. The file must match the report and be at
+          most 5 MiB.
+        </p>
+      )}
+      <details>
+        <summary>File name</summary>
+        <code>
+          {kind}-{digest}.png
+        </code>
+      </details>
     </figure>
   );
 }
 
 export function Evidence({ rows }: { rows: Summary['report']['results'] }) {
   return rows
-    .filter((row) => row.capture || row.issues)
+    .filter((row) => row.capture || row.issues || (row.audit && row.outcome === 'PASS'))
     .map((row) => {
       const visual = row.visual;
+      const changed = visual?.changedPixels;
+      const limit = visual?.maxChangedPixels;
       return (
         <section key={row.id} className="visual-check">
           <h3>{row.id}</h3>
+          {row.audit && row.outcome === 'PASS' && <p>All six page checks passed.</p>}
           {row.issues && (
             <ul>
               {row.issues.map((item) => (
@@ -115,16 +134,22 @@ export function Evidence({ rows }: { rows: Summary['report']['results'] }) {
           {row.capture && !visual && <p>No screenshot was saved for this check.</p>}
           {visual && (
             <>
-              {visual.changedPixels !== undefined && (
-                <p>
-                  <strong>{visual.changedPixels.toLocaleString()} pixels changed</strong> ·{' '}
-                  {visual.maxChangedPixels?.toLocaleString()} allowed
-                  {visual.diffSha256 ? ' · Coral marks changed pixels.' : ''}
+              {changed !== undefined && limit !== undefined ? (
+                <p data-comparison={changed > limit ? 'over' : 'within'}>
+                  <strong>
+                    {changed > limit ? 'Over the allowed limit.' : 'Within the allowed limit.'}
+                  </strong>{' '}
+                  {changed.toLocaleString()} {changed === 1 ? 'pixel' : 'pixels'} changed. The plan
+                  allowed {limit.toLocaleString()}.
+                  {visual.diffSha256 && ' The difference map marks changes in coral.'}
+                </p>
+              ) : (
+                <p data-comparison="capture">
+                  BrewQA saved a screenshot without comparing it to a reference.
                 </p>
               )}
               <p>
-                Open the matching files from the run folder. Each image is checked and displayed
-                locally.
+                Open each image from the run folder. This tab checks each file before displaying it.
               </p>
               <div className="shots">
                 <Shot id={row.id} digest={visual.sha256} kind="shot" />
