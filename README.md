@@ -12,7 +12,7 @@ BrewQA is a local-first testing toolkit in development. An AI assistant can prop
 
 ## Use an assistant
 
-[Generate a Codex plugin or settings for Claude Code, Cursor and Gemini CLI](plugins/README.md). Start with read-only discovery. Enable execution only for an operator-reviewed local plan. Codex has a reproducible host smoke test. The other three configurations have transport tests and await native client verification.
+[Generate a Codex plugin or settings for Claude Code, Cursor and Gemini CLI](plugins/README.md). Start with read-only discovery. Enable execution only for an operator-reviewed local plan. See [host compatibility](docs/integrations/host-compatibility.md) for tested versions, repeatable connection checks and the limits of Cursor desktop and Codex Cloud coverage.
 
 ## Start here
 

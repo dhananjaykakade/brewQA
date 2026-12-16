@@ -9,8 +9,9 @@ const string = { type: 'string' };
 // Generate a reviewable directory. Never modify an existing host configuration
 // or grant execution by inferring the target or digest from a project file.
 export function configure(args) {
-  const { values: v } = parseArgs({
+  const { values: v, tokens } = parseArgs({
     args,
+    tokens: true,
     options: {
       root: string,
       bin: string,
@@ -26,6 +27,13 @@ export function configure(args) {
       'allow-write': { type: 'boolean' },
     },
   });
+  // parseArgs otherwise lets a later value silently replace the reviewed one.
+  const seen = new Set();
+  for (const token of tokens) {
+    if (token.kind !== 'option') continue;
+    if (seen.has(token.name)) throw new Error('Duplicate option --' + token.name);
+    seen.add(token.name);
+  }
   if (!v.root || !v.bin || !v.out)
     throw new Error('Supply --root DIR --bin EXECUTABLE --out NEW_DIRECTORY');
   const root = realpathSync(v.root);
@@ -79,7 +87,7 @@ export function configure(args) {
     );
   }
   config('claude/.mcp.json', { type: 'stdio' });
-  config('cursor/.cursor/mcp.json');
+  config('cursor/.cursor/mcp.json', { type: 'stdio' });
   config('gemini/.gemini/settings.json', { trust: false, timeout: 45000 });
   config('codex/plugins/brewqa/.mcp.json');
   copyFileSync(

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add [assistant compatibility checks](docs/integrations/host-compatibility.md) for Claude Code, Gemini CLI and Cursor project settings in the Grok Build terminal. Reject duplicate configuration options and verify read-only and approved runs for each local launch configuration.
+
 - Add [local benchmarks](benchmarks/README.md) for native startup, discovery, HTTP checks and report publication. Optionally measure a Chromium interaction with separate CPU and memory samples for the runner, browser and helpers.
 
 - Add [Americano 1.4 visual checks](docs/testing/visual-checks.md), local PNG comparison and six automatic page diagnostics. Add the `brewqa_generate_plan` MCP prompt, `brewqa_draft` tool and offline `draft` command.

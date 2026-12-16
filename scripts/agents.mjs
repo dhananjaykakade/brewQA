@@ -1,4 +1,11 @@
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { join, resolve } from 'node:path';
@@ -11,9 +18,9 @@ import { setTimeout as pause } from 'node:timers/promises';
 
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
-// Exercise each generated launch command independently. Only the Codex app
-// server smoke test in the integration guide requires an installed host.
-async function check(config, grant) {
+// Exercise the exact launch commands without requiring any assistant clients.
+// The optional host-smoke and codex-smoke checks cover native discovery.
+async function check(config, expectedHash, grant) {
   const child = spawn(config.command, config.args, {
     stdio: ['pipe', 'pipe', 'inherit'],
     windowsHide: true,
@@ -76,9 +83,12 @@ async function check(config, grant) {
       'PAGE_NOT_DISCOVERED',
     );
     assert.equal((await call('discover')).framework, 'Next.js');
-    assert.equal((await call('doctor')).executionEnabled, Boolean(grant));
+    const doctor = await call('doctor');
+    assert.equal(doctor.executionEnabled, Boolean(grant));
+    assert.equal(doctor.saveEnabled, Boolean(grant));
     const file = grant?.identity ? 'app.json' : 'fixture.json';
     const review = await call('plan', { file });
+    assert.equal(review.sha256, expectedHash);
     const input = {
       file,
       profile: review.plan.profile,
@@ -87,10 +97,12 @@ async function check(config, grant) {
       save: true,
     };
     if (!grant) {
-      assert.equal((await call('run', input, true)).error, 'OPERATOR_APPROVAL_REQUIRED');
+      for (const save of [false, true]) {
+        const denial = await call('run', { ...input, save }, true);
+        assert.equal(denial.error, 'OPERATOR_APPROVAL_REQUIRED');
+      }
       return;
     }
-    assert.equal(review.sha256, grant.hash);
     async function run(method, args) {
       const { jobId } = await call(method, args);
       for (let i = 0; i < 400; i++) {
@@ -151,9 +163,11 @@ writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { next:
 mkdirSync(join(root, 'app'));
 writeFileSync(join(root, 'app', 'page.tsx'), 'export default function Test() {return null}');
 let fixed = false;
-const fixture = createServer((req, res) =>
-  res.writeHead(req.url === '/' ? 200 : fixed ? 404 : 500).end(),
-);
+let hits = 0;
+const fixture = createServer((req, res) => {
+  hits++;
+  res.writeHead(req.url === '/' ? 200 : fixed ? 404 : 500).end();
+});
 fixture.listen(0, '127.0.0.1');
 await once(fixture, 'listening');
 try {
@@ -169,7 +183,18 @@ try {
   configure([...settings, '--out', view]);
   assert.throws(() => configure([...settings, '--out', view]), { code: 'EEXIST' });
   assert.throws(() => configure([...settings, '--out', run, '--allow-save']), /reviewed/);
-  configure([...settings, '--out', run, '--target', doc.target, '--approve', hash, '--allow-save']);
+  const grantArgs = ['--target', doc.target, '--approve', hash, '--allow-save'];
+  const approved = [...settings, '--out', run, ...grantArgs];
+  for (const duplicate of [
+    ['--root=' + workspace],
+    ['--target', 'http://localhost:4173'],
+    ['--approve=' + 'a'.repeat(64)],
+    ['--allow-save'],
+  ]) {
+    assert.throws(() => configure([...approved, ...duplicate]), /Duplicate option/);
+    assert.equal(existsSync(run), false);
+  }
+  configure(approved);
   assert.throws(
     () =>
       configure([
@@ -192,25 +217,37 @@ try {
     readFileSync(join(plugin, metadata.skills, 'test-with-brewqa/SKILL.md'), 'utf8'),
     /brewqa_retest/,
   );
-  await check(read(join(plugin, metadata.mcpServers)).mcpServers.brewqa);
-  for (const path of [
-    'codex/plugins/brewqa/.mcp.json',
-    'claude/.mcp.json',
-    'cursor/.cursor/mcp.json',
-    'gemini/.gemini/settings.json',
-  ]) {
-    const config = read(join(run, path)).mcpServers.brewqa;
-    if (path.startsWith('gemini')) assert.equal(config.trust, false);
+  const codexPath = 'codex/plugins/brewqa/.mcp.json';
+  assert.equal(join(plugin, metadata.mcpServers), join(view, codexPath));
+  const hosts = [
+    [codexPath, {}],
+    ['claude/.mcp.json', { type: 'stdio' }],
+    ['cursor/.cursor/mcp.json', { type: 'stdio' }],
+    ['gemini/.gemini/settings.json', { trust: false, timeout: 45000 }],
+  ];
+  const command = realpathSync(cli);
+  const baseArgs = ['mcp', '--root', realpathSync(root)];
+  function checkedConfig(directory, [path, options], args) {
+    const config = read(join(directory, path));
+    assert.deepEqual(config, { mcpServers: { brewqa: { command, args, ...options } } });
+    return config.mcpServers.brewqa;
+  }
+  // Exercise every inspection launch before any authorized run creates evidence.
+  for (const host of hosts) {
+    await check(checkedConfig(view, host, baseArgs), hash);
+    assert.equal(hits, 0);
+    assert.equal(existsSync(join(root, '.brewqa')), false);
+  }
+  for (const host of hosts) {
     fixed = false;
-    await check(config, {
-      hash,
+    await check(checkedConfig(run, host, [...baseArgs, ...grantArgs]), hash, {
       fix() {
         fixed = true;
       },
     });
   }
   console.info(
-    'Verified four MCP launch configurations, denied execution, saved failures and targeted retests.',
+    'Verified inspection and granted stdio launches for four configurations, saved failures and targeted retests.',
   );
 } finally {
   fixture.close();
@@ -260,5 +297,5 @@ assert.throws(() => configure(args), /reviewed/);
 configure([...args, '--target', suite.target, '--approve', preview.sha256]);
 const config = read(join(out, 'codex/plugins/brewqa/.mcp.json')).mcpServers.brewqa;
 for (const value of Object.values(identity)) assert.ok(!JSON.stringify(config).includes(value));
-await check(config, { hash: preview.sha256, identity });
+await check(config, preview.sha256, { identity });
 console.info('Verified an eight-step local application run over MCP with scoped permissions.');
