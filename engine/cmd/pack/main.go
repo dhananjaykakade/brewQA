@@ -32,6 +32,8 @@ type manifest struct {
 	CPU       []string          `json:"cpu,omitempty"`
 	Files     []string          `json:"files"`
 	Bin       map[string]string `json:"bin,omitempty"`
+	Exports   string            `json:"exports,omitempty"`
+	Types     string            `json:"types,omitempty"`
 	Engines   map[string]string `json:"engines,omitempty"`
 	Optional  map[string]string `json:"optionalDependencies,omitempty"`
 	Checksums map[string]string `json:"brewqaChecksums,omitempty"`
@@ -57,7 +59,7 @@ func archive(file string, pkg manifest, files ...entry) (err error) {
 	gz := gzip.NewWriter(out)
 	tw := tar.NewWriter(gz)
 	defer func() { err = errors.Join(err, tw.Close(), gz.Close(), out.Close()) }()
-	for _, item := range append(files, entry{"package.json", 0644, append(data, '\n')}) {
+	for _, item := range append(slices.Clip(files), entry{"package.json", 0644, append(data, '\n')}) {
 		header := tar.Header{Name: "package/" + item.name, Mode: item.mode, Size: int64(len(item.data))}
 		if err := tw.WriteHeader(&header); err != nil {
 			return err
@@ -96,11 +98,12 @@ func assemble(ctx context.Context, dir string) error {
 	launcher := manifest{
 		Name: "brewqa", Version: version, Private: true,
 		Bin:      map[string]string{"brewqa": "./launcher.mjs"},
-		Files:    []string{"launcher.mjs", "platforms.mjs"},
+		Files:    []string{"launcher.mjs", "binary.mjs", "platforms.mjs"},
 		Engines:  map[string]string{"node": "^22.13.0 || >=24.0.0"},
 		Optional: map[string]string{}, Checksums: map[string]string{},
 	}
 	var artifacts []string
+	var bundled []entry
 	for _, osTarget := range []struct{ goos, platform, suffix string }{
 		{"linux", "linux", ""}, {"darwin", "darwin", ""}, {"windows", "win32", ".exe"},
 	} {
@@ -124,12 +127,24 @@ func assemble(ctx context.Context, dir string) error {
 			}
 			launcher.Optional[pkg.Name] = version
 			launcher.Checksums[pkg.Name] = fmt.Sprintf("%x", sha256.Sum256(binary))
+			bundled = append(bundled, entry{"bin/" + id + suffix, 0755, binary})
 			artifacts = append(artifacts, base+suffix, base+".tgz")
 		}
 	}
+	// One offline dev dependency keeps a project's lockfile portable across hosts.
+	dev := launcher
+	dev.Name = "@brewqa/test"
+	dev.Optional = nil
+	dev.Exports = "./assertions.mjs"
+	dev.Types = "./assertions.d.mts"
+	dev.Files = append(slices.Clone(launcher.Files), "assertions.mjs", "assertions.d.mts", "README.md")
 	var files []entry
-	for _, name := range launcher.Files {
-		src, err := os.ReadFile(filepath.Join("..", "packages", "npm", name))
+	for _, name := range dev.Files {
+		source := name
+		if name == "README.md" {
+			source = "TESTING.md"
+		}
+		src, err := os.ReadFile(filepath.Join("..", "packages", "npm", source))
 		if err != nil {
 			return err
 		}
@@ -140,10 +155,16 @@ func assemble(ctx context.Context, dir string) error {
 		files = append(files, entry{name, mode, src})
 	}
 	file := filepath.Join(dir, "brewqa-"+version+".tgz")
-	if err := archive(file, launcher, files...); err != nil {
+	if err := archive(file, launcher, files[:len(launcher.Files)]...); err != nil {
 		return err
 	}
 	artifacts = append(artifacts, file)
+	dev.Files = append(dev.Files, "bin/")
+	testFile := filepath.Join(dir, "brewqa-test-"+version+".tgz")
+	if err := archive(testFile, dev, append(files, bundled...)...); err != nil {
+		return err
+	}
+	artifacts = append(artifacts, testFile)
 	slices.Sort(artifacts)
 	var sums strings.Builder
 	for _, item := range artifacts {

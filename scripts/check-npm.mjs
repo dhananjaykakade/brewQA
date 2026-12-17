@@ -1,6 +1,7 @@
 // Only run on artifacts built from trusted, reviewed sources. No registry access.
 import {
   appendFileSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -18,6 +19,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 
@@ -44,7 +46,8 @@ function verifyArtifacts(dir) {
   const launcher = names.find((name) => /^brewqa-\d+\.\d+\.\d+(-[\w.-]+)?\.tgz$/.test(name));
   assert.ok(launcher, 'Expected the versioned launcher tarball');
   const version = launcher.slice('brewqa-'.length, -4);
-  const expected = [launcher];
+  const dev = 'brewqa-test-' + version + '.tgz';
+  const expected = [launcher, dev];
   const checksums = {};
   const optional = {};
   for (const { name, platform, arch } of targets) {
@@ -58,17 +61,26 @@ function verifyArtifacts(dir) {
   const lines = expected.sort().map((file) => sha256(join(dir, file)) + '  ' + file + '\n');
   assert.equal(readFileSync(join(dir, 'SHA256SUMS'), 'utf8'), lines.join(''));
   const native = 'brewqa-' + host.platform + '-' + host.arch + '-' + version + '.tgz';
-  return { version, launcher: join(dir, launcher), native: join(dir, native), checksums, optional };
+  return {
+    version,
+    launcher: join(dir, launcher),
+    native: join(dir, native),
+    dev: join(dir, dev),
+    checksums,
+    optional,
+  };
 }
 
 function sha256(file) {
   return createHash('sha256').update(readFileSync(file)).digest('hex');
 }
 
-function install(root, files, omit) {
-  const cwd = join(root, omit ? 'omitted' : 'clean install');
+function project(cwd, scripts = {}) {
   mkdirSync(cwd);
-  writeFileSync(join(cwd, 'package.json'), '{"name":"fixture","private":true}');
+  writeFileSync(
+    join(cwd, 'package.json'),
+    JSON.stringify({ name: 'fixture', private: true, scripts }),
+  );
   const env = {
     HOME: cwd,
     USERPROFILE: cwd,
@@ -81,32 +93,97 @@ function install(root, files, omit) {
     SystemRoot: process.env.SystemRoot,
     COMSPEC: process.env.COMSPEC,
   };
-  const args = [
-    npmCLI(),
+  function npm(command, ...args) {
+    execFileSync(
+      process.execPath,
+      [
+        npmCLI(),
+        command,
+        '--offline',
+        '--no-audit',
+        '--no-fund',
+        '--ignore-scripts',
+        '--no-update-notifier',
+        '--cache',
+        join(cwd, 'cache-' + command),
+        '--userconfig',
+        join(cwd, 'user.npmrc'),
+        '--globalconfig',
+        join(cwd, 'global.npmrc'),
+        ...args,
+      ],
+      {
+        cwd,
+        env,
+        windowsHide: true,
+        timeout: 45000,
+        stdio: ['ignore', command === 'test' ? 'inherit' : 'ignore', 'inherit'],
+      },
+    );
+  }
+  return { env, npm };
+}
+
+function checkDevPackage(root, files) {
+  const cwd = join(root, 'consumer with spaces');
+  const { env, npm } = project(cwd, { test: 'node --test consumer.mjs' });
+  copyFileSync(files.dev, join(cwd, 'brewqa-test.tgz'));
+  npm('install', '--save-dev', './brewqa-test.tgz');
+  const manifest = read(join(cwd, 'package.json'));
+  assert.deepEqual(manifest.devDependencies, { '@brewqa/test': 'file:brewqa-test.tgz' });
+  assert.equal(manifest.dependencies, undefined);
+  const lock = readFileSync(join(cwd, 'package-lock.json'), 'utf8');
+  npm('ci');
+  assert.equal(readFileSync(join(cwd, 'package-lock.json'), 'utf8'), lock);
+  const dir = join(cwd, 'node_modules', '@brewqa', 'test');
+  const pkg = read(join(dir, 'package.json'));
+  assert.equal(pkg.name, '@brewqa/test');
+  assert.equal(pkg.private, true);
+  assert.equal(pkg.version, files.version);
+  assert.ok(existsSync(join(cwd, 'node_modules', '.bin', windows ? 'brewqa.cmd' : 'brewqa')));
+  for (const key of ['dependencies', 'optionalDependencies', 'scripts'])
+    assert.equal(pkg[key], undefined);
+  assert.deepEqual(pkg.brewqaChecksums, files.checksums);
+  assert.deepEqual(
+    readdirSync(dir).sort(),
+    [...pkg.files.map((name) => name.replace(/\/$/, '')), 'package.json'].sort(),
+  );
+  assert.equal(readdirSync(join(dir, 'bin')).length, targets.length);
+  for (const item of targets) {
+    const file = item.platform + '-' + item.arch + (item.platform === 'win32' ? '.exe' : '');
+    assert.equal(sha256(join(dir, 'bin', file)), files.checksums[item.name]);
+  }
+  for (const file of ['consumer.mjs', 'types.mts']) {
+    copyFileSync(join(import.meta.dirname, '../packages/npm/fixtures', file), join(cwd, file));
+  }
+  const tsc = fileURLToPath(import.meta.resolve('typescript/bin/tsc'));
+  execFileSync(
+    process.execPath,
+    [tsc, '--strict', '--noEmit', '--module', 'NodeNext', 'types.mts'],
+    {
+      cwd,
+      env,
+      timeout: 30000,
+      windowsHide: true,
+      stdio: 'inherit',
+    },
+  );
+  // The consumer's PATH contains only Node. npm normally looks up sh via PATH.
+  npm('test', ...(windows ? [] : ['--script-shell=/bin/sh']));
+  npm('ci', '--omit=dev');
+  assert.equal(existsSync(dir), false);
+}
+
+function install(root, files, omit) {
+  const cwd = join(root, omit ? 'omitted' : 'clean install');
+  const { env, npm } = project(cwd);
+  npm(
     'install',
-    '--offline',
     '--no-save',
     '--no-package-lock',
-    '--no-audit',
-    '--no-fund',
-    '--ignore-scripts',
-    '--no-update-notifier',
-    '--cache',
-    join(cwd, 'cache'),
-    '--userconfig',
-    join(cwd, 'user.npmrc'),
-    '--globalconfig',
-    join(cwd, 'global.npmrc'),
     files.launcher,
     omit ? '--omit=optional' : files.native,
-  ];
-  execFileSync(process.execPath, args, {
-    cwd,
-    env,
-    windowsHide: true,
-    timeout: 45000,
-    stdio: ['ignore', 'ignore', 'inherit'],
-  });
+  );
   const modules = join(cwd, 'node_modules');
   const manifest = read(join(modules, 'brewqa', 'package.json'));
   assert.equal(manifest.private, true);
@@ -251,6 +328,7 @@ try {
     });
   }
   const files = verifyArtifacts(dir);
+  checkDevPackage(temp, files);
   install(temp, files, true);
   const installed = install(temp, files, false);
   await checkHTTP(installed);
@@ -262,7 +340,7 @@ try {
     );
   } else console.info('Windows uses signal relay tests. Live POSIX checks require Linux or macOS.');
   console.info(
-    'Verified 13 SHA-256 digests, offline install, missing optional package, CLI, MCP, exit codes and tamper rejection on',
+    'Verified 14 SHA-256 digests, offline dev install and npm ci, TypeScript, missing optional package, CLI, MCP, exit codes and tamper rejection on',
     host.name,
     files.version,
   );

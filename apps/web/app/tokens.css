@@ -1,0 +1,34 @@
+:root {
+  --blue: #1155d1;
+  --sky: #478bf9;
+  --deep: #0a3b9e;
+  --ink: #101d37;
+  --muted: #51607a;
+  --paper: #f3f7ff;
+  --divider: #d9e1ee;
+  --edge: #7586a2;
+  --dot: #c6d7f3;
+  --line: #9ebffa;
+  --white: #fff;
+  --soft: #e6eeff;
+  --good: #097049;
+  --good-paper: #e3f8ef;
+  --bad: #ae3026;
+  --bad-paper: #fff1ef;
+  --warning: #865018;
+  --warning-paper: #fff3d9;
+  --shade: rgb(12 40 100 / 9%);
+  --glow: rgb(12 40 100 / 15%);
+  --display: 'DM Sans', 'Segoe UI', Arial, sans-serif;
+  --mono: ui-monospace, Consolas, monospace;
+  --motion: cubic-bezier(0.22, 1, 0.36, 1);
+  --gap: clamp(32px, 7vw, 112px);
+  color-scheme: light;
+}
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 400 850;
+  font-display: swap;
+  src: url('/dm-sans-latin.woff2') format('woff2');
+}

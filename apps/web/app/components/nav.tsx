@@ -3,12 +3,16 @@
 import { Cup, GitHub } from './icons';
 import { useRef, useState } from 'react';
 import Link from 'next/link';
+import { repository } from './links';
 import { usePathname } from 'next/navigation';
 
 const links = [
-  ['How it works', '/#demo'],
+  ['Demo', '/#demo'],
+  ['Examples', '/examples'],
+  ['Packages', '/packages'],
   ['Guides', '/docs'],
   ['Reports', '/reports'],
+  ['Contribute', '/contributing'],
 ] as const;
 
 export function Nav() {
@@ -65,11 +69,7 @@ export function Nav() {
           ))}
         </div>
         <div className="nav-actions">
-          <a
-            className="github"
-            href="https://github.com/dhananjaykakade/brewQA"
-            aria-label="BrewQA on GitHub"
-          >
+          <a className="github" href={repository} aria-label="BrewQA on GitHub">
             <GitHub />
             <span>GitHub</span>
           </a>

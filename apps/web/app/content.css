@@ -194,10 +194,13 @@
 }
 .docs {
   display: grid;
-  grid-template-columns: 212px minmax(0, 750px);
+  grid-template-columns: 232px minmax(0, 750px);
   gap: var(--gap);
   justify-content: center;
   align-items: start;
+}
+.docs .mobile-index {
+  display: none;
 }
 .docs nav {
   scroll-target-group: auto;
@@ -209,9 +212,12 @@
 }
 .docs nav strong {
   margin: 0 0 16px 16px;
+  font-size: 18px;
+  letter-spacing: -0.025em;
 }
 .docs nav a {
   padding: 8px 16px;
+  line-height: 1.35;
   color: var(--muted);
   font-size: 16px;
   text-decoration: none;
@@ -234,9 +240,32 @@
   font-weight: 600;
 }
 .docs section + section {
-  margin-top: 48px;
-  padding-top: 48px;
+  margin-top: 56px;
+  padding-top: 56px;
   border-top: 1px solid var(--divider);
+}
+.docs article :is(ul, ol) {
+  margin-top: 20px;
+  padding-left: 24px;
+  max-width: 68ch;
+  color: var(--muted);
+}
+.docs li + li {
+  margin-top: 12px;
+}
+.docs li::marker {
+  color: var(--blue);
+  font-weight: 600;
+}
+.docs h3 {
+  margin-top: 36px;
+}
+.docs .lead {
+  color: var(--ink);
+}
+.docs article a:not(.button):hover {
+  color: var(--deep);
+  text-decoration-thickness: 2px;
 }
 .docs section:target h2 {
   color: var(--deep);
@@ -253,12 +282,12 @@
 .docs .actions {
   margin-top: 28px;
 }
-.docs details {
+.docs article details {
   margin-top: 20px;
   border-block: 1px solid var(--divider);
   padding-block: 4px;
 }
-.docs details[open] {
+.docs article details[open] {
   padding-bottom: 24px;
 }
 .docs details details {
@@ -274,10 +303,16 @@ code {
   font: 0.92em/1.65 var(--mono);
   overflow-wrap: anywhere;
 }
-p code {
+:is(p, li, dd) code,
+kbd {
   color: var(--deep);
   background: var(--paper);
   padding-inline: 4px;
+  border-radius: 4px;
+}
+kbd {
+  border: 1px solid var(--divider);
+  font: 0.9em var(--mono);
 }
 .snippet {
   margin-top: 20px;
@@ -297,24 +332,31 @@ p code {
   font-size: 15px;
   overflow-wrap: anywhere;
   font-weight: 600;
+  border: 1px solid var(--divider);
+  border-radius: 12px 12px 0 0;
 }
 .snippet button {
   min-height: 44px;
   padding: 8px 12px;
   color: var(--blue);
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .snippet button:hover {
   text-decoration: underline;
 }
 .snippet pre {
   font-size: 16px;
-  max-height: 400px;
-  overflow: auto;
   white-space: pre-wrap;
+  overflow-x: auto;
   margin: 0;
   padding: 20px;
   tab-size: 2;
+}
+.snippet code span {
+  white-space: nowrap;
 }
 .snippet :focus-visible {
   outline-offset: -4px;
@@ -515,20 +557,24 @@ p code {
   }
   .docs {
     grid-template-columns: minmax(0, 1fr);
-    gap: 36px;
-    padding-top: 32px;
+    gap: 28px;
+    padding-top: 12px;
+  }
+  .docs .index {
+    display: none;
+  }
+  .docs .mobile-index {
+    display: block;
+    border-bottom: 1px solid var(--divider);
+    padding-bottom: 8px;
   }
   .docs nav {
     position: static;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     max-height: none;
     overflow: visible;
-    border-bottom: 1px solid var(--divider);
-    padding-bottom: 16px;
-  }
-  .docs nav strong {
-    grid-column: 1/-1;
-    margin: 0 0 8px;
+    padding-block: 12px;
+    gap: 0 12px;
   }
   .docs nav a {
     border: 0;
@@ -631,6 +677,9 @@ p code {
   .snippet > div {
     padding-left: 12px;
   }
+  .snippet button {
+    padding-inline: 8px;
+  }
   .snippet pre {
     padding: 16px;
     font-size: 15px;
@@ -646,6 +695,9 @@ p code {
   }
 }
 @media (max-width: 350px) {
+  .docs nav {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .entry {
     flex-direction: column;
     align-items: stretch;

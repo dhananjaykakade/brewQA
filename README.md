@@ -6,6 +6,21 @@ BrewQA is a local-first testing toolkit in development. An AI assistant can prop
 
 **Current stage** The native CLI inspects web projects and workspace packages and runs reviewed Espresso HTTP plans against one loopback test server. A plan can check up to 16 routes in dependency order. [Americano application plans](docs/testing/app-checks.md) verify Node builds, start local apps, test cookie login and logout, and check protected JSON APIs. The [Next.js site](apps/web/README.md) includes a replayable greeting test, CLI documentation and a local report viewer. The [Chromium runner](engine/README.md#test-a-chromium-interaction) can fill fields, follow reviewed links, select options and verify text and control state. The [local MCP server](docs/integrations/mcp.md) shares the same test engine. [Private native builds and an npm launcher](packages/npm/README.md) are available for local testing. Nothing has been published.
 
+## Add a check to a JavaScript project
+
+Build the private [`@brewqa/test` dev dependency](packages/npm/TESTING.md) with `pnpm package:native`. Install the resulting `brewqa-test-0.1.0-dev.tgz` from disk. You can use Node's test runner, Vitest or Jest. A test against a site you already run locally can be as small as this.
+
+```js
+import { test } from 'node:test';
+import { expectStatus } from '@brewqa/test';
+
+test('home page opens', async () => {
+  await expectStatus({ target: 'http://127.0.0.1:3000' });
+});
+```
+
+Use `expectPlan` to check a reviewed plan and `expectRetest` to repeat selected checks with their prerequisites. The [package guide](packages/npm/README.md) explains how to verify the build and choose the smaller CLI-only install.
+
 ## Check a page visually
 
 [Capture a receipt and reproduce a visual regression](docs/testing/visual-checks.md) with an approved local browser. Compare a pinned reference, inspect changed pixels and check for six common image, layout and labeling problems. Images stay in the run directory. Ask your existing assistant to draft page checks with `brewqa_draft`, or use `brewqa draft` for an offline starting point.
@@ -25,6 +40,8 @@ pnpm dev
 ```
 
 Open [the local preview](http://127.0.0.1:3000). Try the simulated greeting check, open [the quickstart](http://127.0.0.1:3000/docs) or view a [saved summary](http://127.0.0.1:3000/reports). The site never executes a plan or uploads reports.
+
+Try [a page check](http://127.0.0.1:3000/examples) with a saved response. Choose a missing page and see when a 404 passes. The [package walkthrough](http://127.0.0.1:3000/packages) shows how to verify the private archive, install it offline and run the same test on your computer.
 
 ## Try the CLI
 
@@ -66,7 +83,7 @@ Run `node fixtures/browser/serve.mjs buggy` from this checkout. The [Americano w
 | [Architecture](docs/architecture/system-overview.md) | Execution boundaries and the architecture decisions           |
 | [Backlog](TODO.md)                                   | Deliverables and acceptance criteria from P0 to P5            |
 
-See [Windows setup](INSTRUCTIONS.md), [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md) and the [change log](CHANGELOG.md).
+See [Windows setup](INSTRUCTIONS.md), [contributing](CONTRIBUTING.md), the [code of conduct](CODE_OF_CONDUCT.md), [security reporting](SECURITY.md) and the [change log](CHANGELOG.md).
 
 ## License
 

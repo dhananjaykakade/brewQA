@@ -1,7 +1,9 @@
+import { repository, source } from '../components/links';
 import appPlan from '../../../../packages/contracts/examples/americano-app.v1.3.json';
 import browser from '../../../../packages/contracts/examples/americano-browser.v1.1.json';
 import { Chevron } from '../components/icons';
 import { Code } from '../components/copy';
+import { Guide } from '../components/guide';
 import http from '../../../../packages/contracts/examples/espresso-dependencies.v1.json';
 import Link from 'next/link';
 import type { Metadata } from 'next';
@@ -13,8 +15,6 @@ export const metadata: Metadata = {
     'Check a local page, catch a broken greeting in Chrome and verify the fix with a saved BrewQA report.',
 };
 
-const source =
-  'https://github.com/dhananjaykakade/brewQA/blob/8d198860c52206272c208e59701f445dae7a062c/';
 const cli = 'go -C engine run ./cmd/brewqa';
 const examples = {
   http: { file: 'espresso-dependencies.v1.json', plan: http },
@@ -48,333 +48,329 @@ const greeting =
 
 export default function Docs() {
   return (
-    <div className="shell docs">
-      <nav aria-label="On this page">
-        <strong>Documentation</strong>
-        <a href="#start">Quickstart</a>
-        <a href="#install">Local setup</a>
-        <a href="#http">HTTP checks</a>
-        <a href="#browser">Browser checks</a>
-        <a href="#reports">Retest a fix</a>
-        <a href="#app">Login and APIs</a>
-        <a href="#visual">Visual checks</a>
-        <a href="#assistants">AI assistants</a>
-        <a href="#benchmarks">Benchmarks</a>
-      </nav>
-      <article>
-        <section id="start">
-          <h1>Your first check</h1>
-          <p className="lead">
-            The demo enters “Sam” and gets “Hello, stranger!” Run the simulation, then choose{' '}
-            <strong>Apply fix and retest</strong> to check the greeting again.
-          </p>
-          <div className="actions">
-            <Link href="/#demo" className="button">
-              Try the demo
-            </Link>
-            <Link href="/reports" className="text-link">
-              Open report viewer <Chevron />
-            </Link>
-          </div>
-          <p>
-            No setup needed. In the viewer, choose <strong>View a sample report</strong>. The
-            missing page passes because the check expected a 404 and got one.
-          </p>
-          <p>
-            For a real check, run the commands below on your computer. The website never starts your
-            app or runs a test.
-          </p>
-        </section>
+    <Guide
+      title="Documentation"
+      sections={[
+        ['start', 'Quickstart'],
+        ['install', 'Local setup'],
+        ['http', 'HTTP checks'],
+        ['browser', 'Browser checks'],
+        ['reports', 'Retest a fix'],
+        ['app', 'Login and APIs'],
+        ['visual', 'Visual checks'],
+        ['assistants', 'AI assistants'],
+        ['benchmarks', 'Benchmarks'],
+      ]}
+    >
+      <section id="start">
+        <h1>Your first check</h1>
+        <p className="lead">Find a broken greeting and see what changes after a fix.</p>
+        <p>
+          In the demo, choose <strong>Run demo</strong>. The form greets Sam with “Hello, stranger!”
+          Choose <strong>Apply fix and retest</strong> to see it use Sam’s name.
+        </p>
+        <div className="actions">
+          <Link href="/#demo" className="button">
+            Try the demo
+          </Link>
+          <Link href="/reports" className="text-link">
+            Open report viewer <Chevron />
+          </Link>
+        </div>
+        <p>
+          No setup needed. In the viewer, choose <strong>View a sample report</strong>. The missing
+          page passes because the check expected a 404 and got one.
+        </p>
+        <p>
+          To check your own site, follow the local setup below. Already writing JavaScript tests?{' '}
+          <Link href="/packages">Install the test package</Link> and try a{' '}
+          <Link href="/examples">working example</Link>. All real checks run on your computer.
+        </p>
+      </section>
 
-        <section id="install">
-          <h2>Set up a local copy</h2>
-          <p>
-            Use Git, Go 1.26.12 or a newer patched release, Node.js 24 and pnpm 10.15.1. Review the{' '}
-            <a href={source + 'docs/development/development-workflow.md'}>Git hooks</a> before
-            installing dependencies.
-          </p>
-          <details>
-            <summary>Need the source code?</summary>
-            <Code
-              label="Clone BrewQA"
-              text={
-                'git clone --branch feat/web-guided-checks https://github.com/dhananjaykakade/brewQA.git\ncd brewQA'
-              }
-            />
-          </details>
-          <p>
-            Run every command from the BrewQA folder. Open two terminals there. Keep the site
-            running in the first one so you can view your reports.
-          </p>
+      <section id="install">
+        <h2>Set up a local copy</h2>
+        <p>
+          Use Git, Go 1.26.12 or a newer patched release, Node.js 24 and pnpm 10.15.1. Review the{' '}
+          <a href={source + 'docs/development/development-workflow.md'}>Git hooks</a> before
+          installing dependencies.
+        </p>
+        <details>
+          <summary>Need the source code?</summary>
           <Code
-            label="Terminal 1 — Start the site"
-            text={'pnpm install --frozen-lockfile\npnpm dev'}
+            label="Clone BrewQA"
+            text={'git clone --branch main ' + repository + '.git\ncd brewQA'}
           />
+        </details>
+        <p>
+          Run every command from the BrewQA folder. Open two terminals there. Keep the site running
+          in the first one so you can view your reports.
+        </p>
+        <Code
+          label="Terminal 1 — Start the site"
+          text={'pnpm install --frozen-lockfile\npnpm dev'}
+        />
+        <p>
+          Check that your site started at <code>{http.target}</code>. If port 3000 was busy, note
+          the address the terminal printed. Only test local apps you control.
+        </p>
+        <details>
+          <summary>Can I install BrewQA with npm?</summary>
           <p>
-            Check that your site started at <code>{http.target}</code>. If port 3000 was busy, note
-            the address the terminal printed. Only test local apps you control.
+            See the <Link href="/packages">package guide</Link> for this private preview. It
+            explains how to install <code>@brewqa/test</code> for JavaScript and TypeScript or just
+            the command-line tool. To build the archives yourself, the first command below tests an
+            offline install in a temporary folder. The second keeps a build in{' '}
+            <code>packages/npm/dist/</code>.
           </p>
-          <details>
-            <summary>Can I install BrewQA with npm?</summary>
-            <p>
-              There’s no public npm release. To try the private launcher, use a checkout with the
-              packaging scripts. The first command tests an offline install in a temporary folder.
-              The second keeps a build in <code>packages/npm/dist/</code>.
-            </p>
-            <Code label="Build private packages" text={'pnpm check:npm\npnpm package:native'} />
-            <p>
-              The launcher checks the native program’s version and SHA-256 before it starts. Offline
-              installs were tested on Windows x64 and Linux x64 under WSL. The other four targets
-              were built only. See the <a href={source + 'packages/npm/README.md'}>install guide</a>
-              .
-            </p>
-          </details>
-        </section>
-
-        <section id="http">
-          <h2>Check the home page</h2>
+          <Code label="Build private packages" text={'pnpm check:npm\npnpm package:native'} />
           <p>
-            In terminal 2, run Espresso, BrewQA’s HTTP check. It requests the home page once. If you
-            used a different port, change the address in this command first.
+            The launcher checks the native program’s version and SHA-256 before it starts. Offline
+            installs were tested on Windows x64 and Linux x64 under WSL. The other four targets were
+            built only. See the <a href={source + 'packages/npm/README.md'}>install guide</a>.
+          </p>
+        </details>
+      </section>
+
+      <section id="http">
+        <h2>Check the home page</h2>
+        <p>
+          In terminal 2, run Espresso, BrewQA’s HTTP check. It requests the home page once. If you
+          used a different port, change the address in this command first.
+        </p>
+        <Code
+          label="Terminal 2 — Expect HTTP 200"
+          text={cli + ' espresso --target ' + http.target + ' --path / --expect 200'}
+        />
+        <p>
+          Look for <strong>PASS</strong> and <strong>received 200</strong>. This confirms the page
+          answered. A browser check can also tell you what a visitor sees.
+        </p>
+        <details>
+          <summary>Save a report like the sample</summary>
+          <p>
+            This plan expects the home page to return 200 before it tries a missing page. Previewing
+            a plan reads the file without contacting the app.
+          </p>
+          <Preview example="http" />
+          <p>
+            Check that both paths, the expected results and the address on port 3000 match what you
+            want to test. If you approve, replace <code>REVIEWED_SHA256</code> with the full SHA-256
+            printed by the preview. This code identifies the exact plan.
           </p>
           <Code
-            label="Terminal 2 — Expect HTTP 200"
-            text={cli + ' espresso --target ' + http.target + ' --path / --expect 200'}
-          />
-          <p>
-            Look for <strong>PASS</strong> and <strong>received 200</strong>. This confirms the page
-            answered. A browser check can also tell you what a visitor sees.
-          </p>
-          <details>
-            <summary>Save a report like the sample</summary>
-            <p>
-              This plan expects the home page to return 200 before it tries a missing page.
-              Previewing a plan reads the file without contacting the app.
-            </p>
-            <Preview example="http" />
-            <p>
-              Check that both paths, the expected results and the address on port 3000 match what
-              you want to test. If you approve, replace <code>REVIEWED_SHA256</code> with the full
-              SHA-256 printed by the preview. This code identifies the exact plan.
-            </p>
-            <Code
-              label="Save the two HTTP checks"
-              text={
-                cli +
-                ' test ' +
-                planArgs('http') +
-                ' --target ' +
-                http.target +
-                ' --approve REVIEWED_SHA256 --profile espresso --save'
-              }
-            />
-            <p>
-              Copy the run ID. <a href="#reports">Open the report</a> to see each check.
-            </p>
-          </details>
-        </section>
-
-        <section id="browser">
-          <h2>Catch the broken greeting</h2>
-          <p>
-            Americano 1.1 repeats the demo in a fresh browser. It enters “Sam”, clicks “Say hello”
-            and expects “Hello, Sam!” Use an installed copy of Chrome, or replace{' '}
-            <code>chrome</code> with <code>chromium</code> or <code>edge</code> in both the test and
-            retest.
-          </p>
-          <p>
-            <strong>1. Start the broken example.</strong> Open a third terminal in the BrewQA
-            folder. Check that port 4173 is free, then leave this server running.
-          </p>
-          <Code label="Terminal 3 — Broken greeting" text="node fixtures/browser/serve.mjs buggy" />
-          <p>
-            <strong>2. Review the plan in terminal 2.</strong> Check the address, the allowed
-            script, the name and the expected greeting. The preview sends no requests.
-          </p>
-          <Preview example="browser" />
-          <p>
-            <strong>3. Run the test.</strong> If you approve, replace <code>REVIEWED_SHA256</code>{' '}
-            with the full SHA-256 from the greeting preview. The <code>--save</code> flag keeps a
-            local report.
-          </p>
-          <Code label="Terminal 2 — Test the greeting" text={cli + ' test ' + greeting} />
-          <p>
-            Expect <strong>NOT READY</strong> and <code>TEXT_MISMATCH</code> at step 3. That’s the
-            bug. Keep the run ID and the plan’s SHA-256 for the retest.
-          </p>
-        </section>
-
-        <section id="reports">
-          <h2>Read a report and retest</h2>
-          <p>
-            In the BrewQA folder, find <code>.brewqa/runs/RUN_ID/summary.json</code>. Use the run ID
-            printed by the command with <code>--save</code>. For an offline view, open{' '}
-            <code>report.html</code> in the same folder.
-          </p>
-          <div className="actions">
-            <Link href="/reports" className="button">
-              Open report viewer
-            </Link>
-            <a href={source + 'engine/README.md'} className="text-link">
-              CLI reference <Chevron external />
-            </a>
-          </div>
-          <p>
-            Choose the original version 1 summary, up to 64 KiB. The viewer checks the file in this
-            tab without uploading it. Compare <strong>Expected</strong> with <strong>Actual</strong>{' '}
-            and look for a failed step. A page can return 200 and still show the wrong greeting.
-          </p>
-          <details>
-            <summary>What does the verdict mean?</summary>
-            <p>
-              <strong>NOT READY</strong> means a required check failed.
-            </p>
-            <p>
-              <strong>INCOMPLETE</strong> means a required result is missing or the run stopped
-              early.
-            </p>
-            <p>
-              <strong>REVIEW</strong> means an optional check needs attention or no check was
-              required.
-            </p>
-            <p>
-              <strong>PASSED CHECKED SCOPE</strong> covers only the checks listed in this report.
-            </p>
-          </details>
-          <p>
-            <strong>Retest the greeting.</strong> Stop the broken example in terminal 3 with Ctrl+C.
-            Start the corrected version on the same port.
-          </p>
-          <Code label="Terminal 3 — Fixed greeting" text="node fixtures/browser/serve.mjs clean" />
-          <p>
-            In terminal 2, use the original greeting plan’s SHA-256 and replace <code>RUN_ID</code>{' '}
-            with the failed run’s ID. If you changed the plan, preview it again and start a new
-            test.
-          </p>
-          <Code
-            label="Terminal 2 — Retest the failed check"
-            text={cli + ' retest ' + greeting + ' --run RUN_ID --only greeting'}
-          />
-          <p>
-            Expect <strong>PASSED CHECKED SCOPE</strong>. Open{' '}
-            <code>.brewqa/runs/NEW_RUN_ID/summary.json</code> using the new ID. The retest links
-            back to the failure. Stop the example in terminal 3 with Ctrl+C.
-          </p>
-          <p>
-            For a longer example, the{' '}
-            <a href={source + 'engine/README.md#test-a-two-page-journey'}>
-              Americano 1.2 walkthrough
-            </a>{' '}
-            follows a link, selects decaf and checks the milk option.
-          </p>
-        </section>
-
-        <section id="app">
-          <h2>Check login and API access</h2>
-          <p>
-            The Americano 1.3 example builds and starts a menu app on port 4174. A visitor gets a
-            401. A temporary user signs in, moves decaf to the top and reads back the change. After
-            sign-out, an anonymous request must get 401 again.
-          </p>
-          <Preview example="app" />
-          <p>
-            Review the scripts first. They run with your permissions. To build and start the app,
-            supply <code>--allow-build</code>, <code>--allow-start</code> and the full Node path
-            with <code>--node</code>. Use <code>--allow-auth</code> for sign-in and sign-out, and{' '}
-            <code>--allow-write</code> to update the menu.
-          </p>
-          <p>
-            Follow the <a href={source + 'docs/testing/app-checks.md'}>eight-step menu example</a>{' '}
-            to create a disposable test account. Keep real credentials out of plans and chats.
-          </p>
-        </section>
-
-        <section id="visual">
-          <h2>Compare a receipt screenshot</h2>
-          <p>
-            Start the clean example in terminal 3 if it’s stopped. In terminal 2, preview the
-            Americano 1.4 plan. It checks for “Order ready” on a sample receipt and looks for six
-            page issues, including broken images and missing labels.
-          </p>
-          <Code label="Terminal 3 — Sample receipt" text="node fixtures/browser/serve.mjs clean" />
-          <Preview example="visual" />
-          <p>
-            Use synthetic data. Screenshots can reveal private details. To save a reference, review
-            the page and replace <code>CAPTURE_DIGEST</code> with this plan’s SHA-256 only if you
-            approve the capture.
-          </p>
-          <Code
-            label="Terminal 2 — Save a reference image"
+            label="Save the two HTTP checks"
             text={
               cli +
               ' test ' +
-              planArgs('visual') +
+              planArgs('http') +
               ' --target ' +
-              visualPlan.target +
-              ' --approve CAPTURE_DIGEST --profile americano --browser chrome --allow-screenshots --save'
-            }
-          />
-          <p>
-            Open the screenshot in the saved HTML report. The{' '}
-            <a href={source + 'docs/testing/visual-checks.md'}>comparison walkthrough</a> uses its
-            image hash and run ID to catch a color change. The{' '}
-            <Link href="/reports">report viewer</Link> checks each PNG you choose against the
-            summary. Stop the example with Ctrl+C when you finish.
-          </p>
-        </section>
-
-        <section id="assistants">
-          <h2>Ask an assistant to draft checks</h2>
-          <p>
-            Try these commands first. They check your setup, list pages and propose two tests
-            without contacting the site or saving a plan.
-          </p>
-          <Code
-            label="Find pages and draft a plan"
-            text={
-              cli +
-              ' doctor --root ../apps/web\n' +
-              cli +
-              ' discover --root ../apps/web\n' +
-              cli +
-              ' draft --root .. --package apps/web --target ' +
               http.target +
-              ' --path / --path /docs'
+              ' --approve REVIEWED_SHA256 --profile espresso --save'
             }
           />
           <p>
-            Connect an assistant using the{' '}
-            <a href={source + 'plugins/README.md'}>MCP setup guide</a>. Start with inspection only.
-            Ask it to use <code>brewqa_discover</code> and <code>brewqa_draft</code>. Review the
-            plan, address and actions before granting permission to run. Your assistant may send
-            tool results to its provider.
+            Copy the run ID. <a href="#reports">Open the report</a> to see each check.
           </p>
-          <details>
-            <summary>Which clients have been tested?</summary>
-            <p>
-              The local Codex integration caught a bug and verified the fix. Claude Code and Gemini
-              CLI connected to BrewQA. The Grok Build terminal loaded Cursor’s project settings and
-              listed all ten tools. Cursor desktop and Codex Cloud remain unverified.
-            </p>
-          </details>
-        </section>
+        </details>
+      </section>
 
-        <section id="benchmarks">
-          <h2>Measure test speed</h2>
+      <section id="browser">
+        <h2>Catch the broken greeting</h2>
+        <p>
+          Americano 1.1 repeats the demo in a fresh browser. It enters “Sam”, clicks “Say hello” and
+          expects “Hello, Sam!” Use an installed copy of Chrome, or replace <code>chrome</code> with{' '}
+          <code>chromium</code> or <code>edge</code> in both the test and retest.
+        </p>
+        <p>
+          <strong>1. Start the broken example.</strong> Open a third terminal in the BrewQA folder.
+          Check that port 4173 is free, then leave this server running.
+        </p>
+        <Code label="Terminal 3 — Broken greeting" text="node fixtures/browser/serve.mjs buggy" />
+        <p>
+          <strong>2. Review the plan in terminal 2.</strong> Check the address, the allowed script,
+          the name and the expected greeting. The preview sends no requests.
+        </p>
+        <Preview example="browser" />
+        <p>
+          <strong>3. Run the test.</strong> If you approve, replace <code>REVIEWED_SHA256</code>{' '}
+          with the full SHA-256 from the greeting preview. The <code>--save</code> flag keeps a
+          local report.
+        </p>
+        <Code label="Terminal 2 — Test the greeting" text={cli + ' test ' + greeting} />
+        <p>
+          Expect <strong>NOT READY</strong> and <code>TEXT_MISMATCH</code> at step 3. That’s the
+          bug. Keep the run ID and the plan’s SHA-256 for the retest.
+        </p>
+      </section>
+
+      <section id="reports">
+        <h2>Read a report and retest</h2>
+        <p>
+          In the BrewQA folder, find <code>.brewqa/runs/RUN_ID/summary.json</code>. Use the run ID
+          printed by the command with <code>--save</code>. For an offline view, open{' '}
+          <code>report.html</code> in the same folder.
+        </p>
+        <div className="actions">
+          <Link href="/reports" className="button">
+            Open report viewer
+          </Link>
+          <a href={source + 'engine/README.md'} className="text-link">
+            CLI reference <Chevron external />
+          </a>
+        </div>
+        <p>
+          Choose the original version 1 summary, up to 64 KiB. The viewer checks the file in this
+          tab without uploading it. Compare <strong>Expected</strong> with <strong>Actual</strong>{' '}
+          and look for a failed step. A page can return 200 and still show the wrong greeting.
+        </p>
+        <details>
+          <summary>What does the verdict mean?</summary>
           <p>
-            The HTTP benchmark starts its own local example. For the browser benchmark, use an
-            installed copy of Chrome, Chromium or Edge on Windows or Linux.
+            <strong>NOT READY</strong> means a required check failed.
           </p>
-          <Code label="HTTP benchmark" text="pnpm --silent benchmark" />
-          <Code label="Chrome benchmark" text="pnpm --silent benchmark --browser chrome" />
           <p>
-            Each command prints JSON for five cold and twenty warm trials. Check failures first.
-            Compare the median (p50) and the slower end (p95) of each group. Every browser run
-            starts a fresh profile and samples CPU and memory separately for BrewQA, the browser and
-            its helpers. See the <a href={source + 'benchmarks/README.md'}>benchmark guide</a>.
+            <strong>INCOMPLETE</strong> means a required result is missing or the run stopped early.
           </p>
-        </section>
-      </article>
-    </div>
+          <p>
+            <strong>REVIEW</strong> means an optional check needs attention or no check was
+            required.
+          </p>
+          <p>
+            <strong>PASSED CHECKED SCOPE</strong> covers only the checks listed in this report.
+          </p>
+        </details>
+        <p>
+          <strong>Retest the greeting.</strong> Stop the broken example in terminal 3 with Ctrl+C.
+          Start the corrected version on the same port.
+        </p>
+        <Code label="Terminal 3 — Fixed greeting" text="node fixtures/browser/serve.mjs clean" />
+        <p>
+          In terminal 2, use the original greeting plan’s SHA-256 and replace <code>RUN_ID</code>{' '}
+          with the failed run’s ID. If you changed the plan, preview it again and start a new test.
+        </p>
+        <Code
+          label="Terminal 2 — Retest the failed check"
+          text={cli + ' retest ' + greeting + ' --run RUN_ID --only greeting'}
+        />
+        <p>
+          Expect <strong>PASSED CHECKED SCOPE</strong>. Open{' '}
+          <code>.brewqa/runs/NEW_RUN_ID/summary.json</code> using the new ID. The retest links back
+          to the failure. Stop the example in terminal 3 with Ctrl+C.
+        </p>
+        <p>
+          For a longer example, the{' '}
+          <a href={source + 'engine/README.md#test-a-two-page-journey'}>
+            Americano 1.2 walkthrough
+          </a>{' '}
+          follows a link, selects decaf and checks the milk option.
+        </p>
+      </section>
+
+      <section id="app">
+        <h2>Check login and API access</h2>
+        <p>
+          The Americano 1.3 example builds and starts a menu app on port 4174. A visitor gets a 401.
+          A temporary user signs in, moves decaf to the top and reads back the change. After
+          sign-out, an anonymous request must get 401 again.
+        </p>
+        <Preview example="app" />
+        <p>
+          Review the scripts first. They run with your permissions. To build and start the app,
+          supply <code>--allow-build</code>, <code>--allow-start</code> and the full Node path with{' '}
+          <code>--node</code>. Use <code>--allow-auth</code> for sign-in and sign-out, and{' '}
+          <code>--allow-write</code> to update the menu.
+        </p>
+        <p>
+          Follow the <a href={source + 'docs/testing/app-checks.md'}>eight-step menu example</a> to
+          create a disposable test account. Keep real credentials out of plans and chats.
+        </p>
+      </section>
+
+      <section id="visual">
+        <h2>Compare a receipt screenshot</h2>
+        <p>
+          Start the clean example in terminal 3 if it’s stopped. In terminal 2, preview the
+          Americano 1.4 plan. It checks for “Order ready” on a sample receipt and looks for six page
+          issues, including broken images and missing labels.
+        </p>
+        <Code label="Terminal 3 — Sample receipt" text="node fixtures/browser/serve.mjs clean" />
+        <Preview example="visual" />
+        <p>
+          Use synthetic data. Screenshots can reveal private details. To save a reference, review
+          the page and replace <code>CAPTURE_DIGEST</code> with this plan’s SHA-256 only if you
+          approve the capture.
+        </p>
+        <Code
+          label="Terminal 2 — Save a reference image"
+          text={
+            cli +
+            ' test ' +
+            planArgs('visual') +
+            ' --target ' +
+            visualPlan.target +
+            ' --approve CAPTURE_DIGEST --profile americano --browser chrome --allow-screenshots --save'
+          }
+        />
+        <p>
+          Open the screenshot in the saved HTML report. The{' '}
+          <a href={source + 'docs/testing/visual-checks.md'}>comparison walkthrough</a> uses its
+          image hash and run ID to catch a color change. The{' '}
+          <Link href="/reports">report viewer</Link> checks each PNG you choose against the summary.
+          Stop the example with Ctrl+C when you finish.
+        </p>
+      </section>
+
+      <section id="assistants">
+        <h2>Ask an assistant to draft checks</h2>
+        <p>
+          Try these commands first. They check your setup, list pages and propose two tests without
+          contacting the site or saving a plan.
+        </p>
+        <Code
+          label="Find pages and draft a plan"
+          text={
+            cli +
+            ' doctor --root ../apps/web\n' +
+            cli +
+            ' discover --root ../apps/web\n' +
+            cli +
+            ' draft --root .. --package apps/web --target ' +
+            http.target +
+            ' --path / --path /docs'
+          }
+        />
+        <p>
+          Connect an assistant using the <a href={source + 'plugins/README.md'}>MCP setup guide</a>.
+          Start with inspection only. Ask it to use <code>brewqa_discover</code> and{' '}
+          <code>brewqa_draft</code>. Review the plan, address and actions before granting permission
+          to run. Your assistant may send tool results to its provider.
+        </p>
+        <details>
+          <summary>Which clients have been tested?</summary>
+          <p>
+            The local Codex integration caught a bug and verified the fix. Claude Code and Gemini
+            CLI connected to BrewQA. The Grok Build terminal loaded Cursor’s project settings and
+            listed all ten tools. Cursor desktop and Codex Cloud remain unverified.
+          </p>
+        </details>
+      </section>
+
+      <section id="benchmarks">
+        <h2>Measure test speed</h2>
+        <p>
+          The HTTP benchmark starts its own local example. For the browser benchmark, use an
+          installed copy of Chrome, Chromium or Edge on Windows or Linux.
+        </p>
+        <Code label="HTTP benchmark" text="pnpm --silent benchmark" />
+        <Code label="Chrome benchmark" text="pnpm --silent benchmark --browser chrome" />
+        <p>
+          Each command prints JSON for five cold and twenty warm trials. Check failures first.
+          Compare the median (p50) and the slower end (p95) of each group. Every browser run starts
+          a fresh profile and samples CPU and memory separately for BrewQA, the browser and its
+          helpers. See the <a href={source + 'benchmarks/README.md'}>benchmark guide</a>.
+        </p>
+      </section>
+    </Guide>
   );
 }
