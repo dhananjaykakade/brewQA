@@ -1,0 +1,326 @@
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readSync,
+  realpathSync,
+} from 'node:fs';
+import { isAbsolute, join, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import ts from 'typescript';
+
+export function check(condition, code) {
+  if (!condition) throw new Error(code);
+}
+
+// Only named files are eligible. No globbing, project imports or environment loading.
+function read(root, relative, limit, hash) {
+  let path = root;
+  for (const part of relative.split('/')) {
+    check(part && part !== '.' && part !== '..' && !/[\\:]/.test(part), 'PATH_DENIED');
+    path = join(path, part);
+    check(!lstatSync(path).isSymbolicLink(), 'LINK_DENIED');
+  }
+  check(lstatSync(path).isFile() && realpathSync(path) === path, 'PATH_DENIED');
+  const fd = openSync(
+    path,
+    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+  );
+  try {
+    const stat = fstatSync(fd);
+    check(stat.isFile() && stat.size > 0 && stat.size <= limit, 'INPUT_LIMIT');
+    const data = Buffer.alloc(stat.size);
+    check(readSync(fd, data) === data.length, 'INPUT_CHANGED');
+    hash.update(JSON.stringify([relative, data.length])).update(data);
+    return data.toString('utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// Render the native control structure of one literal JSX form. Discard text,
+// styles, URLs, events, defaults, options and code. Never evaluate an expression.
+export function formMarkup(source) {
+  const file = ts.createSourceFile(
+    'input.tsx',
+    source,
+    ts.ScriptTarget.Latest,
+    false,
+    ts.ScriptKind.TSX,
+  );
+  check(!file.parseDiagnostics.length, 'TSX_INVALID');
+  const forms = [];
+  function visit(node) {
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(file) === 'form')
+      forms.push(node);
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  check(forms.length === 1, 'ONE_FORM_REQUIRED');
+  const ids = new Map();
+  const id = (value) => {
+    check(value.length > 0, 'EMPTY_ID');
+    if (!ids.has(value)) ids.set(value, ids.size + 1);
+    return 'field-' + ids.get(value);
+  };
+  function render(node) {
+    if (ts.isJsxText(node)) return node.text.trim() ? 'x' : '';
+    if (ts.isJsxExpression(node) && !node.expression) return '';
+    check(ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node), 'DYNAMIC_FORM');
+    const tag = node.openingElement ?? node;
+    const kind = tag.tagName.getText(file);
+    const children = () => node.children?.map(render).join('') ?? '';
+    if (!['form', 'label', 'fieldset', 'input', 'textarea', 'select', 'option'].includes(kind)) {
+      check(
+        !['script', 'style', 'template', 'details'].includes(kind) &&
+          !/(Input|Select|Textarea|TextArea|Field|Checkbox|Radio|Switch)$/.test(kind),
+        'UNSUPPORTED_MARKUP',
+      );
+      check(
+        !tag.attributes.properties.some(
+          (p) =>
+            !ts.isJsxAttribute(p) ||
+            ['hidden', 'inert', 'aria-hidden'].includes(p.name.getText(file)),
+        ),
+        'UNSUPPORTED_MARKUP',
+      );
+      return children();
+    }
+    let attrs = '';
+    for (const prop of tag.attributes.properties) {
+      check(ts.isJsxAttribute(prop), 'DYNAMIC_FORM');
+      const key = prop.name.getText(file);
+      const value = prop.initializer;
+      if (['required', 'disabled', 'readOnly', 'multiple', 'hidden', 'inert'].includes(key)) {
+        if (
+          value &&
+          ts.isJsxExpression(value) &&
+          value.expression?.kind === ts.SyntaxKind.FalseKeyword
+        )
+          continue;
+        check(
+          !value ||
+            (ts.isJsxExpression(value) && value.expression?.kind === ts.SyntaxKind.TrueKeyword),
+          'DYNAMIC_FORM',
+        );
+        attrs += ' ' + key;
+      } else if (['aria-required', 'aria-hidden', 'aria-disabled', 'aria-readonly'].includes(key)) {
+        check(
+          value && ts.isStringLiteral(value) && ['true', 'false'].includes(value.text),
+          'DYNAMIC_FORM',
+        );
+        attrs += ' ' + key + '="' + value.text + '"';
+      } else if (['type', 'htmlFor', 'id', 'aria-label'].includes(key)) {
+        check(value && ts.isStringLiteral(value), 'DYNAMIC_FORM');
+        if (key === 'type') {
+          check(
+            /^(?:text|email|url|tel|number|search|date|month|time|week|datetime-local|radio|checkbox|password|hidden|file|range|color)$/.test(
+              value.text,
+            ),
+            'BAD_FIELD_TYPE',
+          );
+          attrs += ' type="' + value.text + '"';
+        } else if (key === 'aria-label') {
+          if (value.text.trim()) attrs += ' aria-label="label"';
+        } else attrs += ' ' + (key === 'htmlFor' ? 'for' : 'id') + '="' + id(value.text) + '"';
+      } else if (['minLength', 'maxLength', 'min', 'max', 'step', 'pattern'].includes(key)) {
+        // Only the presence of a constraint matters for this inventory.
+        attrs += ' ' + key + '="1"';
+      }
+    }
+    const start = '<' + kind + attrs + '>';
+    if (kind === 'input') return start;
+    return start + (kind === 'textarea' ? '' : children()) + '</' + kind + '>';
+  }
+  return render(forms[0]);
+}
+
+function invoice(load) {
+  const html = load('.next/server/app/index.html');
+  // Exact, inert fragments from the built public landing page. No Next.js scripts.
+  const heading = html.match(
+    /<h1 id="landing-title">([A-Za-z .,!?'-]+<em>[A-Za-z .,!?'-]+<\/em>)<\/h1>/,
+  );
+  const control = html.match(
+    /<label class="invoice-motion-control"><input type="checkbox"\/> ([A-Za-z ]+)<\/label>/,
+  );
+  check(heading && control, 'INVOICE_MARKUP_CHANGED');
+  const page =
+    '<h1 data-testid="title">' +
+    heading[1] +
+    '</h1><label><input data-testid="pause" type="checkbox"> ' +
+    control[1] +
+    '</label>';
+  const steps = [
+    { action: 'expectText', testId: 'title', value: 'Turn your work into an invoice.' },
+    { action: 'expectChecked', testId: 'pause', value: 'false' },
+    { action: 'click', testId: 'pause' },
+  ];
+  return {
+    framework: 'Next.js',
+    route: '/',
+    page,
+    cases: [
+      {
+        id: 'baseline',
+        fields: 1,
+        required: 0,
+        steps: [...steps, { action: 'expectChecked', testId: 'pause', value: 'true' }],
+      },
+    ],
+    negative: {
+      path: '/',
+      steps: [...steps, { action: 'expectChecked', testId: 'pause', value: 'false' }],
+      code: 'CHECKED_MISMATCH',
+    },
+  };
+}
+
+function exam(load) {
+  const html = load('dist/index.html');
+  const modules = [
+    ...html.matchAll(
+      /<script type="module"(?: crossorigin)? src="(\/assets\/[a-zA-Z0-9_-]+\.js)"/g,
+    ),
+  ];
+  check(modules.length === 1 && html.includes('<div id="root"></div>'), 'EXAM_MARKUP_CHANGED');
+  const js = load('dist' + modules[0][1], 2 << 20);
+  // Mark the app's own alert for the existing exact-text assertion. Ignore CDN tags.
+  const page =
+    '<div id="root"></div><script>new MutationObserver((_,watch)=>{const el=document.querySelector("[role=alert]");if(el){el.dataset.testid="alert";watch.disconnect()}}).observe(document.body,{childList:true,subtree:true})</script><script type="module" src="/bundle.js"></script>';
+  return {
+    framework: 'React + Vite',
+    route: '/error',
+    page,
+    js,
+    cases: [
+      {
+        id: 'baseline',
+        fields: 0,
+        required: 0,
+        steps: [
+          {
+            action: 'expectText',
+            testId: 'alert',
+            value: 'Invalid test configuration or access denied',
+          },
+        ],
+      },
+    ],
+    negative: { path: '/brewqa-missing-page', code: 'CONSOLE_ERROR' },
+  };
+}
+
+function editor(js) {
+  const count = (value) => ({ action: 'expectText', testId: 'count', value });
+  const retained = { action: 'expectValue', testId: 'first', value: 'Demo service' };
+  const add = [
+    { action: 'fill', testId: 'first', value: 'Demo service' },
+    { action: 'click', testId: 'add' },
+    count('2'),
+    retained,
+    { action: 'expectVisible', testId: 'second' },
+  ];
+  return {
+    framework: 'Next.js',
+    route: '/',
+    js,
+    page: '<div id="root"></div><script src="/bundle.js"></script>',
+    cases: [
+      { id: 'initial', steps: [count('1')], fields: 26, hidden: 11, required: 0 },
+      { id: 'added', steps: add, fields: 32, hidden: 11, required: 0 },
+      {
+        id: 'removed',
+        steps: [...add, { action: 'click', testId: 'remove' }, count('1'), retained],
+        fields: 26,
+        hidden: 11,
+        required: 0,
+      },
+    ],
+    negative: { path: '/', steps: [...add, count('1')], code: 'TEXT_MISMATCH' },
+  };
+}
+
+function approvedRoot(root) {
+  check(
+    root && isAbsolute(root) && !/^[\\/]{2}/.test(root) && !lstatSync(root).isSymbolicLink(),
+    'EXPLICIT_ROOT_REQUIRED',
+  );
+  const dir = realpathSync(root);
+  check(resolve(dir, '..') !== dir && lstatSync(dir).isDirectory(), 'BAD_ROOT');
+  return dir;
+}
+
+export function planFor(suite, target) {
+  const task = (id, path, steps) => ({
+    id,
+    kind: 'browser',
+    method: 'GET',
+    path,
+    expect: { status: 200 },
+    timeoutMs: 15000,
+    dependsOn: [],
+    required: true,
+    audit: true,
+    steps,
+    assets: suite.js ? ['/bundle.js'] : undefined,
+  });
+  return {
+    schemaVersion: '1.4',
+    planId: 'local-regression',
+    target,
+    profile: 'americano',
+    tasks: [
+      ...suite.cases.map((c) => task(c.id, suite.route, c.steps)),
+      task('control', suite.negative.path, suite.negative.steps),
+    ],
+  };
+}
+
+export function prepare({ root, profile, source, fields, required, browser, bundle }) {
+  check(
+    ['invoice', 'exam', 'form', 'editor'].includes(profile) &&
+      ['chrome', 'chromium', 'edge'].includes(browser),
+    'BAD_PROFILE_OR_BROWSER',
+  );
+  check(profile === 'editor' || bundle === undefined, 'UNUSED_OPTIONS');
+  const dir = approvedRoot(root);
+  const hash = createHash('sha256').update(JSON.stringify([dir, profile, browser]));
+  const load = (file, limit = 256 << 10) => read(dir, file, limit, hash);
+  let suite;
+  if (profile === 'form') {
+    check(
+      source &&
+        /^(?:app|src|components|pages)\/(?:[a-zA-Z0-9_()[\]@-]+\/){0,20}[a-zA-Z0-9_-]+\.tsx$/.test(
+          source,
+        ),
+      'BAD_FORM_SOURCE',
+    );
+    check(
+      /^[1-9]\d{0,2}$/.test(fields) &&
+        Number(fields) <= 256 &&
+        /^(?:0|[1-9]\d{0,2})$/.test(required) &&
+        Number(required) <= Number(fields),
+      'BAD_EXPECTATION',
+    );
+    const page = formMarkup(load(source));
+    suite = {
+      framework: 'Next.js',
+      route: '/',
+      page,
+      cases: [{ id: 'baseline', fields: Number(fields), required: Number(required) }],
+      negative: { path: '/missing-label', page: page + '<input>', code: 'DOM_ISSUES' },
+    };
+  } else {
+    check(source === undefined && fields === undefined && required === undefined, 'UNUSED_OPTIONS');
+    if (profile === 'editor') {
+      const assets = approvedRoot(bundle);
+      hash.update(JSON.stringify(assets));
+      suite = editor(read(assets, 'invoice-editor.js', 2 << 20, hash));
+    } else suite = profile === 'invoice' ? invoice(load) : exam(load);
+  }
+  const digest = hash.update(JSON.stringify([suite, planFor(suite, 'loopback')])).digest('hex');
+  return { dir, suite, digest };
+}

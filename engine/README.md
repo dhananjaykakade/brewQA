@@ -120,6 +120,10 @@ The browser opens the menu, follows the approved link to options, chooses decaf,
 
 Follow the [eight-step menu example](../docs/testing/app-checks.md) to verify a build, start the app, test login and a protected API, then sign out. Version 1.3 uses `--profile americano`. Add `--browser` only for plans with browser tasks. Approve the exact actions with `--allow-build`, `--allow-start`, `--allow-auth` and `--allow-write` as applicable. The first two also require `--node` with the absolute path of a trusted Node executable. Use the [application plan](../packages/contracts/examples/americano-app.v1.3.json) as a reference.
 
+## Inspect a form
+
+Use [the field discovery guide](../docs/testing/form-discovery.md) to try `--forms` with an approved version 1.4 audit in `test` or `retest`. The CLI lists fields in their final rendered state, including required, disabled, sensitive and unlabeled controls. The transient inventory is outside the saved report. The [local regression checks](../projects/README.md) use the same command on real project inputs.
+
 ## Capture and compare screenshots
 
 [Run the receipt example](../docs/testing/visual-checks.md) to check a fixed viewport, review local screenshots, compare a pinned reference and retest a visual change. Version 1.4 supports six automatic page checks with `audit: true`. PNG evidence requires both `--allow-screenshots` and `--save`. Use synthetic pages only.

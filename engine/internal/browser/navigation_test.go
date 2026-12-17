@@ -43,6 +43,30 @@ func TestFollowConsumesOneTopLevelRequest(t *testing.T) {
 	}
 }
 
+func TestHistoryStateAtApprovedURL(t *testing.T) {
+	p := newPage(newClient(t.Context(), &bytes.Buffer{}, strings.NewReader("")), "http://127.0.0.1:4173", "/menu", nil)
+	p.frame = "main"
+	current := p.document
+	history := func(frame, url string) error {
+		return p.handle(message{Method: "Page.navigatedWithinDocument", Params: json.RawMessage(fmt.Sprintf(`{"frameId":%q,"url":%q,"navigationType":"historyApi"}`, frame, url))})
+	}
+	if history("main", current) == nil {
+		t.Fatal("accepted history before the approved response")
+	}
+	p.status = 200
+	if err := history("main", current); err != nil || p.loaded || p.document != current {
+		t.Fatal("state initialization changed navigation", err)
+	}
+	if history("child", current) == nil || history("main", current+"?x") == nil ||
+		history("main", current+"#x") == nil || history("main", p.origin+"/elsewhere") == nil {
+		t.Fatal("accepted an unapproved transition")
+	}
+	p.pending = p.origin + "/options"
+	if history("main", current) == nil || p.pending != p.origin+"/options" || p.loaded {
+		t.Fatal("consumed or bypassed a pending follow")
+	}
+}
+
 func TestClientNavigation(t *testing.T) {
 	p := newPage(newClient(t.Context(), &bytes.Buffer{}, strings.NewReader("")), "http://127.0.0.1:4173", "/menu", nil)
 	p.frame = "main"

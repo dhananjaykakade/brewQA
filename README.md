@@ -21,6 +21,10 @@ test('home page opens', async () => {
 
 Use `expectPlan` to check a reviewed plan and `expectRetest` to repeat selected checks with their prerequisites. The [package guide](packages/npm/README.md) explains how to verify the build and choose the smaller CLI-only install.
 
+## Check a form
+
+[Try the field inventory](docs/testing/form-discovery.md) on a local example. Add `--forms` to an approved browser audit to list visible controls, required fields and missing labels without printing their values. See the [real-project checks](projects/README.md) for repeatable Get Invoice, Evolve AI and private form examples.
+
 ## Check a page visually
 
 [Capture a receipt and reproduce a visual regression](docs/testing/visual-checks.md) with an approved local browser. Compare a pinned reference, inspect changed pixels and check for six common image, layout and labeling problems. Images stay in the run directory. Ask your existing assistant to draft page checks with `brewqa_draft`, or use `brewqa draft` for an offline starting point.

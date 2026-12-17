@@ -1,0 +1,238 @@
+import { formMarkup, planFor, prepare } from './snapshots.mjs';
+import { main, previewServer, verifyResults } from './run.mjs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { request } from 'node:http';
+import test from 'node:test';
+import { tmpdir } from 'node:os';
+
+function workspace(t) {
+  const root = mkdtempSync(join(tmpdir(), 'brewqa-snapshot-'));
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
+  return root;
+}
+
+const options = {
+  profile: 'form',
+  browser: 'chrome',
+  source: 'app/page.tsx',
+  fields: '1',
+  required: '1',
+};
+const form =
+  '<form><label htmlFor="private-id">Private name</label><input id="private-id" type="email" name="private-key" required defaultValue="private-input" /></form>';
+
+test('static form projection preserves relationships without text, handlers or values', () => {
+  const html = formMarkup('throw new Error("do not execute"); const UI=()=>' + form);
+  assert.equal(
+    formMarkup('<form><input required={true} disabled={false}/></form>'),
+    '<form><input required></form>',
+  );
+  assert.equal(
+    html,
+    '<form><label for="field-1">x</label><input id="field-1" type="email" required></form>',
+  );
+  assert.doesNotMatch(
+    formMarkup(
+      '<form onSubmit={send}><textarea>private-input</textarea><select><option value="private-input">private-input</option></select></form>',
+    ),
+    /private|send/,
+  );
+  for (const input of [
+    '<input/>',
+    '<><form></form><form></form></>',
+    '<form>{show && <input/>}</form>',
+    '<form><input {...props}/></form>',
+    '<form><input required={flag}/></form>',
+    '<form><div hidden><input/></div></form>',
+    '<form><CustomInput/></form>',
+    '<form><input type="private-input"/></form>',
+    '<form><input></form>',
+  ])
+    assert.throws(() => formMarkup(input));
+});
+
+test('landing and editor profiles pin independent assertions and fail on changed markup', (t) => {
+  const root = workspace(t);
+  const settings = { root, profile: 'invoice', browser: 'chrome' };
+  const app = join(root, '.next', 'server', 'app');
+  mkdirSync(app, { recursive: true });
+  const home = join(app, 'index.html');
+  writeFileSync(
+    home,
+    '<h1 id="landing-title">Different <em>heading</em></h1><label class="invoice-motion-control"><input type="checkbox"/> Pause</label><script>private()</script>',
+  );
+  const { suite } = prepare(settings);
+  assert.doesNotMatch(suite.page, /script|private/);
+  assert.equal(suite.cases[0].steps[0].value, 'Turn your work into an invoice.');
+  writeFileSync(home, '<h1>Missing checkbox</h1>');
+  assert.throws(() => prepare(settings), /INVOICE_MARKUP_CHANGED/);
+  const options = { ...settings, profile: 'editor', bundle: root };
+  const source = join(root, 'invoice-editor.js');
+  writeFileSync(source, 'throw new Error("kept offline")');
+  const editor = prepare(options);
+  const { tasks } = planFor(editor.suite, 'http://127.0.0.1:4173');
+  assert.deepEqual(
+    tasks.map((t) => t.id),
+    ['initial', 'added', 'removed', 'control'],
+  );
+  assert.equal(tasks[2].steps.at(-1).action, 'expectValue');
+  writeFileSync(source, 'changed()');
+  assert.notEqual(prepare(options).digest, editor.digest);
+});
+
+test('approval covers file contents, browser and expected counts before execution', async (t) => {
+  const root = workspace(t);
+  mkdirSync(join(root, 'app'));
+  const file = join(root, options.source);
+  writeFileSync(file, form);
+  const snapshot = prepare({ root, ...options });
+  assert.match(snapshot.digest, /^[a-f0-9]{64}$/);
+  for (const change of [{ browser: 'edge' }, { required: '0' }]) {
+    assert.notEqual(prepare({ root, ...options, ...change }).digest, snapshot.digest);
+  }
+  const args = Object.entries({ root, ...options, approve: snapshot.digest }).flatMap(
+    ([key, value]) => ['--' + key, value],
+  );
+  await assert.rejects(main([...args, '--root', root]), /DUPLICATE_ARGUMENT/);
+  writeFileSync(file, form.replace('private-id', 'another-id'));
+  assert.notEqual(prepare({ root, ...options }).digest, snapshot.digest);
+  await assert.rejects(main(args), /APPROVAL_MISMATCH/);
+});
+
+test('explicit scope rejects links, excessive input, traversal and invalid settings', (t) => {
+  const root = workspace(t);
+  for (const change of [
+    { root: '.' },
+    { root: 'https://example.invalid' },
+    { browser: './chrome' },
+    { profile: 'custom' },
+    { fields: '0' },
+    { fields: '257' },
+    { required: '2' },
+    { source: 'app/../page.tsx' },
+    { source: 'app/.env' },
+    { source: 'app//page.tsx' },
+    { bundle: root },
+  ])
+    assert.throws(() => prepare({ root, ...options, ...change }));
+  const source = join(root, 'source');
+  mkdirSync(source);
+  writeFileSync(join(source, 'page.tsx'), form);
+  symlinkSync(source, join(root, 'app'), process.platform === 'win32' ? 'junction' : 'dir');
+  assert.throws(() => prepare({ root, ...options }), /LINK_DENIED/);
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src', 'page.tsx'), 'x'.repeat(256 * 1024 + 1));
+  assert.throws(() => prepare({ root, ...options, source: 'src/page.tsx' }), /INPUT_LIMIT/);
+});
+
+test('exam snapshot uses one local module and binds changes to its approval', (t) => {
+  const root = workspace(t);
+  const settings = { root, profile: 'exam', browser: 'chrome' };
+  mkdirSync(join(root, 'dist', 'assets'), { recursive: true });
+  const index = join(root, 'dist', 'index.html');
+  const js = join(root, 'dist', 'assets', 'app.js');
+  const html = '<div id="root"></div><script type="module" src="/assets/app.js"></script>';
+  writeFileSync(index, html + '<script src="https://example.invalid/external.js"></script>');
+  writeFileSync(js, 'throw new Error("must not run in Node")');
+  const { suite, digest } = prepare(settings);
+  assert.doesNotMatch(suite.page, /external|example\.invalid/);
+  const plan = planFor(suite, 'http://127.0.0.1:4173');
+  assert.deepEqual(
+    plan.tasks.map((t) => t.assets),
+    [['/bundle.js'], ['/bundle.js']],
+  );
+  assert.ok(plan.tasks.every((t) => t.method === 'GET' && t.required && t.audit));
+  writeFileSync(js, 'other()');
+  assert.notEqual(prepare(settings).digest, digest);
+  writeFileSync(index, html.replace('/assets/', '/assets/../'));
+  assert.throws(() => prepare(settings), /EXAM_MARKUP_CHANGED/);
+});
+
+function hit(target, path = '/', headers = {}, method = 'GET') {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      target + path,
+      {
+        method,
+        headers: { 'user-agent': 'BrewQA/0.1 (local check)', ...headers },
+        agent: false,
+        timeout: 2000,
+      },
+      (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode));
+      },
+    );
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.end();
+  });
+}
+
+test('preview serves only scoped GETs and closes on failure', async () => {
+  let target;
+  const suite = { page: form, route: '/', negative: { path: '/bad' } };
+  await assert.rejects(
+    previewServer(suite, async (origin) => {
+      target = origin;
+      assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+      assert.equal(await hit(origin), 200);
+      assert.equal(await hit(origin, '/bad'), 200);
+      for (const path of ['/bundle.js', '/other', '/?query', '/.env'])
+        assert.equal(await hit(origin, path), 403);
+      for (const headers of [
+        { cookie: 'x' },
+        { authorization: 'x' },
+        { origin: 'https://example.invalid' },
+        { host: 'example.invalid' },
+        { 'user-agent': 'other' },
+      ])
+        assert.equal(await hit(origin, '/', headers), 403);
+      assert.equal(await hit(origin, '/', {}, 'POST'), 403);
+      throw new Error('intentional');
+    }),
+    /intentional/,
+  );
+  await assert.rejects(hit(target), { code: 'ECONNREFUSED' });
+});
+
+test('a failed case counts only for the expected failure reason', () => {
+  const suite = {
+    cases: [{ id: 'baseline', fields: 1, required: 1 }],
+    negative: { code: 'DOM_ISSUES' },
+  };
+  const result = {
+    report: {
+      verdict: 'NOT READY',
+      results: [
+        { id: 'baseline', actualStatus: 200, outcome: 'PASS' },
+        {
+          id: 'control',
+          actualStatus: 200,
+          outcome: 'FAIL',
+          code: 'DOM_ISSUES',
+          issues: [{ code: 'UNLABELED_FIELD', count: 1 }],
+        },
+      ],
+    },
+    forms: {
+      baseline: { fields: [{ form: 1, labeled: true, required: true }], hidden: 0, omitted: 0 },
+    },
+  };
+  assert.equal(verifyResults(suite, result).control, 'DOM_ISSUES');
+  for (const change of [
+    (r) => r.report.results.pop(),
+    (r) => (r.report.results[0].outcome = 'BLOCKED'),
+    (r) => (r.report.results[1].code = 'TEST_TIMEOUT'),
+    (r) => (r.report.results[1].issues[0].code = 'DUPLICATE_ID'),
+    (r) => (r.report.results[1].outcome = 'PASS'),
+    (r) => (r.forms.baseline.omitted = 1),
+    (r) => (r.forms.baseline.fields[0].required = false),
+  ]) {
+    const next = structuredClone(result);
+    change(next);
+    assert.throws(() => verifyResults(suite, next));
+  }
+});

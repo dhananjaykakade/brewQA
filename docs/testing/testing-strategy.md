@@ -6,4 +6,6 @@ For the runner, define the expected outcome before examining observed behavior. 
 
 Compare clean and defective fixture outcomes, report false positives and preserve each retry. A missing browser, cancelled request or unreachable service must remain distinguishable from a failed assertion. Keep retests linked to the previous plan and require renewed approval for meaningful changes.
 
+Use [local project regressions](../../projects/README.md) to check a reviewed build, an invoice editor, a client-side route or an anonymous form structure against a known failure. Keep private inputs out of CI. The [field inventory](form-discovery.md) covers one browser state at a time.
+
 Follow [test levels](test-levels.md), [quality gates](quality-gates.md) and the [measurement protocol](../../benchmarks/README.md).

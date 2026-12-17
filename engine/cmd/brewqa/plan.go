@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
@@ -17,6 +18,7 @@ func planCommand(ctx context.Context, args []string, jsonMode *bool) output {
 	flags.SetOutput(io.Discard)
 	flags.BoolVar(jsonMode, "json", *jsonMode, "print JSON")
 	req := plan.Request{Version: version}
+	var collectForms bool
 	flags.StringVar(&req.Root, "root", "", "approved project directory")
 	flags.StringVar(&req.File, "plan", "", "relative JSON plan path")
 	if out.Command != "plan" {
@@ -26,6 +28,7 @@ func planCommand(ctx context.Context, args []string, jsonMode *bool) output {
 		flags.StringVar(&req.Profile, "profile", "espresso", "test profile")
 		flags.StringVar(&req.Browser, "browser", "", "approve a fresh chrome, chromium or edge process")
 		flags.BoolVar(&req.Save, "save", false, "save local evidence under .brewqa/runs")
+		flags.BoolVar(&collectForms, "forms", false, "list fields on reviewed page audits")
 	}
 	if out.Command == "retest" {
 		flags.StringVar(&req.RetestOf, "run", "", "previous saved run ID")
@@ -48,11 +51,15 @@ func planCommand(ctx context.Context, args []string, jsonMode *bool) output {
 		}
 		return out
 	}
+	if collectForms {
+		req.Forms = make(map[string]browser.FormInventory)
+	}
 	report, err := plan.Run(ctx, req)
 	if err != nil {
 		out.Error = err.Error()
 	} else {
 		out.Report = &report
+		out.Forms = req.Forms
 	}
 	return out
 }
@@ -133,6 +140,50 @@ func (o output) planText() string {
 		if t.Code != "" {
 			fmt.Fprintf(&b, "  %s", t.Code)
 		}
+		if fields, ok := o.Forms[t.ID]; ok {
+			describeFields(&b, fields)
+		}
 	}
 	return b.String()
+}
+
+func describeFields(b *strings.Builder, inventory browser.FormInventory) {
+	fmt.Fprintf(b, "\n  %d visible fields listed, %d hidden or inactive, %d omitted. Current screen only.", len(inventory.Fields), inventory.Hidden, inventory.Omitted)
+	if inventory.Omitted > 0 {
+		b.WriteString("\n  Incomplete inventory. Review the additional controls separately.")
+	}
+	for i, f := range inventory.Fields {
+		group := "Standalone"
+		if f.Form != 0 {
+			group = fmt.Sprintf("Form %d", f.Form)
+		}
+		kind := f.Kind
+		switch kind {
+		case "textarea":
+			kind = "multi-line text"
+		case "select":
+			kind = "selection list"
+		case "tel":
+			kind = "phone number"
+		case "url":
+			kind = "web address"
+		}
+		fmt.Fprintf(b, "\n    %s, field %d, %s", group, i+1, kind)
+		if f.InputMode != "" && f.InputMode != f.Kind {
+			fmt.Fprintf(b, ", %s keyboard", f.InputMode)
+		}
+		for _, hint := range []struct {
+			show bool
+			text string
+		}{
+			{f.Required, "required"}, {f.Disabled, "disabled"}, {f.ReadOnly, "read only"},
+			{f.Multiple, "allows multiple choices"}, {f.Constrained, "has input rules"},
+			{!f.Labeled, "check the missing label"}, {f.Sensitive, "use test data only"},
+			{f.Kind == "custom", "review this control manually"},
+		} {
+			if hint.show {
+				fmt.Fprintf(b, ", %s", hint.text)
+			}
+		}
+	}
 }

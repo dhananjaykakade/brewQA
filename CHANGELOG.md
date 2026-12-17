@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- List visible form fields during [approved CLI audits](docs/testing/form-discovery.md), accept router history initialization at the exact reviewed URL and add [opt-in local regression checks](projects/README.md) with known failure cases.
+
 - Try an expected 404 in the [web examples](apps/web/app/examples/page.tsx) and copy a matching Node.js test. Add a [private package walkthrough](apps/web/app/packages/page.tsx), [contributor guidance](CONTRIBUTING.md) and a [code of conduct](CODE_OF_CONDUCT.md).
 
 - Add [`@brewqa/test`](packages/npm/TESTING.md) as a private, offline dev dependency. Await checks for local HTTP responses, approved plans and targeted retests from JavaScript or TypeScript. Include the CLI and all six native targets in a single archive.

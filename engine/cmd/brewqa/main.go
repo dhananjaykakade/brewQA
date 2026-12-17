@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
 	"github.com/dhananjaykakade/brewQA/engine/internal/buildinfo"
 	"github.com/dhananjaykakade/brewQA/engine/internal/discovery"
 	"github.com/dhananjaykakade/brewQA/engine/internal/doctor"
@@ -49,19 +50,21 @@ For app plans add --profile americano and explicitly approve the required action
 Build and startup also require --node ABSOLUTE_PATH. MCP accepts the same action grants.
 Retest runs selected checks and their prerequisites with the original assertions.
 Screenshots require the reviewed visual task, --allow-screenshots and --save.
+Add --forms to test or retest for a field inventory on approved page audits.
 Use --save to write a new local record under .brewqa/runs/ in the approved root.
 Exit codes: 0 completed, 1 required assertion failed, 2 incomplete or invalid, 3 review.`
 )
 
 type output struct {
-	Version      string               `json:"version"`
-	Command      string               `json:"command"`
-	Error        string               `json:"error,omitempty"`
-	Capabilities *doctor.Capabilities `json:"capabilities,omitempty"`
-	Project      *discovery.Project   `json:"project,omitempty"`
-	Result       *httpcheck.Result    `json:"result,omitempty"`
-	Review       *plan.Review         `json:"review,omitempty"`
-	Report       *evidence.Report     `json:"report,omitempty"`
+	Version      string                           `json:"version"`
+	Command      string                           `json:"command"`
+	Error        string                           `json:"error,omitempty"`
+	Capabilities *doctor.Capabilities             `json:"capabilities,omitempty"`
+	Project      *discovery.Project               `json:"project,omitempty"`
+	Result       *httpcheck.Result                `json:"result,omitempty"`
+	Review       *plan.Review                     `json:"review,omitempty"`
+	Report       *evidence.Report                 `json:"report,omitempty"`
+	Forms        map[string]browser.FormInventory `json:"forms,omitempty"`
 }
 
 func main() {
