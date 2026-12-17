@@ -1,6 +1,18 @@
 # BrewQA on the web
 
-This Next.js App Router site provides an interactive greeting demo, a comparison of two receipt screenshots, local setup instructions and a viewer for saved summaries. The three pages pre-render at build time. The site never starts the CLI, visits the target in a plan or accepts uploaded reports.
+This Next.js App Router site pre-renders seven pages at build time. It never starts the CLI, visits the target in a plan or accepts uploaded reports. See the [design guide](DESIGN.md) for shared layout, typography and interaction choices.
+
+| Page                                            | What to try                                                                             |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------- |
+| [Home](app/page.tsx)                            | Change a sample page check, replay the greeting fix and compare two receipts.           |
+| [Examples](app/examples/page.tsx)               | Copy a Node.js test, review a two-page plan, save a local report and retest a change.   |
+| [Packages](app/packages/page.tsx)               | Verify a trusted private archive and install the test package or the command-line tool. |
+| [Guides](app/docs/page.tsx)                     | Set up a checkout and work through HTTP, browser, API and visual checks.                |
+| [Report viewer](app/reports/page.tsx)           | Inspect a sample or open a summary on this device.                                      |
+| [Contributing](app/contributing/page.tsx)       | Follow the [repository workflow](../../CONTRIBUTING.md) or report a confusing step.     |
+| [Code of conduct](app/code-of-conduct/page.tsx) | Find the [community standards](../../CODE_OF_CONDUCT.md) and reporting options.         |
+
+The page check matches task IDs in the [plan](../../packages/contracts/examples/espresso-dependencies.v1.json) to the [sample report](app/reports/sample.json). Changing the expectation updates only the displayed outcome and code. Review the generated test before running it on your own machine.
 
 ## Dependencies and privacy
 
@@ -12,7 +24,7 @@ The [DM Sans](https://fonts.google.com/specimen/DM+Sans) variable Latin font, ve
 
 ## Local development
 
-Use Node 24 and pnpm 10.15.1. From the repository root run `pnpm install --frozen-lockfile`, then `pnpm dev`. Open [the homepage](http://127.0.0.1:3000). Run `pnpm --filter @brewqa/web test` for summary checks or `pnpm verify` for the whole repository.
+Use Node 24 and pnpm 10.15.1. From the repository root run `pnpm install --frozen-lockfile`, then `pnpm dev`. Open [the homepage](http://127.0.0.1:3000). Run `pnpm --filter @brewqa/web test` for example and summary checks or `pnpm verify` for the whole repository.
 
 Next.js 16.5 generates unused route-handler imports in the development validator for this site with no route handlers. TypeScript excludes that one generated file. Strict checks still cover app code and the production validator.
 
@@ -22,4 +34,4 @@ Import the Git repository and use **apps/web** as the project root. Enable sourc
 
 No environment variables, API tokens, database, browser binaries or Go toolchain are needed. Keep the root workspace pinned to the reviewed pnpm version. Review [Vercel plan eligibility](https://vercel.com/docs/plans/hobby) and usage in the destination team before enabling production. Hobby is for personal non-commercial use. A commercial deployment needs an eligible plan. No hosting entitlement is assumed.
 
-Before promoting a preview, check `/`, `/docs` and `/reports` on a phone and desktop. Open the sample, then try a damaged copy. Inspect the network panel to confirm that selecting a file creates no request. Use only non-sensitive identifiers. Report bytes stay in memory until cleared or the page is closed. The checksum cannot authenticate a source.
+Before promoting a preview, check all seven routes on a phone and desktop. Try both expected responses in `/examples`, copy the code and check the matching assertion. Follow the package and community links. Open the sample report, then try a damaged copy. Inspect the network panel to confirm that selecting a file creates no request. Use only non-sensitive identifiers. Report bytes stay in memory until cleared or the page is closed. The checksum cannot authenticate a source.

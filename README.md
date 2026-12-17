@@ -41,6 +41,8 @@ pnpm dev
 
 Open [the local preview](http://127.0.0.1:3000). Try the simulated greeting check, open [the quickstart](http://127.0.0.1:3000/docs) or view a [saved summary](http://127.0.0.1:3000/reports). The site never executes a plan or uploads reports.
 
+Try [a page check](http://127.0.0.1:3000/examples) with a saved response. Choose a missing page and see when a 404 passes. The [package walkthrough](http://127.0.0.1:3000/packages) shows how to verify the private archive, install it offline and run the same test on your computer.
+
 ## Try the CLI
 
 With the preview running, open a second terminal at the repository root. Only target a local test app you control.
@@ -81,7 +83,7 @@ Run `node fixtures/browser/serve.mjs buggy` from this checkout. The [Americano w
 | [Architecture](docs/architecture/system-overview.md) | Execution boundaries and the architecture decisions           |
 | [Backlog](TODO.md)                                   | Deliverables and acceptance criteria from P0 to P5            |
 
-See [Windows setup](INSTRUCTIONS.md), [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md) and the [change log](CHANGELOG.md).
+See [Windows setup](INSTRUCTIONS.md), [contributing](CONTRIBUTING.md), the [code of conduct](CODE_OF_CONDUCT.md), [security reporting](SECURITY.md) and the [change log](CHANGELOG.md).
 
 ## License
 

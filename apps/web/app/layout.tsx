@@ -1,4 +1,6 @@
 import './styles.css';
+import { repository, source } from './components/links';
+import { Cup } from './components/icons';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { Nav } from './components/nav';
@@ -31,14 +33,29 @@ export default function Layout({ children }: Readonly<{ children: ReactNode }>) 
         <main id="content">{children}</main>
         <footer>
           <div className="shell foot">
-            <Link href="/" className="wordmark">
+            <Link href="/" className="wordmark brand">
+              <Cup />
               BrewQA
             </Link>
-            <Link href="/#demo">Try the demo</Link>
-            <Link href="/docs">Documentation</Link>
-            <Link href="/reports">Report viewer</Link>
-            <a href="https://github.com/dhananjaykakade/brewQA/blob/main/SECURITY.md">Security</a>
-            <a href="https://github.com/dhananjaykakade/brewQA">GitHub</a>
+            <div>
+              <strong>Try BrewQA</strong>
+              <Link href="/#demo">Try the demo</Link>
+              <Link href="/#compare">Visual checks</Link>
+              <Link href="/reports">Report viewer</Link>
+            </div>
+            <div>
+              <strong>Learn</strong>
+              <Link href="/examples">Examples</Link>
+              <Link href="/packages">Packages</Link>
+              <Link href="/docs">Documentation</Link>
+            </div>
+            <div>
+              <strong>Community</strong>
+              <Link href="/contributing">Contributing</Link>
+              <Link href="/code-of-conduct">Code of conduct</Link>
+              <a href={source + 'SECURITY.md'}>Security</a>
+              <a href={repository}>GitHub</a>
+            </div>
           </div>
         </footer>
       </body>
