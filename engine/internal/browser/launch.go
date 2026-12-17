@@ -198,5 +198,7 @@ func withBrowser(ctx context.Context, name string, use func(*client) error) (err
 	if closed != nil {
 		return closed
 	}
-	return use(newClient(ctx, send, receive))
+	c := newClient(ctx, send, receive)
+	c.browserPID = cmd.Process.Pid
+	return use(c)
 }

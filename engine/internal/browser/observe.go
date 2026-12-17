@@ -10,6 +10,7 @@ import (
 // Observation is transient. Raw pixels never enter a report or MCP response.
 type Observation struct {
 	Audit, Capture bool
+	Sample         Sampler `json:"-"`
 	Issues         []visual.Issue
 	PNG            []byte `json:"-"`
 }

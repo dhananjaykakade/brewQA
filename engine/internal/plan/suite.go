@@ -137,11 +137,12 @@ func (p Permissions) Allows(request Permissions) bool {
 }
 
 type execution struct {
-	baselines map[string]*image.RGBA
-	writer    *evidence.Writer
-	app       *lifecycle.Runner
-	session   *httpcheck.Session
-	suite     bool
+	sampleBrowser browser.Sampler
+	baselines     map[string]*image.RGBA
+	writer        *evidence.Writer
+	app           *lifecycle.Runner
+	session       *httpcheck.Session
+	suite         bool
 }
 
 func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, doc Document) (execution, error) {
@@ -190,5 +191,8 @@ func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, 
 	if err != nil {
 		return execution{}, err
 	}
-	return execution{app: app, session: session, suite: doc.SchemaVersion == "1.3" || doc.SchemaVersion == "1.4", baselines: baselines}, nil
+	return execution{
+		app: app, session: session, baselines: baselines, sampleBrowser: req.SampleBrowser,
+		suite: doc.SchemaVersion == "1.3" || doc.SchemaVersion == "1.4",
+	}, nil
 }

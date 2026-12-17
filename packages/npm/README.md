@@ -1,3 +1,32 @@
-# Distribution boundary
+# Private npm launcher
 
-This directory reserves the JavaScript launcher and platform package layout. No packages or install scripts are distributed. The [distribution plan](../../docs/integrations/npm-distribution.md) specifies the binary matrix, expected errors and release checks.
+From the repository root, use Node.js with npm, pnpm and the [Go toolchain](../../INSTRUCTIONS.md). The [packager](../../engine/cmd/pack/main.go) uses the Go standard library. The [launcher](launcher.mjs) uses Node built-ins. Neither requires install scripts.
+
+```sh
+pnpm check:npm
+pnpm package:native
+```
+
+The first command builds and tests a disposable distribution. The second keeps a new build under `packages/npm/dist/` and prints its absolute path. Each build contains six standalone binaries, six platform tarballs, one launcher tarball and `SHA256SUMS`. All generated manifests are private. Keep generated files out of Git.
+
+To check an existing **trusted local build**, run `pnpm check:npm --from "BUILD_DIRECTORY"`. This installs into two disposable directories using npm offline, verifies the installed command and checks the failure when optional dependencies are omitted. It changes a disposable copy of the installed binary to verify tamper rejection. It leaves the original build intact.
+
+## Try the local command
+
+Use an empty test project with a private `package.json`. Pass the two tarballs from the same build to npm. The examples assume BrewQA 0.1.0-dev. Replace `BUILD_DIRECTORY` with the printed directory.
+
+Windows x64 in PowerShell
+
+```powershell
+npm.cmd install --offline --ignore-scripts --no-audit --no-fund --no-save --no-package-lock "BUILD_DIRECTORY\brewqa-0.1.0-dev.tgz" "BUILD_DIRECTORY\brewqa-win32-x64-0.1.0-dev.tgz"
+.\node_modules\.bin\brewqa.cmd --version
+```
+
+Linux x64
+
+```sh
+npm install --offline --ignore-scripts --no-audit --no-fund --no-save --no-package-lock "BUILD_DIRECTORY/brewqa-0.1.0-dev.tgz" "BUILD_DIRECTORY/brewqa-linux-x64-0.1.0-dev.tgz"
+./node_modules/.bin/brewqa --version
+```
+
+For launch errors, tested platforms and outstanding release decisions see [distribution and verification](../../docs/integrations/npm-distribution.md). The local package names are provisional. There is no public installation command.

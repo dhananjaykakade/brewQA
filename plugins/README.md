@@ -21,11 +21,11 @@ Use an absolute path to your own local test project in place of `.`. The generat
 | Host                                                       | File inside the output         | How to use it                                                                                                 | Evidence                                                  |
 | ---------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | [Codex](../docs/integrations/codex.md)                     | `codex/`                       | Add this directory as a local marketplace, then enable BrewQA                                                 | Installed CLI app server tested with a disposable profile |
-| [Claude Code](https://code.claude.com/docs/en/mcp)         | `claude/.mcp.json`             | Merge the brewqa entry under mcpServers in the project's `.mcp.json`. Approve it and inspect `/mcp`           | Generated command tested over stdio                       |
-| [Cursor](https://cursor.com/docs/context/mcp)              | `cursor/.cursor/mcp.json`      | Merge under mcpServers in the project's `.cursor/mcp.json` and enable the server in MCP settings              | Generated command tested over stdio                       |
-| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | `gemini/.gemini/settings.json` | Merge under mcpServers in the project's `.gemini/settings.json`. Keep trust disabled. Check `gemini mcp list` | Generated command tested over stdio                       |
+| [Claude Code](https://code.claude.com/docs/en/mcp)         | `claude/.mcp.json`             | Merge the brewqa entry under mcpServers in the project's `.mcp.json`. Approve it and inspect `/mcp`           | Project approval and connection tested                    |
+| [Cursor](https://docs.grok.com/build/agents-window/mcp)    | `cursor/.cursor/mcp.json`      | Merge under mcpServers in the project's `.cursor/mcp.json` and enable the server in MCP settings              | Grok Build terminal listed ten tools. Desktop unverified. |
+| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | `gemini/.gemini/settings.json` | Merge under mcpServers in the project's `.gemini/settings.json`. Keep tool trust off. Check `gemini mcp list` | Folder trust and connection tested                        |
 
-The three non-Codex clients still need in-app testing. An MCP launch test exercises the exact executable and arguments. It cannot prove a client's discovery, approval prompts or tool selection.
+Review the [compatibility results and test commands](../docs/integrations/host-compatibility.md) before enabling a client. The generator rejects repeated options. A client connection alone grants no permission to run a plan.
 
 ## Try discovery first
 

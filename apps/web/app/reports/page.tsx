@@ -6,7 +6,14 @@ export default function Reports() {
   return (
     <section className="shell reports">
       <h1>Report viewer</h1>
-      <p className="lead">Open a BrewQA summary in this tab. Your file stays on your device.</p>
+      <p className="lead">
+        See which checks passed and what needs attention. Your files stay on this device.
+      </p>
+      <noscript>
+        <p>
+          Enable JavaScript to read a summary here, or open report.html in your saved run folder.
+        </p>
+      </noscript>
       <Viewer />
     </section>
   );
