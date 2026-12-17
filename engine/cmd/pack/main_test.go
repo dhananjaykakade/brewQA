@@ -19,10 +19,14 @@ func TestArchive(t *testing.T) {
 		OS: []string{"linux"}, CPU: []string{"x64"}, Files: []string{"bin/"},
 	}
 	binary := entry{"bin/brewqa", 0755, []byte{0, 1, 255}}
+	files := []entry{binary, {name: "assertions.mjs"}}
 	first, second := filepath.Join(dir, "first.tgz"), filepath.Join(dir, "second.tgz")
 	for _, path := range []string{first, second} {
-		if err := archive(path, pkg, binary); err != nil {
+		if err := archive(path, pkg, files[:1]...); err != nil {
 			t.Fatal(err)
+		}
+		if files[1].name != "assertions.mjs" {
+			t.Fatal("creating one archive overwrote the files for another")
 		}
 	}
 	if err := archive(first, manifest{}); !errors.Is(err, os.ErrExist) {

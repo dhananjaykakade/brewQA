@@ -1,43 +1,20 @@
 /* Hallmark · shape: Workbench · genre: modern-minimal · theme: brand · redesign: full
- * paper: oklch(100% 0 0) · accent: oklch(52% 0.20 258) · display: DM Sans · body: DM Sans · hero: Settled · nav: balanced bar · footer: inline · signature: the blue cup with two links to real checks */
-/* Hallmark · pre-emit critique: P4 H5 E4 S5 R4 V4 · weakest: P, a slogan needs a demonstration so the greeting check leads before setup */
-/* Hallmark · dropped setManual(''), setData(null) · Editing clears the previous result. Closing a report now returns focus to the control that opened it. */
-/* Hallmark · dropped /blob/main/docs/, /blob/main/engine/, /docs#http · Guides link to the verified revision. The page check link is rendered from the questions list. */
+ * paper: oklch(100% 0 0) · accent: oklch(52% 0.20 258) · display: DM Sans · body: DM Sans · hero: Settled (/), Banner (/docs, /examples, /packages, /reports, /contributing, /code-of-conduct) · nav: balanced bar · footer: grouped · signature: the blue cup over an editable page check
+ * axes: white/DM Sans/blue · posture: Settled · contrast: pass · fold: pass · v2.0.0
+ * hero-review: fix · 1 finding · 1 resolved
+ * finish-review: subagent · 3 findings · 3 resolved · gap: none */
+/* Hallmark · pre-emit critique: P5 H4 E5 S5 R4 V5 · weakest: H, give a visitor a real decision beside the first sample outcome before setup */
+/* Hallmark · waive 44c · Banner introductions on reading pages · The package setup, example and community guides continue straight into the next usable step. */
+/* Hallmark · waive 79 · The second article section and the report footer occupy the measured space · Keeping a compact guide introduction puts the first instructions on screen. */
+/* Hallmark · dismissed 77 · The indexed articles have four to nine named sections. The report viewer has a single file task. */
+/* Hallmark · answered F20 · Both selectors and the sample result share a row on desktop. On phones the verdict takes its own line. */
+/* Hallmark · answered F15 · Controls, reading columns and the footer use different gaps to keep related actions together. */
+/* Hallmark · dropped /blob/8d198860c52206272c208e59701f445dae7a062c/ · The source links now follow the reviewed main branch, including the package guide. */
+/* Hallmark · dropped #app, #assistants, #benchmarks, #browser, #http, #install, #start, #visual · Guide now generates these same fragment links for the desktop and mobile indexes. */
+/* Hallmark · dropped https://github.com/dhananjaykakade/brewQA, /blob/main/SECURITY.md · The navigation and footer build these links from the shared repository URL. */
+@import './tokens.css';
 @import './content.css';
-:root {
-  --blue: #1155d1;
-  --sky: #478bf9;
-  --deep: #0a3b9e;
-  --ink: #101d37;
-  --muted: #51607a;
-  --paper: #f3f7ff;
-  --divider: #d9e1ee;
-  --edge: #7586a2;
-  --dot: #c6d7f3;
-  --line: #9ebffa;
-  --white: #fff;
-  --soft: #e6eeff;
-  --good: #097049;
-  --good-paper: #e3f8ef;
-  --bad: #ae3026;
-  --bad-paper: #fff1ef;
-  --warning: #865018;
-  --warning-paper: #fff3d9;
-  --shade: rgb(12 40 100 / 9%);
-  --glow: rgb(12 40 100 / 15%);
-  --display: 'DM Sans', 'Segoe UI', Arial, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-  --motion: cubic-bezier(0.22, 1, 0.36, 1);
-  --gap: clamp(32px, 7vw, 112px);
-  color-scheme: light;
-}
-@font-face {
-  font-family: 'DM Sans';
-  font-style: normal;
-  font-weight: 400 850;
-  font-display: swap;
-  src: url('/dm-sans-latin.woff2') format('woff2');
-}
+@import './check.css';
 *,
 *::before,
 *::after {
@@ -115,6 +92,7 @@ a {
   text-underline-offset: 4px;
 }
 button,
+select,
 input {
   font: inherit;
   color: inherit;
@@ -205,6 +183,7 @@ button:disabled {
 }
 .navigation .brand,
 .foot .wordmark {
+  min-height: 44px;
   gap: 8px;
   font-size: 26px;
   font-weight: 700;
@@ -217,8 +196,7 @@ button:disabled {
   height: 36px;
 }
 .nav-links {
-  gap: 40px;
-  margin-left: 48px;
+  gap: clamp(20px, 2.4vw, 36px);
 }
 .nav-links a,
 .github,
@@ -232,6 +210,12 @@ button:disabled {
 .navigation a:not(.button):hover,
 .foot a:hover {
   color: var(--blue);
+}
+.nav-links a[aria-current] {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 8px;
+  text-decoration-thickness: 2px;
 }
 .nav-actions {
   gap: 28px;
@@ -284,12 +268,12 @@ button:disabled {
   gap: 24px;
   flex-wrap: wrap;
 }
-.hero {
+.welcome {
   display: grid;
   grid-template-columns: 43% minmax(0, 1fr);
   align-items: center;
-  min-height: clamp(580px, calc(86svh - 80px), 790px);
-  padding-block: 48px 64px;
+  min-height: clamp(468px, 55svh, 620px);
+  padding-block: 36px 40px;
   position: relative;
 }
 .intro {
@@ -314,7 +298,7 @@ button:disabled {
   bottom: -0.16em;
   color: var(--sky);
 }
-.hero p {
+.welcome p {
   font-size: clamp(20px, 1.65vw, 24px);
   letter-spacing: -0.02em;
   line-height: 1.5;
@@ -344,7 +328,7 @@ button:disabled {
   display: grid;
   align-items: center;
   width: 100%;
-  aspect-ratio: 1.29;
+  aspect-ratio: 1.46;
 }
 .showpiece::before {
   content: '';
@@ -437,15 +421,31 @@ footer {
   border-top: 1px solid var(--divider);
 }
 .foot {
-  padding-block: 40px;
-  gap: 20px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr 0.8fr;
+  align-items: start;
+  gap: 24px;
+  padding-block: 56px;
+}
+.foot div {
+  display: grid;
+  justify-items: start;
+}
+.foot strong {
+  padding-block: 8px;
 }
 .foot .wordmark {
   margin-right: auto;
 }
 .foot a:not(.wordmark) {
   color: var(--muted);
+  padding-block: 8px;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.foot a:hover {
+  text-decoration: underline;
 }
 summary {
   list-style: none;
@@ -490,23 +490,30 @@ summary:hover {
 .details .text-link {
   font-size: 16px;
 }
+@media (max-width: 1150px) {
+  .github span {
+    display: none;
+  }
+  .nav-links {
+    gap: 20px;
+  }
+  .nav-actions {
+    gap: 16px;
+  }
+}
 @media (max-width: 1080px) {
   .shell {
     width: 90%;
   }
-  .hero {
+  .welcome {
     grid-template-columns: 46% minmax(0, 1fr);
-    min-height: 560px;
+    min-height: 480px;
   }
   .hero h1 {
     font-size: clamp(56px, 7.9vw, 80px);
   }
-  .hero p {
+  .welcome p {
     font-size: 19px;
-  }
-  .nav-links {
-    gap: 24px;
-    margin: 0;
   }
   .hero .button,
   .guide-link {
@@ -514,7 +521,7 @@ summary:hover {
     padding-inline: 12px;
   }
   .showpiece {
-    aspect-ratio: 1.12;
+    aspect-ratio: 1.22;
   }
   .pin {
     font-size: 14px;
@@ -526,11 +533,8 @@ summary:hover {
   .click-pin {
     left: 6%;
   }
-  .nav-actions {
-    gap: 16px;
-  }
 }
-@media (max-width: 840px) {
+@media (max-width: 960px) {
   .navigation {
     height: 68px;
     gap: 12px;
@@ -549,9 +553,6 @@ summary:hover {
     font-size: 15px;
     padding: 12px 16px;
   }
-  .github span {
-    display: none;
-  }
   .menu {
     order: 3;
     display: grid;
@@ -564,6 +565,8 @@ summary:hover {
     display: none;
     position: absolute;
     inset: 100% 0 auto;
+    max-height: calc(100dvh - 68px);
+    overflow-y: auto;
     flex-direction: column;
     align-items: stretch;
     padding: 16px 5% 24px;
@@ -577,16 +580,18 @@ summary:hover {
   .nav-links a {
     border-bottom: 1px solid var(--divider);
   }
-  .hero {
+}
+@media (max-width: 840px) {
+  .welcome {
     grid-template-columns: minmax(0, 1fr);
-    padding-block: 56px 32px;
+    padding-block: 36px 32px;
     text-align: center;
     gap: 12px;
   }
   .hero h1 {
     font-size: clamp(60px, 11vw, 84px);
   }
-  .hero p {
+  .welcome p {
     margin: 28px auto 24px;
     max-width: 36ch;
   }
@@ -608,13 +613,26 @@ summary:hover {
     grid-template-columns: minmax(0, 1fr);
   }
   .foot {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px 20px;
+    grid-template-columns: 1.15fr 1fr 1fr;
+    gap: 16px;
+    padding-block: 36px;
   }
   .foot .wordmark {
     grid-column: 1/-1;
     margin-bottom: 12px;
+  }
+}
+@media (max-width: 600px) {
+  .foot {
+    grid-template-columns: 1fr 1fr;
+  }
+  .foot div:last-child {
+    grid-column: 1/-1;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 16px;
+  }
+  .foot div:last-child strong {
+    grid-column: 1/-1;
   }
 }
 @media (max-width: 480px) {
@@ -624,8 +642,13 @@ summary:hover {
   .hero .actions {
     gap: 12px;
   }
-  .hero p {
+  .welcome {
+    padding-block: 24px 16px;
+    gap: 8px;
+  }
+  .welcome p {
     font-size: 18px;
+    margin-block: 24px 20px;
   }
   .hero .button,
   .guide-link {
@@ -643,12 +666,13 @@ summary:hover {
   }
   .visual-pin {
     right: 0;
+    top: 3%;
   }
   .click-pin {
     left: 0;
   }
   .showpiece {
-    aspect-ratio: 1.24;
+    aspect-ratio: 1.38;
   }
   .actions {
     gap: 12px 20px;
@@ -702,6 +726,7 @@ summary:hover {
   .nav-links {
     display: flex;
     position: static;
+    max-height: none;
     box-shadow: none;
   }
   .navigation {

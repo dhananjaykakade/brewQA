@@ -8,6 +8,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { expectPlan, expectRetest, expectStatus } from './assertions.mjs';
 import { platformFor, targets } from './platforms.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -18,6 +19,53 @@ import { relay } from './launcher.mjs';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { tmpdir } from 'node:os';
+
+test('assertion inputs require explicit scope before trying to start any executable', async () => {
+  const target = 'http://127.0.0.1:3000';
+  for (const input of [
+    undefined,
+    null,
+    [],
+    {},
+    { target, method: 'POST' },
+    { target, path: '/x\0' },
+    { target, expectedStatus: 199 },
+    { target, expectedStatus: 600 },
+    { target, expectedStatus: '200' },
+    { target, signal: {} },
+  ])
+    await assert.rejects(expectStatus(input), TypeError);
+
+  const scope = { target, root: '.', plan: 'checks.json', approve: 'a'.repeat(64) };
+  for (const change of [
+    { root: '' },
+    { plan: undefined },
+    { approve: 'a'.repeat(63) },
+    { profile: 'unknown' },
+    { browser: 'chrome' },
+    { profile: 'americano', browser: 'custom' },
+    { save: 1 },
+    { allowScreenshots: true },
+    { save: true, allowScreenshots: true },
+    { allowBuild: true },
+    { allowAuth: true },
+    { allowStart: true },
+    { only: ['home'] },
+  ])
+    await assert.rejects(expectPlan({ ...scope, ...change }), TypeError);
+  await assert.rejects(expectPlan(Object.create(scope)), TypeError);
+
+  const retest = { ...scope, run: 'b'.repeat(32), only: ['home'] };
+  for (const change of [
+    { run: '' },
+    { run: 'other' },
+    { only: [] },
+    { only: 'home' },
+    { only: ['--save'] },
+    { only: Array(17).fill('home') },
+  ])
+    await assert.rejects(expectRetest({ ...retest, ...change }), TypeError);
+});
 
 test('only six exact platform and architecture pairs select a binary', () => {
   assert.equal(targets.length, 6);
@@ -60,12 +108,12 @@ test('only the declared, matching platform package and reviewed bytes are eligib
   const pkg = { name, version, os: [platform], cpu: [arch] };
   const write = (dir, data) => writeFileSync(join(dir, 'package.json'), JSON.stringify(data));
   mkdirSync(owner, { recursive: true });
-  for (const file of ['launcher.mjs', 'platforms.mjs']) {
+  for (const file of ['launcher.mjs', 'binary.mjs', 'platforms.mjs']) {
     copyFileSync(join(import.meta.dirname, file), join(owner, file));
   }
   write(owner, launcher);
   const entry = join(owner, 'launcher.mjs');
-  const { verifiedBinary } = await import(pathToFileURL(entry));
+  const { verifiedBinary } = await import(pathToFileURL(join(owner, 'binary.mjs')));
   assert.throws(verifiedBinary, /Missing optional dependency/);
   mkdirSync(join(dependency, 'bin'), { recursive: true });
   write(dependency, pkg);
