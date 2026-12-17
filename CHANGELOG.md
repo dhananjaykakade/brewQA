@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add [`@brewqa/test`](packages/npm/TESTING.md) as a private, offline dev dependency. Await checks for local HTTP responses, approved plans and targeted retests from JavaScript or TypeScript. Include the CLI and all six native targets in a single archive.
+
 - Guide visitors through the greeting demo, a receipt screenshot comparison and local setup. Explain report results, page issues and retest coverage. Accept the field order written by the Go runner for saved retests.
 
 - Build [private native packages and an npm launcher](packages/npm/README.md) for Windows, Linux and macOS on x64 and arm64. Verify exact versions, executable hashes and offline installation. Route termination and hangup signals through CLI cancellation.
