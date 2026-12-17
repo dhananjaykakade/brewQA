@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Try an expected 404 in the [web examples](apps/web/app/examples/page.tsx) and copy a matching Node.js test. Add a [private package walkthrough](apps/web/app/packages/page.tsx), [contributor guidance](CONTRIBUTING.md) and a [code of conduct](CODE_OF_CONDUCT.md).
+
 - Add [`@brewqa/test`](packages/npm/TESTING.md) as a private, offline dev dependency. Await checks for local HTTP responses, approved plans and targeted retests from JavaScript or TypeScript. Include the CLI and all six native targets in a single archive.
 
 - Guide visitors through the greeting demo, a receipt screenshot comparison and local setup. Explain report results, page issues and retest coverage. Accept the field order written by the Go runner for saved retests.
