@@ -1,5 +1,8 @@
 package main
 
+// Start here for commands typed into a terminal. For example, brewqa discover lists potential
+// pages, while brewqa test runs the checks the operator approved.
+
 import (
 	"context"
 	"encoding/json"
@@ -25,9 +28,12 @@ import (
 )
 
 const (
-	version           = buildinfo.Version
+	// version uses the same release number as the packaged command.
+	version = buildinfo.Version
+	// inspectionTimeout limits a project inspection to ten seconds.
 	inspectionTimeout = 10 * time.Second
-	usage             = `BrewQA — local web project checks
+	// usage lists commands and the choices a user must supply for each.
+	usage = `BrewQA — local web project checks
 
   brewqa doctor [--root DIR] [--json]
   brewqa discover [--root DIR] [--json]
@@ -55,6 +61,8 @@ Use --save to write a new local record under .brewqa/runs/ in the approved root.
 Exit codes: 0 completed, 1 required assertion failed, 2 incomplete or invalid, 3 review.`
 )
 
+// output holds one answer. A discovery request includes candidate pages, while a completed test
+// includes a report and may include a separate field inventory.
 type output struct {
 	Version      string                           `json:"version"`
 	Command      string                           `json:"command"`
@@ -67,6 +75,8 @@ type output struct {
 	Forms        map[string]browser.FormInventory `json:"forms,omitempty"`
 }
 
+// main starts the command and listens for a request to stop. Pressing Ctrl+C gives running work
+// a chance to close its resources.
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
@@ -74,6 +84,8 @@ func main() {
 	os.Exit(code)
 }
 
+// run routes the request and chooses the exit code used by other tools. A failed required check
+// returns 1, while an unfinished check returns 2.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" ||
 		(len(args) == 2 && (args[1] == "--help" || args[1] == "-h")) {
@@ -140,6 +152,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return emit(stdout, result.text(), code)
 }
 
+// emit writes one reply and preserves the result code. If the destination cannot receive it,
+// the command reports an incomplete result.
 func emit(w io.Writer, s string, code int) int {
 	if _, err := fmt.Fprintln(w, s); err != nil {
 		return 2
@@ -147,6 +161,8 @@ func emit(w io.Writer, s string, code int) int {
 	return code
 }
 
+// execute checks which options apply to the requested operation. For example, espresso accepts
+// a local address and an expected status while discover opens a folder.
 func execute(ctx context.Context, args []string, jsonMode *bool) output {
 	out := output{Version: version, Command: "unknown"}
 	command := args[0]
@@ -210,6 +226,8 @@ func execute(ctx context.Context, args []string, jsonMode *bool) output {
 	return out
 }
 
+// text turns the answer into a readable summary. A failed status check can show expected 200
+// and received 404 without displaying the page body.
 func (o output) text() string {
 	if o.Command == "draft" && o.Review != nil {
 		data, err := json.MarshalIndent(o.Review.Plan, "", "  ")

@@ -1,17 +1,34 @@
+/**
+ * A package is an installable bundle. This guide shows how to check the local archive, install
+ * it for development and try the example tests.
+ *
+ * @see https://nextjs.org/docs/app
+ * @see https://docs.npmjs.com/cli/v11/configuring-npm/package-json
+ */
+
 import { Code } from '../components/copy';
 import { Guide } from '../components/guide';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { source } from '../components/links';
 
+/** Describe the package guide for browsers and search results. */
 export const metadata: Metadata = {
   title: 'Packages',
   description:
     'Verify and install the private @brewqa/test archive, check a local page and troubleshoot failed assertions in Node.js.',
 };
 
+/**
+ * Use the local development archive's exact name in the setup commands so readers can find it
+ * in the build folder.
+ */
 const archive = 'brewqa-test-0.1.0-dev.tgz';
 
+/**
+ * Walk through building, verifying and installing the package, then explain the checks a
+ * project can call.
+ */
 export default function Packages() {
   return (
     <Guide

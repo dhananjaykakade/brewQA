@@ -1,10 +1,14 @@
 package doctor
 
+// Test missing prerequisites without requiring anyone to uninstall software.
+
 import (
 	"slices"
 	"testing"
 )
 
+// TestCapabilityGaps provides a simulated machine where tools are missing. The user should see
+// the missing capabilities in the result.
 func TestCapabilityGaps(t *testing.T) {
 	missing := inspect(func(string) bool { return false })
 	if missing.Browser != "" || missing.Node || !slices.Equal(missing.Warnings, []string{"NODE_MISSING", "BROWSER_MISSING"}) {

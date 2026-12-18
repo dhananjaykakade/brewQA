@@ -1,5 +1,8 @@
 package main
 
+// Before trusting a timing, the tests confirm which browser was selected, which page was served
+// and whether the interaction actually worked.
+
 import (
 	"encoding/json"
 	"net/http"
@@ -11,6 +14,8 @@ import (
 	"testing"
 )
 
+// TestBrowserChoice checks the default run and the allowed browser names. A misspelled choice
+// must fail.
 func TestBrowserChoice(t *testing.T) {
 	if name, ok := browserChoice(nil); name != "" || !ok {
 		t.Fatal("default must stay browser-free")
@@ -30,6 +35,8 @@ func TestBrowserChoice(t *testing.T) {
 	}
 }
 
+// TestBrowserFixture checks the local greeting page and makes sure unrelated requests are
+// turned away.
 func TestBrowserFixture(t *testing.T) {
 	for _, tc := range []struct {
 		method, path string
@@ -45,6 +52,8 @@ func TestBrowserFixture(t *testing.T) {
 	}
 }
 
+// TestApprovedGreeting runs the exact greeting with the browser chosen in BREWQA_TEST_BROWSER.
+// The browser case is skipped when that choice is absent.
 func TestApprovedGreeting(t *testing.T) {
 	name := os.Getenv("BREWQA_TEST_BROWSER")
 	if name == "" || (runtime.GOOS != "windows" && runtime.GOOS != "linux") {

@@ -1,5 +1,7 @@
 package discovery
 
+// Build tiny local projects to check what discovery can promise without starting an app.
+
 import (
 	"context"
 	"errors"
@@ -10,6 +12,8 @@ import (
 	"testing"
 )
 
+// fixture creates a temporary package description and the requested files. A test can model an
+// empty project by supplying no manifest.
 func fixture(t *testing.T, data string, files ...string) *os.Root {
 	t.Helper()
 	dir := t.TempDir()
@@ -39,6 +43,8 @@ func fixture(t *testing.T, data string, files ...string) *os.Root {
 	return root
 }
 
+// TestNextInventory checks how page folders become route candidates. Conflicting framework
+// hints and duplicate routes must remain visible.
 func TestNextInventory(t *testing.T) {
 	root := fixture(t, `{"dependencies":{"next":"16"},"devDependencies":{"vite":"6"},"scripts":{"dev":"discard this","build:ci":"private command","bad\nname":"ignored"}}`,
 		"app/page.tsx", "app/_hidden/page.js", "app/(shop)/products/[id]/page.tsx", "app/health/route.ts",
@@ -60,6 +66,8 @@ func TestNextInventory(t *testing.T) {
 	}
 }
 
+// TestFrameworkHints tries small package descriptions for different frameworks. A dependency on
+// React alone cannot identify every client route.
 func TestFrameworkHints(t *testing.T) {
 	for _, tc := range []struct {
 		deps, name, gap string
@@ -79,6 +87,8 @@ func TestFrameworkHints(t *testing.T) {
 	}
 }
 
+// TestManifestAndLimits checks bad descriptions and the inspection budgets. An unreadable or
+// oversized input must not produce a confident page list.
 func TestManifestAndLimits(t *testing.T) {
 	for _, tc := range []struct {
 		data string

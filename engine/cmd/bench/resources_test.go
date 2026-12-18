@@ -1,5 +1,8 @@
 package main
 
+// These checks use the benchmark worker itself as a known running program. That avoids
+// depending on a particular browser or a fixed memory size.
+
 import (
 	"errors"
 	"math"
@@ -9,6 +12,8 @@ import (
 	"testing"
 )
 
+// TestWorkerResources checks for usable readings on supported systems and an explicit
+// unsupported result elsewhere.
 func TestWorkerResources(t *testing.T) {
 	before, cpuErr := runnerCPU()
 	rss, rssErr := residentBytes(os.Getpid())
@@ -26,6 +31,8 @@ func TestWorkerResources(t *testing.T) {
 	}
 }
 
+// TestResidentBytesRejectsInvalidIDs tries process numbers such as zero and minus one. These
+// must be rejected before the operating system is queried.
 func TestResidentBytesRejectsInvalidIDs(t *testing.T) {
 	invalid := []int{-1, 0}
 	if strconv.IntSize == 64 {

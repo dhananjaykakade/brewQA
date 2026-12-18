@@ -9,7 +9,7 @@
       "kind": "build",
       "command": {
         "entry": "fixtures/app/build.mjs",
-        "sha256": "001cb0e35bbcaf67ea7aa4f6f8f7351d3bd75103a33c7bf7038788dd0c1467f7",
+        "sha256": "f415ff5afebf9cd4b26a043f36353bf53ceccd72e9717a9557c5335921d27371",
         "args": []
       },
       "expect": {
@@ -24,7 +24,7 @@
       "kind": "start",
       "command": {
         "entry": "fixtures/app/server.mjs",
-        "sha256": "fcb0a063c8bc4e50d241c1054a1bae179419cf5fcadff32dfbe42c98f7e78eac",
+        "sha256": "386031c663fae893090b89a8e88290bdc3fd855853aa581137bd6dcbffe568a5",
         "args": []
       },
       "method": "GET",

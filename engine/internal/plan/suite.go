@@ -1,5 +1,8 @@
 package plan
 
+// A suite can combine startup, sign-in, API requests and browser visits. These rules enforce
+// what may happen and in what order.
+
 import (
 	"errors"
 	"flag"
@@ -13,10 +16,14 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/lifecycle"
 )
 
+// apiCall copies the approved request details into the API checker. For example, a named
+// session travels with its own request.
 func (t Task) apiCall() httpcheck.Call {
 	return httpcheck.Call{ID: t.ID, Kind: t.Kind, Method: t.Method, Path: t.Path, Session: t.Session, Cookie: t.Cookie, Body: t.Body, Expect: t.Expect}
 }
 
+// validateSuite checks that the fields match the kind of task. A build command cannot be
+// attached to a page visit.
 func validateSuite(target string, t Task) error {
 	if !strings.HasPrefix(target, "http://") || !httpcheck.Allowed(target, "/") {
 		return errors.New("TARGET_DENIED")
@@ -72,6 +79,8 @@ func validateSuite(target string, t Task) error {
 	return nil
 }
 
+// validateOrder checks prerequisites across the suite. A request that needs a login must
+// explicitly depend on it even if login appears earlier.
 // Every selected retest must pull in the same lifecycle and login prerequisites.
 // The file order alone is never permission to use a session.
 func validateOrder(tasks []Task, order []string) error {
@@ -121,8 +130,12 @@ func validateOrder(tasks []Task, order []string) error {
 	return nil
 }
 
+// Permissions keeps build, startup, authentication, writes and screenshots separate. Allowing
+// one action leaves the other choices unchanged.
 type Permissions struct{ Build, Start, Auth, Write, Screenshots bool }
 
+// Bind exposes these choices as explicit flags and keeps the trusted Node location under the
+// operator's control.
 func (p *Permissions) Bind(flags *flag.FlagSet, node *string) {
 	flags.BoolVar(&p.Screenshots, "allow-screenshots", false, "approve local PNG evidence for the reviewed browser steps")
 	flags.BoolVar(&p.Build, "allow-build", false, "approve the reviewed build")
@@ -132,10 +145,14 @@ func (p *Permissions) Bind(flags *flag.FlagSet, node *string) {
 	flags.StringVar(node, "node", "", "absolute path to trusted Node executable")
 }
 
+// Allows checks each requested capability against the grants. A read-only session cannot run a
+// write just because the plan mentions it.
 func (p Permissions) Allows(request Permissions) bool {
 	return (!request.Screenshots || p.Screenshots) && (!request.Build || p.Build) && (!request.Start || p.Start) && (!request.Auth || p.Auth) && (!request.Write || p.Write)
 }
 
+// execution holds the resources prepared for a single run, including the local app and any
+// approved reference images.
 type execution struct {
 	sampleBrowser browser.Sampler
 	forms         map[string]browser.FormInventory
@@ -146,6 +163,8 @@ type execution struct {
 	suite         bool
 }
 
+// prepare checks the entire selected set before execution. For example, asking for a form list
+// without an audited browser step stops with FORM_AUDIT_REQUIRED.
 func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, doc Document) (execution, error) {
 	var need Permissions
 	hasAudit := false

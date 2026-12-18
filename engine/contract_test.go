@@ -1,5 +1,8 @@
 package engine_test
 
+// The Go runner and the JavaScript validator share example plans. These tests catch changes to
+// what the runner reads, schedules and asks a person to approve.
+
 import (
 	"bytes"
 	"os"
@@ -10,6 +13,8 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
+// TestAmericanoBrowserExample loads the greeting plan, checks its three steps and rejects
+// unsafe changes to the browser instructions.
 func TestAmericanoBrowserExample(t *testing.T) {
 	const name = "packages/contracts/examples/americano-browser.v1.1.json"
 	r, err := plan.Load("..", name)
@@ -39,6 +44,8 @@ func TestAmericanoBrowserExample(t *testing.T) {
 	}
 }
 
+// TestJourneyContract checks the journey plan fingerprint and rejects invalid edits to its
+// interactions.
 func TestJourneyContract(t *testing.T) {
 	const name = "packages/contracts/examples/americano-journey.v1.2.json"
 	review, err := plan.Load("..", name)
@@ -61,6 +68,8 @@ func TestJourneyContract(t *testing.T) {
 	}
 }
 
+// TestEspressoContractExample confirms that the basic home page example still means a required
+// GET expecting 200 within five seconds.
 func TestEspressoContractExample(t *testing.T) {
 	review, err := plan.Load("..", "packages/contracts/examples/espresso-http.v1.json")
 	if err != nil {
@@ -79,6 +88,8 @@ func TestEspressoContractExample(t *testing.T) {
 	}
 }
 
+// TestEspressoDependenciesExample checks that the home page comes before the deliberate
+// missing-page check and that 404 is expected there.
 func TestEspressoDependenciesExample(t *testing.T) {
 	r, err := plan.Load("..", "packages/contracts/examples/espresso-dependencies.v1.json")
 	if err != nil {
@@ -89,14 +100,18 @@ func TestEspressoDependenciesExample(t *testing.T) {
 	}
 }
 
+// TestAppContract protects the fingerprint and order of the eight menu tasks, from compiling
+// the app through confirming sign-out.
 func TestAppContract(t *testing.T) {
 	const name = "packages/contracts/examples/americano-app.v1.3.json"
 	review, err := plan.Load("..", name)
-	if err != nil || review.Hash != "a02be7ae76956df0438ea5ad83152fbb6da092ec52521f87f98496689b25546a" || !slices.Equal(review.Order, []string{"compile", "serve", "anonymous", "signin", "update", "read", "signout", "signed-out"}) {
+	if err != nil || review.Hash != "758778dcf89d9bce2ec530ab4a7be81abd1a7b90ee3ea7cda4489cd355b19c1a" || !slices.Equal(review.Order, []string{"compile", "serve", "anonymous", "signin", "update", "read", "signout", "signed-out"}) {
 		t.Fatal("review app contract and migration notes", review.Hash, err)
 	}
 }
 
+// TestVisualContract checks that the screenshot example still requests both the page audit and
+// the capture.
 func TestVisualContract(t *testing.T) {
 	review, err := plan.Load("..", "packages/contracts/examples/americano-visual.v1.4.json")
 	if err != nil || review.Hash != "1c63c5533126826f26ae52dd3fd9debcca25847e06469d7b64ab4703f6b32fbb" || len(review.Plan.Tasks) != 1 || !review.Plan.Tasks[0].Audit || review.Plan.Tasks[0].Visual.Mode != "capture" {

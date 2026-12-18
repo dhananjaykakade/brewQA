@@ -1,3 +1,10 @@
+/**
+ * A temporary project installs the actual test bundle. These tests exercise it the way a
+ * project owner would, using a small local server with predictable replies.
+ *
+ * @see https://nodejs.org/api/
+ */
+
 // Copied to a disposable npm consumer, with no access to the workspace's modules.
 import { after, before, test } from 'node:test';
 import {
@@ -17,7 +24,14 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { once } from 'node:events';
 
+/**
+ * Count the paths the local server actually receives, making an unintended extra visit visible.
+ */
 const requests = [];
+/**
+ * Provide successful, missing, redirected and interrupted replies. The items page also contains
+ * test text that must stay out of an error.
+ */
 const server = createServer((req, res) => {
   requests.push(req.url);
   if (req.url === '/wait') return;
@@ -32,6 +46,7 @@ const server = createServer((req, res) => {
     .writeHead(req.url === '/redirect' ? 302 : req.url === '/' ? 200 : 404)
     .end('private response');
 });
+/** Keep the address assigned when the server starts so each test uses that exact local port. */
 let target;
 before(async () => {
   server.listen(0, '127.0.0.1');
@@ -43,6 +58,10 @@ after(() => {
   server.closeAllConnections();
 });
 
+/**
+ * Change a disposable copy of the bundled program and check that verification catches the
+ * change before startup.
+ */
 test('refuses changed bytes before starting the bundled runner', async () => {
   const suffix = process.platform === 'win32' ? '.exe' : '';
   const file = process.platform + '-' + process.arch + suffix;
@@ -60,6 +79,9 @@ test('refuses changed bytes before starting the bundled runner', async () => {
   }
 });
 
+/**
+ * Try both JavaScript import styles, then verify that a redirect does not cause a second visit.
+ */
 test('imports from CommonJS and ESM, checks statuses and never follows redirects', async () => {
   assert.equal(createRequire(import.meta.url)('@brewqa/test').expectStatus, expectStatus);
   assert.equal((await expectStatus({ target })).actualStatus, 200);
@@ -76,6 +98,7 @@ test('imports from CommonJS and ESM, checks statuses and never follows redirects
   assert.deepEqual(requests.splice(0), ['/', '/missing', '/redirect', '/private-path']);
 });
 
+/** Pass invalid scope choices and check that the server receives no requests from them. */
 test('rejects unapproved scope before sending a request', async () => {
   for (const change of [
     { target: 'https://example.invalid' },
@@ -90,6 +113,10 @@ test('rejects unapproved scope before sending a request', async () => {
   assert.deepEqual(requests, []);
 });
 
+/**
+ * Stop a waiting request and check that the cancellation message contains no private reason or
+ * command.
+ */
 test('cancels a live check without reflecting the command or abort reason', async () => {
   const controller = new AbortController();
   server.once('request', () => controller.abort('private'));
@@ -99,6 +126,10 @@ test('cancels a live check without reflecting the command or abort reason', asyn
   assert.deepEqual(requests.splice(0), ['/wait']);
 });
 
+/**
+ * Write a sample file with spaces and an ampersand in its name. They must remain ordinary file
+ * name characters.
+ */
 function saveFixture(doc) {
   const plan = 'test & sample.json';
   // Only this synthetic fixture's port varies. Pin the expected bytes independently of disk.
@@ -108,6 +139,10 @@ function saveFixture(doc) {
   return { target, root: process.cwd(), plan, approve, profile: doc.profile };
 }
 
+/**
+ * Build a sample plan whose required flag can change so tests can compare a failure with a
+ * review verdict.
+ */
 function fixture(required = true) {
   const task = {
     id: 'home',
@@ -128,7 +163,15 @@ function fixture(required = true) {
   });
 }
 
+/**
+ * Compare a numeric count in an API reply while keeping the response text private and refusing
+ * write requests.
+ */
 test('checks typed JSON without exposing response bodies or allowing mutations', async () => {
+  /**
+   * Make a one-task plan for a chosen path, method and expected reply so only that combination
+   * changes.
+   */
   function api(path, method, expect) {
     const task = {
       id: 'items',
@@ -174,6 +217,10 @@ test('checks typed JSON without exposing response bodies or allowing mutations',
   assert.deepEqual(requests.splice(0), ['/broken']);
 });
 
+/**
+ * Try missing approval, extra permissions and an edited plan. The runner should stop before
+ * checking the page.
+ */
 test('requires the reviewed hash and rejects extra permissions or a changed plan', async () => {
   const scope = fixture();
   const cli = join('node_modules', '@brewqa', 'test', 'launcher.mjs');
@@ -197,6 +244,10 @@ test('requires the reviewed hash and rejects extra permissions or a changed plan
   assert.equal(existsSync('.brewqa'), false);
 });
 
+/**
+ * Check that a review verdict fails the test and that inherited settings cannot silently save a
+ * report.
+ */
 test('review verdicts fail the test, with saving disabled unless explicitly requested', async () => {
   const options = Object.assign(Object.create({ save: true }), fixture(false));
   await assert.rejects(expectPlan(options), (error) => error.report?.verdict === 'REVIEW');
@@ -204,6 +255,10 @@ test('review verdicts fail the test, with saving disabled unless explicitly requ
   assert.deepEqual(requests.splice(0), ['/', '/missing']);
 });
 
+/**
+ * Start with a failing check, correct the test server's answer and verify that a retest also
+ * runs the prerequisite.
+ */
 test('reports the failing task and retests its prerequisites after a fix', async () => {
   const scope = fixture();
   let run;

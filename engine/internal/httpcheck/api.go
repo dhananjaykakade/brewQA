@@ -1,5 +1,8 @@
 package httpcheck
 
+// An API check asks a local app for data and compares the reply with the plan. A login can
+// supply a temporary sign-in cookie to a later, explicitly linked check.
+
 import (
 	"context"
 	"encoding/json"
@@ -11,10 +14,14 @@ import (
 	"time"
 )
 
+// maxJSONBytes caps the reply at one mebibyte. An oversized response stops the check before any
+// field comparison.
 const maxJSONBytes = 1 << 20
 
 // Session belongs to one serial execution. It never flows into the CLI,
 // MCP response, browser, child process or evidence writer.
+//
+// For example, a second run must sign in again even when the first run passed.
 type Session struct {
 	user, password string
 	cookie         *http.Cookie
@@ -22,6 +29,8 @@ type Session struct {
 	login, origin  string
 }
 
+// NewSession reads a test identity only when sign-in is required. Missing details stop the
+// check before a login request leaves the runner.
 func NewSession(auth bool) (*Session, error) {
 	s := &Session{}
 	if auth {
@@ -34,12 +43,16 @@ func NewSession(auth bool) (*Session, error) {
 	return s, nil
 }
 
+// Call describes a single exchange. A GET for /items might expect a 200 reply with an empty
+// list count.
 type Call struct {
 	ID, Kind, Method, Path, Session, Cookie string
 	Body                                    []Field
 	Expect                                  Expectation
 }
 
+// Valid checks that the method, body and sign-in rules fit together. For example, a GET
+// carrying a body is rejected.
 func (a Call) Valid(target string) bool {
 	if !Allowed(target, a.Path) || !a.Expect.ValidAPI() || !ValidFields(a.Body) {
 		return false
@@ -63,6 +76,8 @@ func (a Call) Valid(target string) bool {
 	return false
 }
 
+// payload builds the outgoing JSON. A login gets its values from the test identity so the plan
+// can stay free of passwords.
 func (s *Session) payload(a Call) ([]byte, error) {
 	if a.Kind == "login" {
 		if s.user == "" || s.password == "" || s.login != "" {
@@ -85,6 +100,8 @@ func (s *Session) payload(a Call) ([]byte, error) {
 	return json.Marshal(body)
 }
 
+// update accepts one matching local cookie at login and checks that logout expires it. A second
+// cookie with the same name is ambiguous.
 func (s *Session) update(a Call, resp *http.Response) string {
 	if a.Kind != "login" && a.Kind != "logout" {
 		return ""
@@ -123,6 +140,8 @@ func (s *Session) update(a Call, resp *http.Response) string {
 	return ""
 }
 
+// Run sends one approved request under a time limit. A step needing an unavailable session
+// stops before it can send anything.
 func (s *Session) Run(ctx context.Context, target string, a Call) (result Result) {
 	started := time.Now()
 	defer func() {

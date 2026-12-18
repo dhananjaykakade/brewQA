@@ -1,10 +1,21 @@
+/**
+ * These helpers let a JavaScript test use the verified local BrewQA runner. For example, a page
+ * returning 404 when 200 was expected causes the test to fail with a short explanation.
+ *
+ * @see https://nodejs.org/api/
+ */
+
 import { execFile } from 'node:child_process';
 import { verifiedBinary } from './binary.mjs';
 
+/** Recognize the 32 hexadecimal characters used to identify a saved run. */
 const runId = /^[0-9a-f]{32}$/;
+/** Accept a short task name such as home-200 when choosing checks to repeat. */
 const identifier = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 
+/** Carry a stable error code and, when available, the details of the failed check or plan. */
 export class BrewQAError extends Error {
+  /** Attach the available check or plan result so the caller can inspect a failure by code. */
   constructor(code, message, details) {
     super(code + ': ' + message);
     this.name = 'BrewQAError';
@@ -13,10 +24,15 @@ export class BrewQAError extends Error {
   }
 }
 
+/** Stop at an invalid option and name the field without displaying its contents. */
 function requireOption(valid, key) {
   if (!valid) throw new TypeError('BrewQA: invalid ' + key + '.');
 }
 
+/**
+ * Accept only the keys allowed by this operation. An inherited save setting cannot turn on
+ * local storage.
+ */
 function options(input, keys) {
   requireOption(input && typeof input === 'object' && !Array.isArray(input), 'options');
   // Never let a permission inherited from a prototype turn into a CLI flag.
@@ -28,6 +44,10 @@ function options(input, keys) {
   return out;
 }
 
+/**
+ * Require bounded, nonempty text with no hidden zero character before passing an argument to
+ * the runner.
+ */
 function string(value, key) {
   requireOption(
     typeof value === 'string' && value.length > 0 && value.length <= 4096 && !value.includes('\0'),
@@ -36,10 +56,18 @@ function string(value, key) {
   return value;
 }
 
+/**
+ * Treat incomplete or inconsistent output as an error. A missing result cannot become a passing
+ * test.
+ */
 function invalidOutput() {
   throw new BrewQAError('INVALID_OUTPUT', 'Expected a complete result from the installed runner.');
 }
 
+/**
+ * Start the verified program with separate arguments and read its reply. A cancelled request
+ * gets a short reason without the command line.
+ */
 async function execute(command, args, signal) {
   if (signal !== undefined) {
     requireOption(signal instanceof AbortSignal, 'signal');
@@ -93,10 +121,15 @@ async function execute(command, args, signal) {
   return { status, output };
 }
 
+/** Accept a short machine-readable reason such as STATUS_MISMATCH. */
 function validCode(code) {
   return typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(code);
 }
 
+/**
+ * Check the shape of one returned result so a missing outcome or invalid duration is caught
+ * before use.
+ */
 function validResult(row) {
   return (
     ['PASS', 'FAIL', 'ERROR', 'BLOCKED'].includes(row?.outcome) &&
@@ -110,6 +143,10 @@ function validResult(row) {
   );
 }
 
+/**
+ * Translate a failure into a brief explanation. For a status mismatch, show the expected and
+ * actual numbers.
+ */
 function describe(row) {
   if (row.code === 'STATUS_MISMATCH')
     return 'Expected HTTP ' + row.expectedStatus + ', received ' + row.actualStatus + '.';
@@ -117,6 +154,10 @@ function describe(row) {
   return 'Check ' + row.outcome.toLowerCase() + '.';
 }
 
+/**
+ * Ask for one local page and compare its reply. Set expectedStatus to 404 to test a
+ * deliberately missing page.
+ */
 export async function expectStatus(input) {
   const {
     target,
@@ -148,6 +189,10 @@ export async function expectStatus(input) {
   return row;
 }
 
+/**
+ * Validate the requested scope and returned report together. A retest also needs a previous run
+ * ID and a selection of tasks.
+ */
 async function checkPlan(command, input) {
   const keys = [
     'root',
@@ -244,10 +289,18 @@ async function checkPlan(command, input) {
   throw new BrewQAError(row?.code ?? 'REVIEW', verdict + '. ' + reason, { report });
 }
 
+/**
+ * Run a full reviewed plan. Only a passing verdict resolves the promise, so a result requiring
+ * review is visible to the test framework.
+ */
 export function expectPlan(input) {
   return checkPlan('test', input);
 }
 
+/**
+ * Run just the selected checks with their prerequisites. The saved run establishes which tasks
+ * can be selected.
+ */
 export function expectRetest(input) {
   return checkPlan('retest', input);
 }

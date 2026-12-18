@@ -1,3 +1,11 @@
+/**
+ * A local install test checks what someone actually receives. It builds or reads trusted
+ * packages, installs them offline in a temporary project and exercises the installed commands.
+ *
+ * @see https://nodejs.org/api/
+ * @see https://docs.npmjs.com/cli/v11/configuring-npm/package-json
+ */
+
 // Only run on artifacts built from trusted, reviewed sources. No registry access.
 import {
   appendFileSync,
@@ -23,13 +31,21 @@ import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 
+/** Select the Windows command and signal checks when running on Windows. */
 const windows = process.platform === 'win32';
+/** Look up the binary package required by this machine. */
 const host = platformFor(process.platform, process.arch);
+/** Find the directory of the Node program running this check. */
 const nodeBin = dirname(process.execPath);
+/** Read package settings, such as the version recorded in the temporary project. */
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
 
 // Invoke npm's JS entry point directly, including on Windows where npm.cmd
 // would require a shell. Support npm bundled with Node and distro packages.
+/**
+ * Locate npm's own JavaScript file so its arguments can be passed directly, including on
+ * Windows.
+ */
 function npmCLI() {
   const locations = windows
     ? [join(nodeBin, 'node_modules'), join(process.env.ProgramFiles, 'nodejs/node_modules')]
@@ -41,6 +57,10 @@ function npmCLI() {
   throw new Error('Install npm alongside Node.js to run the offline installation check.');
 }
 
+/**
+ * Check the complete file list and fingerprints. An extra archive or a missing executable makes
+ * verification fail.
+ */
 function verifyArtifacts(dir) {
   const names = readdirSync(dir);
   const launcher = names.find((name) => /^brewqa-\d+\.\d+\.\d+(-[\w.-]+)?\.tgz$/.test(name));
@@ -71,10 +91,12 @@ function verifyArtifacts(dir) {
   };
 }
 
+/** Compute a file's SHA-256 fingerprint for comparison with the packaging record. */
 function sha256(file) {
   return createHash('sha256').update(readFileSync(file)).digest('hex');
 }
 
+/** Create a disposable npm project and a helper that runs npm within it. */
 function project(cwd, scripts = {}) {
   mkdirSync(cwd);
   writeFileSync(
@@ -93,6 +115,10 @@ function project(cwd, scripts = {}) {
     SystemRoot: process.env.SystemRoot,
     COMSPEC: process.env.COMSPEC,
   };
+  /**
+   * Run one offline npm command with installation scripts disabled. This check should work
+   * without a registry.
+   */
   function npm(command, ...args) {
     execFileSync(
       process.execPath,
@@ -124,6 +150,10 @@ function project(cwd, scripts = {}) {
   return { env, npm };
 }
 
+/**
+ * Install the test dependency, run the consumer examples and verify a production-only install
+ * leaves it out.
+ */
 function checkDevPackage(root, files) {
   const cwd = join(root, 'consumer with spaces');
   const { env, npm } = project(cwd, { test: 'node --test consumer.mjs' });
@@ -174,6 +204,10 @@ function checkDevPackage(root, files) {
   assert.equal(existsSync(dir), false);
 }
 
+/**
+ * Install the launcher with or without its optional native package. The missing-package case
+ * must explain how to fix the installation.
+ */
 function install(root, files, omit) {
   const cwd = join(root, omit ? 'omitted' : 'clean install');
   const { env, npm } = project(cwd);
@@ -204,6 +238,10 @@ function install(root, files, omit) {
     encoding: 'utf8',
     maxBuffer: 256 * 1024,
   };
+  /**
+   * Run the installed entry point and compare the exit status, including cases expected to
+   * fail.
+   */
   function invoke(args, status, input) {
     const result = spawnSync(process.execPath, [entry, ...args], { ...options, input });
     assert.ifError(result.error);
@@ -261,6 +299,10 @@ function install(root, files, omit) {
   return { entry, options, app, request };
 }
 
+/**
+ * Open an assistant connection, then check it can shut down even while its input pipe remains
+ * open.
+ */
 async function checkIdleMCP({ entry, options, app, request }) {
   const child = spawn(process.execPath, [entry, 'mcp', '--root', app], options);
   const lines = createInterface({ input: child.stdout });
@@ -283,6 +325,10 @@ async function checkIdleMCP({ entry, options, app, request }) {
 
 // Signal the launcher only after a real, in-flight loopback request. Distinguish
 // cancellation by the Go process from a timeout or killing the wrapper alone.
+/**
+ * Wait until the local test request arrives before simulating interruption. A normal
+ * missing-page result and a cancellation must differ.
+ */
 async function checkHTTP({ entry, options }, signal) {
   const server = createServer();
   server.listen(0, '127.0.0.1');
@@ -314,9 +360,14 @@ async function checkHTTP({ entry, options }, signal) {
   }
 }
 
+/** Accept only an optional directory containing a previously reviewed build. */
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 2 || args[0] !== '--from'))
   throw new Error('Expected --from TRUSTED_BUILD_DIRECTORY');
+/**
+ * Keep packages, caches and disposable projects in one temporary folder so they can be removed
+ * together.
+ */
 const temp = mkdtempSync(join(tmpdir(), 'brewqa-npm-'));
 try {
   const dir = args.length ? resolve(args[1]) : join(temp, 'artifacts');

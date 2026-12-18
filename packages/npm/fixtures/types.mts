@@ -1,10 +1,25 @@
+/**
+ * This file is compiled as a teaching example for TypeScript. Lines marked @ts-expect-error
+ * must be rejected by the compiler, so a missing safety requirement would break the test.
+ *
+ * @see https://www.typescriptlang.org/docs/
+ */
+
 import { BrewQAError, expectPlan, expectRetest, expectStatus } from '@brewqa/test';
 import type { PlanOptions, Report } from '@brewqa/test';
 
+/** Use an explicit local address in every example. */
 const target = 'http://127.0.0.1:3000';
+/** A successful single-page check guarantees a numeric status. */
 const status: number = (await expectStatus({ target })).actualStatus;
+/**
+ * Describe the minimum review details. The repeated letter is a placeholder for type checking
+ * only.
+ */
 const options: PlanOptions = { root: '.', plan: 'checks.json', target, approve: 'a'.repeat(64) };
+/** Ask to save the result so the compiler knows a run ID will be available. */
 const report = await expectPlan({ ...options, save: true });
+/** Use that ID to repeat the home check. The new run is unsaved, so its own ID is optional. */
 const retest: Report = await expectRetest({ ...options, run: report.runId, only: ['home'] });
 // @ts-expect-error An unsaved run has no guaranteed ID.
 await expectRetest({ ...options, run: retest.runId, only: ['home'] });

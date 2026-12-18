@@ -1,7 +1,17 @@
+/**
+ * ESLint checks the source files for common mistakes, such as an unused variable in a test.
+ * Generated build folders and local evidence are excluded.
+ *
+ * @see https://eslint.org/docs/latest/use/configure/configuration-files
+ * @see https://typescript-eslint.io/getting-started/
+ * @see https://github.com/sindresorhus/globals
+ */
+
 import globals from 'globals';
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
+/** Apply the TypeScript checks to typed files, including the web pages ending in .tsx. */
 const tsFiles = ['**/*.{ts,tsx,cts,mts}'];
 
 export default [

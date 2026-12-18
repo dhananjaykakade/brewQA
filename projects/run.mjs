@@ -1,3 +1,12 @@
+/**
+ * Run a small rehearsal against a local project. First inspect the proposed actions and their
+ * fingerprint. Only a matching approval can start the browser. For example, the invoice check
+ * compares the line count before and after adding an item.
+ *
+ * @see https://nodejs.org/api/http.html
+ * @see https://nodejs.org/api/child_process.html
+ */
+
 import { check, planFor, prepare } from './snapshots.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
@@ -8,9 +17,21 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 
+/**
+ * Wait for a tool to finish without building a shell command. A folder with spaces remains one
+ * argument.
+ */
 const command = promisify(execFile);
+/**
+ * Keep a stalled tool or an oversized response from tying up the machine. A normal CLI call
+ * gets 45 seconds and at most one megabyte of output.
+ */
 const limits = { encoding: 'utf8', windowsHide: true, timeout: 45000, maxBuffer: 1 << 20 };
 
+/**
+ * Open a temporary server on this computer for just the reviewed pages and optional script. A
+ * request for a different file is denied. Always close the server, even after a failed check.
+ */
 export async function previewServer(suite, run) {
   const pages = new Map([
     [suite.route, suite.page],
@@ -52,6 +73,11 @@ export async function previewServer(suite, run) {
   }
 }
 
+/**
+ * Compare the observed results to both sides of the test. If adding an invoice line gives 32
+ * fields, the correct check should pass and a deliberately wrong line count must fail at the
+ * expected step.
+ */
 export function verifyResults(suite, { report, forms }) {
   check(report.results.length === suite.cases.length + 1, 'MISSING_CASE');
   const counts = {};
@@ -99,6 +125,11 @@ export function verifyResults(suite, { report, forms }) {
   return { counts, control: control.code };
 }
 
+/**
+ * Build BrewQA in a temporary folder and verify that the selected app matches the expected
+ * project. For example, the exam check needs a discoverable error page before a browser can
+ * open it.
+ */
 async function runProfile({ dir, suite }, browser) {
   const work = mkdtempSync(join(tmpdir(), 'brewqa-project-'));
   try {
@@ -108,6 +139,10 @@ async function runProfile({ dir, suite }, browser) {
       cwd: fileURLToPath(new URL('../engine/', import.meta.url)),
       timeout: 180000,
     });
+    /**
+     * Run the local checker and read its structured answer. The deliberate failure should
+     * return exit code 1. A startup error is a different outcome.
+     */
     const invoke = async (args, expected = 0) => {
       let result;
       try {
@@ -163,6 +198,10 @@ async function runProfile({ dir, suite }, browser) {
   }
 }
 
+/**
+ * Read one set of options and show a preview unless permission matches it. Changing the
+ * selected browser after preview requires another review.
+ */
 export async function main(args) {
   const options = Object.fromEntries(
     ['profile', 'root', 'browser', 'source', 'fields', 'required', 'bundle', 'approve'].map(

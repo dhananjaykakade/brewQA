@@ -1,8 +1,20 @@
 'use client';
 
+/**
+ * A report can refer to a screenshot by its fingerprint. The reader chooses the matching local
+ * picture to see it alongside the reported issue.
+ *
+ * @see https://react.dev/reference/react
+ * @see https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API
+ */
+
 import { readScreenshot, type Summary } from './summary';
 import { useEffect, useRef, useState } from 'react';
 
+/**
+ * Explain each recognized issue in ordinary language and suggest a next step. For example, give
+ * a nameless field a descriptive label.
+ */
 const help = {
   DUPLICATE_ID: 'Repeated IDs. Give each element a unique ID so labels point to the right control.',
   MISSING_IMAGE_ALT:
@@ -15,6 +27,10 @@ const help = {
     'Content runs off the side of the screen. Check wide elements and long text.',
 };
 
+/**
+ * Show the local file picker and preview for one screenshot or difference map, then release the
+ * preview when it is no longer needed.
+ */
 function Shot({ digest, kind, id }: { digest: string; kind: 'shot' | 'diff'; id: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [image, setImage] = useState('');
@@ -34,6 +50,10 @@ function Shot({ digest, kind, id }: { digest: string; kind: 'shot' | 'diff'; id:
       mounted.current = false;
     };
   }, []);
+  /**
+   * Validate the selected file against the report before displaying it. A picture from another
+   * run with different bytes is rejected.
+   */
   async function choose(file: File) {
     setBusy(true);
     setError(false);
@@ -111,6 +131,10 @@ function Shot({ digest, kind, id }: { digest: string; kind: 'shot' | 'diff'; id:
   );
 }
 
+/**
+ * Show findings and available image choices next to the affected tasks so the reader can
+ * investigate a particular check.
+ */
 export function Evidence({ rows }: { rows: Summary['report']['results'] }) {
   return rows
     .filter((row) => row.capture || row.issues || (row.audit && row.outcome === 'PASS'))

@@ -1,5 +1,9 @@
 package main
 
+// A very quick step can finish between ordinary Windows clock updates. The performance counter
+// provides a finer measurement for that case.
+// See https://learn.microsoft.com/en-us/windows/win32/api/profileapi/nf-profileapi-queryperformancecounter
+
 import (
 	"syscall"
 	"unsafe"
@@ -13,6 +17,8 @@ var (
 	frequency = readCounter(kernel32.NewProc("QueryPerformanceFrequency"))
 )
 
+// readCounter asks Windows for a tick count or the number of ticks per second. Zero signals
+// that the reading failed.
 func readCounter(proc *syscall.LazyProc) int64 {
 	var value int64
 	// Both APIs synchronously fill a single caller-owned LARGE_INTEGER.
@@ -22,6 +28,8 @@ func readCounter(proc *syscall.LazyProc) int64 {
 	return value
 }
 
+// startTimer converts the change in ticks to nanoseconds. A missing or backwards reading
+// produces zero so the benchmark can reject it.
 func startTimer() func() int64 {
 	start := readCounter(counter)
 	return func() int64 {

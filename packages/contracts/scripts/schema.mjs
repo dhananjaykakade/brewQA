@@ -1,3 +1,11 @@
+/**
+ * The contracts package describes the fields a plan may contain. This build step checks each
+ * sample with two validators so tools reading the exported rules can agree with BrewQA.
+ *
+ * @see https://zod.dev/json-schema
+ * @see https://ajv.js.org/json-schema.html
+ */
+
 import {
   browserPlanSchema,
   journeyPlanSchema,
@@ -9,6 +17,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import Ajv from 'ajv';
 import { z } from 'zod';
 
+/**
+ * Convert one set of Zod rules to JSON Schema and check its examples with both Zod and Ajv.
+ * With --check, perform the comparisons without writing schema files.
+ */
 function validateExamples(source, name, examples) {
   const schema = z.toJSONSchema(source, { target: 'draft-7' });
   const validate = new Ajv({ strict: true }).compile(schema);

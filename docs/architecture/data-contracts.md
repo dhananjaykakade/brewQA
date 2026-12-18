@@ -45,6 +45,8 @@ The [application example](../../packages/contracts/examples/americano-app.v1.3.j
 
 Versions 1.0 through 1.2 keep their original normalized field order and approval hashes. To migrate an HTTP task, change its kind to `api`, use profile `americano` and set version `1.3`. Replace any redirect expectation with a direct endpoint check. Browser tasks retain version 1.2 actions. Explicitly add any approved lifecycle and session prerequisites. Review and authorize the new plan and perform a fresh full run. Changing a script means reviewing the script, replacing its entry hash, previewing again and approving the changed plan.
 
+The documented 1.3 menu example has new fingerprints for its build and server files. Comments count toward the file fingerprint. If you used an earlier copy, review the two files and the matching example together, preview again and approve a fresh full run. The schema and the eight expected results are unchanged. Other plans that use unchanged files keep their existing fingerprints.
+
 Version 1.3 plans extend summary schema 1 with `kind` on each result. For builds the expected exit is always zero. Build rows omit HTTP statuses and include `exitCode` when the process exited. All other rows retain `expectedStatus`. Old readers that require an HTTP status for every task must be upgraded to open these summaries. The new viewer and CLI retain the previous summary encoding for older plans. Retests include dependencies and reauthenticate from scratch. No credential, cookie, response body, command arguments or child output is part of the evidence.
 
 ## Visual browser tasks in 1.4

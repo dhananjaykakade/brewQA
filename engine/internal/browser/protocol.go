@@ -1,5 +1,9 @@
 package browser
 
+// A browser can ask for an image while BrewQA is waiting for a command to finish. This code
+// keeps both conversations moving and matches replies to their requests.
+// See https://chromedevtools.github.io/devtools-protocol/
+
 import (
 	"bufio"
 	"bytes"
@@ -9,10 +13,16 @@ import (
 	"io"
 )
 
+// errProtocol is the safe result for an unreadable or inconsistent browser reply. The original
+// message stays private.
 var errProtocol = errors.New("BROWSER_PROTOCOL")
 
+// params holds named settings for a fixed browser command. An example is the width and height
+// of a screenshot.
 type params map[string]any // Named CDP parameters, encoded as JSON only at the transport boundary.
 
+// message represents one browser reply or event. A reply carries the number of the command it
+// answers.
 type message struct {
 	ID      int             `json:"id"`
 	Session string          `json:"sessionId"`
@@ -22,6 +32,8 @@ type message struct {
 	Error   json.RawMessage `json:"error"`
 }
 
+// client keeps track of the connection, active page and outstanding commands for one owned
+// browser.
 type client struct {
 	ctx          context.Context
 	browserPID   int
@@ -34,6 +46,8 @@ type client struct {
 	onEvent      func(message) error
 }
 
+// newClient opens the reader and writer for one run with a bounded reply size. A requested
+// image can be larger than an ordinary event.
 func newClient(ctx context.Context, out io.Writer, in io.Reader) *client {
 	scanner := bufio.NewScanner(in)
 	// The only larger response permitted below is the requested base64 PNG.
@@ -50,6 +64,8 @@ func newClient(ctx context.Context, out io.Writer, in io.Reader) *client {
 	return &client{ctx: ctx, out: out, in: scanner}
 }
 
+// send numbers an outgoing command and sends it on the private channel. Browser-wide questions
+// such as the version need no page selection.
 func (c *client) send(method string, fields params) error {
 	if err := c.ctx.Err(); err != nil {
 		return err
@@ -74,6 +90,8 @@ func (c *client) send(method string, fields params) error {
 	return nil
 }
 
+// next reads a single bounded message and handles any incoming page event. An image request can
+// be answered while a page is loading.
 // Serialize commands, but service paused requests while waiting for a reply.
 // Event payloads and raw protocol errors must never reach a report.
 func (c *client) next() (message, error) {
@@ -91,6 +109,8 @@ func (c *client) next() (message, error) {
 	return m, nil
 }
 
+// call waits for the reply with the matching command number. An unrelated event cannot count as
+// proof that a click succeeded.
 func (c *client) call(method string, fields params, reply any) error {
 	if err := c.send(method, fields); err != nil {
 		return err

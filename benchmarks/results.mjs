@@ -1,7 +1,23 @@
+/**
+ * The benchmark measures five fresh starts and twenty follow-up trials. Failed attempts stay
+ * visible alongside the timings of successful attempts.
+ */
+
+/** Start five separate groups so the first trial in each can be compared. */
 export const batches = 5;
+/** Make five attempts per group. Only its first attempt is classified as cold. */
 export const trialsPerBatch = 5;
+/**
+ * Collect time spent on discovery, first result, the full suite and reporting, plus bytes
+ * allocated.
+ */
 const metrics = ['discoveryNs', 'firstResultNs', 'suiteNs', 'reportNs', 'allocatedBytes'];
+/** Keep only recognized failure reasons for the basic measurements. */
 const failures = ['DISCOVERY_FAILED', 'SUITE_FAILED', 'REPORT_FAILED', 'CANCELLED'];
+/**
+ * Add browser measurements for processor time, resident memory and the number of child
+ * processes.
+ */
 const resources = [
   'runnerCpuNs',
   'runnerRssBytes',
@@ -11,10 +27,19 @@ const resources = [
   'childrenRssBytes',
   'childCount',
 ];
+/** Combine the basic and browser measurements so the same summary rules apply to both. */
 const browserMetrics = [...metrics, ...resources];
+/** Recognize browser-specific interruptions, such as a missing browser. */
 const browserFailures = [...failures, 'RESOURCE_FAILED', 'BROWSER_MISSING'];
+/**
+ * Accept bounded browser version strings so a change of software can be detected between
+ * batches.
+ */
 const version = /^(?:Chrome|Chromium|HeadlessChrome|Edg)\/\d{1,6}(?:\.\d{1,6}){3}$/;
 
+/**
+ * Use the basic test by default. Accept an explicit supported browser such as --browser chrome.
+ */
 export function parseBrowser(args) {
   if (args.length === 0) return null;
   if (
@@ -28,6 +53,10 @@ export function parseBrowser(args) {
 }
 
 // Keep only known measurements. Never copy subprocess diagnostics into the report.
+/**
+ * Check five readings and keep only known fields. A first result cannot arrive later than
+ * completion of its whole suite.
+ */
 export function readBatch(raw, browser, previousVersion) {
   let data;
   try {
@@ -77,17 +106,30 @@ export function readBatch(raw, browser, previousVersion) {
   return batch;
 }
 
+/** Sort successful readings and report the midpoint and the value at the 95th percentile. */
 function percentiles(values) {
   values.sort((a, b) => a - b);
+  /**
+   * Pick the nearest rank by rounding up. In five ordered readings the middle value is the
+   * third one.
+   */
   const rank = (p) => values[Math.ceil((p * values.length) / 100) - 1] ?? null;
   return { count: values.length, p50: rank(50), p95: rank(95) };
 }
 
 // Startup and the Go suite are independent. A failure in one does not
 // invalidate the other. Exclude incomplete suites from all suite metrics.
+/**
+ * Count failed attempts alongside valid timings. A startup measurement can succeed even when a
+ * later page check fails.
+ */
 export function summarize(rows, browser) {
   const started = rows.filter((row) => !row.startupError);
   const completed = rows.filter((row) => !row.error);
+  /**
+   * Detect a mixture of successes and failures, such as four working startups and one failed
+   * startup.
+   */
   const mixed = (n) => n > 0 && n < rows.length;
   return {
     attempts: rows.length,
@@ -104,6 +146,10 @@ export function summarize(rows, browser) {
   };
 }
 
+/**
+ * Separate each group's first attempt from the remaining attempts. A failed first attempt still
+ * counts as cold.
+ */
 export function aggregate(series, browser) {
   if (series.length !== batches || series.some((group) => group.length !== trialsPerBatch)) {
     throw new Error('Incomplete benchmark series');

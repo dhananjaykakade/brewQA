@@ -1,3 +1,8 @@
+/*
+ * The demo, guides and report viewer share these rules. For example, a reader sees the current
+ * demo step highlighted and can expand the guide index on a narrow screen.
+ */
+
 /* The same three steps drive the demo and the example plan. */
 .step-label {
   margin-top: 28px;

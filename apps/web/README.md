@@ -7,7 +7,7 @@ This Next.js App Router site pre-renders seven pages at build time. It never sta
 | [Home](app/page.tsx)                            | Change a sample page check, replay the greeting fix and compare two receipts.           |
 | [Examples](app/examples/page.tsx)               | Copy a Node.js test, review a two-page plan, save a local report and retest a change.   |
 | [Packages](app/packages/page.tsx)               | Verify a trusted private archive and install the test package or the command-line tool. |
-| [Guides](app/docs/page.tsx)                     | Set up a checkout and work through HTTP, browser, API and visual checks.                |
+| [Guides](app/docs/page.tsx)                     | Set up a checkout and try page, form, browser, API and visual checks.                   |
 | [Report viewer](app/reports/page.tsx)           | Inspect a sample or open a summary on this device.                                      |
 | [Contributing](app/contributing/page.tsx)       | Follow the [repository workflow](../../CONTRIBUTING.md) or report a confusing step.     |
 | [Code of conduct](app/code-of-conduct/page.tsx) | Find the [community standards](../../CODE_OF_CONDUCT.md) and reporting options.         |

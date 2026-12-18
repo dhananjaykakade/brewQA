@@ -1,5 +1,7 @@
 package main
 
+// Use a disposable café app to test startup, login, checks and cleanup together.
+
 import (
 	"bytes"
 	"crypto/rand"
@@ -12,6 +14,8 @@ import (
 	"testing"
 )
 
+// appFixture copies the example app and prepares a reviewed plan in a temporary directory. The
+// test can build a menu there without editing the original.
 func appFixture(t *testing.T) (string, string, []string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -32,6 +36,7 @@ func appFixture(t *testing.T) (string, string, []string) {
 		t.Fatal(err)
 	}
 	target := "http://" + address
+	// Copy one sample file so test writes stay inside the temporary workspace.
 	copyFixture := func(from, to string) {
 		data, err := os.ReadFile(filepath.Join("../../..", from))
 		if err != nil {
@@ -62,6 +67,8 @@ func appFixture(t *testing.T) (string, string, []string) {
 	return dir, address, args
 }
 
+// TestAppLifecycleAndRetest checks the complete journey and a repeat visit. A retest must still
+// set up the app it needs.
 func TestAppLifecycleAndRetest(t *testing.T) {
 	dir, address, args := appFixture(t)
 	for _, missing := range []string{"--allow-build", "--allow-start", "--allow-auth", "--allow-write"} {
@@ -116,6 +123,8 @@ func TestAppLifecycleAndRetest(t *testing.T) {
 	}
 }
 
+// TestAppRejectionsAndCleanup checks denied actions and cleanup. A request to build the app
+// without permission must stop before the build runs.
 func TestAppRejectionsAndCleanup(t *testing.T) {
 	dir, address, args := appFixture(t)
 	app := filepath.Join(dir, "fixtures", "app")

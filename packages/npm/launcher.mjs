@@ -1,4 +1,11 @@
 #!/usr/bin/env node
+/**
+ * This command passes arguments to the checked native BrewQA program. Importing the module
+ * alone leaves the program stopped.
+ *
+ * @see https://nodejs.org/api/
+ */
+
 import { constants } from 'node:os';
 import { isAbsolute } from 'node:path';
 import { once } from 'node:events';
@@ -6,8 +13,16 @@ import { realpathSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { verifiedBinary } from './binary.mjs';
 
+/**
+ * Forward stop requests while the child runs, then pass its exit result back to the calling
+ * terminal.
+ */
 export async function relay(child, parent = process) {
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+  /**
+   * Send a signal such as Ctrl+C to the running child and remove the listener when the child
+   * exits.
+   */
   const forward = (signal) => child.kill(signal);
   for (const signal of signals) parent.on(signal, forward);
   const [code, signal] = await once(child, 'exit').finally(() => {

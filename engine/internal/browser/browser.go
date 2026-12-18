@@ -1,5 +1,8 @@
 package browser
 
+// Browser checks use a new temporary session for each task. A passed greeting cannot leave a
+// signed-in profile for the next test.
+
 import (
 	"context"
 	"errors"
@@ -10,26 +13,40 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
 )
 
+// Step describes a single action or expectation. For example, fill the name box with Sam and
+// then check for the greeting.
 type Step struct {
-	Action string  `json:"action"`
-	TestID string  `json:"testId"`
-	Value  *string `json:"value,omitempty"`
+	// Action chooses what to do, for example fill, click or expectText.
+	Action string `json:"action"`
+	// TestID matches a control marked by the page, such as data-testid="name".
+	TestID string `json:"testId"`
+	// Value holds the text to enter or compare. Clicking a button needs no value.
+	Value *string `json:"value,omitempty"`
 }
 
 var (
-	testID  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+	// testID accepts simple names like order-total for locating controls.
+	testID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+	// literal limits typed and expected text to 128 printable characters.
 	literal = regexp.MustCompile(`^[ -~]{1,128}$`)
 )
 
+// Supported recognizes the browser names Chrome, Chromium and Edge in lowercase. A file path is
+// never accepted as a browser name.
 func Supported(name string) bool {
 	return name == "chrome" || name == "chromium" || name == "edge"
 }
 
 // Valid rejects unknown actions, missing assertions and ambiguous asset scopes.
+//
+// For example, a click alone cannot show that an order was accepted. The plan must specify an
+// observable outcome.
 func Valid(target, route string, assets []string, steps []Step) bool {
 	return ValidScope(target, route, assets, steps, false)
 }
 
+// ValidScope checks the exact page, extra files and steps allowed in one visit. A page audit
+// can stand on its own even when no button needs pressing.
 // An explicit final page audit or screenshot can run without an interaction.
 func ValidScope(target, route string, assets []string, steps []Step, observe bool) bool {
 	if !httpcheck.Allowed(target, route) || len(assets) > 16 || len(steps) == 0 && !observe || len(steps) > 12 || len(steps) > 0 && !assertion(steps[len(steps)-1].Action) {
@@ -72,6 +89,8 @@ func ValidScope(target, route string, assets []string, steps []Step, observe boo
 	return true
 }
 
+// assertion identifies a step that verifies an outcome. Checking whether a box is selected
+// qualifies, while clicking the box does not.
 func assertion(action string) bool {
 	switch action {
 	case "expectText", "expectVisible", "expectChecked", "expectValue":
@@ -81,6 +100,9 @@ func assertion(action string) bool {
 }
 
 // ValidLegacy preserves the 1.1 action vocabulary and review hashes.
+//
+// A checklist written for version 1.1 cannot silently gain a newer action such as following a
+// link.
 func ValidLegacy(steps []Step) bool {
 	for _, s := range steps {
 		switch s.Action {
@@ -92,17 +114,25 @@ func ValidLegacy(steps []Step) bool {
 	return true
 }
 
+// problem pairs a result with a short reason. A missing element can be reported without
+// revealing any text from the page.
 // Only fixed codes cross the boundary. Raw protocol messages can contain
 // document contents, typed input, browser profile paths and console logs.
 type problem struct{ outcome, code string }
 
+// Error returns only the safe reason code. This keeps browser messages out of the terminal.
 func (p problem) Error() string { return p.code }
 
 // Run returns a sanitized result and the one-based failing step, if any.
 // Each task gets a new process, including when a prior result is retested.
+//
+// If the third step fails, the result points to step 3 so the reviewer can find it in the plan.
 func Run(parent context.Context, name, target, route string, assets []string, steps []Step) (result httpcheck.Result, failedStep int) {
 	return Observe(parent, name, target, route, assets, steps, nil)
 }
+
+// Observe runs the approved sequence with a deadline and any requested page checks. A failed
+// text assertion stays the primary result even when a screenshot is also requested.
 func Observe(parent context.Context, name, target, route string, assets []string, steps []Step, o *Observation) (result httpcheck.Result, failedStep int) {
 	observe := o != nil && (o.Audit || o.Capture)
 	start := time.Now()

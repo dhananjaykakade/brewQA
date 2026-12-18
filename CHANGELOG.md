@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add plain-language source comments, [worked examples](docs/code-guide.md) and [third-party sources](docs/engineering/third-party-sources.md). The [menu example](docs/testing/app-checks.md) has new script fingerprints because comments change the approved bytes. Review it again before a fresh run.
+
 - List visible form fields during [approved CLI audits](docs/testing/form-discovery.md), accept router history initialization at the exact reviewed URL and add [opt-in local regression checks](projects/README.md) with known failure cases.
 
 - Try an expected 404 in the [web examples](apps/web/app/examples/page.tsx) and copy a matching Node.js test. Add a [private package walkthrough](apps/web/app/packages/page.tsx), [contributor guidance](CONTRIBUTING.md) and a [code of conduct](CODE_OF_CONDUCT.md).

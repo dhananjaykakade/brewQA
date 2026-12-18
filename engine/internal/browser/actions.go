@@ -1,10 +1,16 @@
 package browser
 
+// A browser step has two parts. Find the right control, then carry out or verify the approved
+// action. A hidden, covered or ambiguous button is unsafe to press.
+// See https://chromedevtools.github.io/devtools-protocol/
+
 import (
 	"encoding/json"
 	"time"
 )
 
+// inspectElement checks a control using the browser’s own view of the page. For example, the
+// same test identifier on two buttons makes the intended choice unclear.
 // Run only this fixed function in an isolated world. The page cannot override
 // its DOM prototypes. Selectors and test values arrive as CDP data arguments.
 const inspectElement = `function (id, action, value, phase, approvedURL) {
@@ -64,11 +70,15 @@ const inspectElement = `function (id, action, value, phase, approvedURL) {
   return {state:document.activeElement === el && safeInput() ? 'ready' : 'denied'};
 }`
 
+// point holds the location and state of a control. A button can be visible but still have
+// another element covering its center.
 type point struct {
 	State string
 	X, Y  float64
 }
 
+// inspect asks the browser about one step without returning the page contents. A text
+// comparison returns a short result such as text or ready.
 func (p *page) inspect(step Step, phase string) (point, error) {
 	var reply struct {
 		Result           struct{ Value point }
@@ -87,6 +97,8 @@ func (p *page) inspect(step Step, phase string) (point, error) {
 	return reply.Result.Value, nil
 }
 
+// wait gives a changing page up to two seconds to reach the expected state. An unapproved
+// navigation stops immediately.
 func (p *page) wait(step Step, phase string) (point, error) {
 	deadline := time.Now().Add(2 * time.Second)
 	tick := time.NewTicker(50 * time.Millisecond)
@@ -122,6 +134,8 @@ func (p *page) wait(step Step, phase string) (point, error) {
 	}
 }
 
+// perform operates the reviewed control and checks the result. After typing into a text box it
+// verifies the text actually appeared.
 func (p *page) perform(step Step) error {
 	pos, err := p.wait(step, "locate")
 	if err != nil {

@@ -1,3 +1,11 @@
+/**
+ * These integration tests use the generated assistant settings to start BrewQA directly. A
+ * temporary local app can fail once and then recover, so a retest has a known answer.
+ *
+ * @see https://nodejs.org/api/
+ * @see https://modelcontextprotocol.io/specification/2025-11-25
+ */
+
 import {
   copyFileSync,
   existsSync,
@@ -16,10 +24,15 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { setTimeout as pause } from 'node:timers/promises';
 
+/** Read a JSON example or generated configuration so its fields can be compared. */
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
 // Exercise the exact launch commands without requiring any assistant clients.
 // The optional host-smoke and codex-smoke checks cover native discovery.
+/**
+ * Open the specified connection and test either inspection alone or the exact permissions
+ * supplied for a run.
+ */
 async function check(config, expectedHash, grant) {
   const child = spawn(config.command, config.args, {
     stdio: ['pipe', 'pipe', 'inherit'],
@@ -30,9 +43,16 @@ async function check(config, expectedHash, grant) {
   const exit = once(child, 'exit');
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   let id = 0;
+  /**
+   * Write one complete message followed by a newline so the server knows where to stop reading.
+   */
   function send(message) {
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
   }
+  /**
+   * Match a request with its reply by number. A reply to another question cannot satisfy this
+   * one.
+   */
   async function rpc(method, params = {}) {
     send({ method, params, id: ++id });
     const reply = JSON.parse((await lines.next()).value);
@@ -41,6 +61,7 @@ async function check(config, expectedHash, grant) {
     assert.equal(reply.error, undefined);
     return reply.result;
   }
+  /** Ask for one tool and verify whether access should be granted or refused. */
   async function call(name, args = {}, denied = false) {
     const result = await rpc('tools/call', { name: 'brewqa_' + name, arguments: args });
     assert.equal(result.isError, denied);
@@ -103,6 +124,10 @@ async function check(config, expectedHash, grant) {
       }
       return;
     }
+    /**
+     * Start a check and read its progress until both the report and the list of issues can be
+     * inspected.
+     */
     async function run(method, args) {
       const { jobId } = await call(method, args);
       for (let i = 0; i < 400; i++) {
@@ -156,14 +181,19 @@ async function check(config, expectedHash, grant) {
   }
 }
 
+/** Take the freshly built command and a disposable workspace from the verification script. */
 const [cli, workspace] = process.argv.slice(2);
+/** Use a project name containing spaces to catch mistakes in how arguments are passed. */
 const root = join(workspace, 'app with spaces');
 mkdirSync(root);
 writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { next: '16' } }));
 mkdirSync(join(root, 'app'));
 writeFileSync(join(root, 'app', 'page.tsx'), 'export default function Test() {return null}');
+/** Switch the sample server between its failing answer and the expected one for a retest. */
 let fixed = false;
+/** Count visits. Inspecting a plan should leave this number at zero. */
 let hits = 0;
+/** Serve predictable answers on a local port without relying on an outside project. */
 const fixture = createServer((req, res) => {
   hits++;
   res.writeHead(req.url === '/' ? 200 : fixed ? 404 : 500).end();
@@ -227,6 +257,10 @@ try {
   ];
   const command = realpathSync(cli);
   const baseArgs = ['mcp', '--root', realpathSync(root)];
+  /**
+   * Check the exact program, arguments and settings written for one assistant before starting
+   * it.
+   */
   function checkedConfig(directory, [path, options], args) {
     const config = read(join(directory, path));
     assert.deepEqual(config, { mcpServers: { brewqa: { command, args, ...options } } });
@@ -241,6 +275,9 @@ try {
   for (const host of hosts) {
     fixed = false;
     await check(checkedConfig(run, host, [...baseArgs, ...grantArgs]), hash, {
+      /**
+       * Change only the test server's reply so the retest still uses the original expectations.
+       */
       fix() {
         fixed = true;
       },
@@ -255,31 +292,46 @@ try {
 
 // Use a disposable identity and a copy of the reviewed fixture. Do not persist
 // environment values in the generated client files or reuse the HTTP server.
+/**
+ * Copy the menu example into the temporary project so builds and sign-ins stay separate from
+ * the working tree.
+ */
 const app = join(root, 'fixtures', 'app');
 mkdirSync(app, { recursive: true });
 for (const name of ['identity.mjs', 'build.mjs', 'server.mjs', 'menu.json'])
   copyFileSync(join('fixtures/app', name), join(app, name));
+/**
+ * Generate one-time sign-in values. The resulting configuration must contain neither of them.
+ */
 const identity = { BREWQA_TEST_USER: randomUUID(), BREWQA_TEST_PASSWORD: randomUUID() };
 execFileSync(process.execPath, [join(app, 'identity.mjs')], {
   env: { ...process.env, ...identity },
   timeout: 5000,
   windowsHide: true,
 });
+/** Find an available loopback port and release it for the sample server. */
 const reserve = createServer();
 reserve.listen(0, '127.0.0.1');
 await once(reserve, 'listening');
+/** Point a copy of the eight-step menu plan at that local port. */
 const suite = read('packages/contracts/examples/americano-app.v1.3.json');
 suite.target = 'http://127.0.0.1:' + reserve.address().port;
 reserve.close();
 await once(reserve, 'close');
 writeFileSync(join(root, 'app.json'), JSON.stringify(suite));
+/** Read the fingerprint of the temporary plan after its address has been set. */
 const preview = JSON.parse(
   execFileSync(cli, ['plan', '--root', root, '--plan', 'app.json', '--json'], {
     encoding: 'utf8',
     timeout: 5000,
   }),
 ).review;
+/** Keep the menu connection settings separate from the earlier inspection examples. */
 const out = join(workspace, 'app-host');
+/**
+ * List only the grants this menu example needs and verify that they are refused without
+ * approval.
+ */
 const args = [
   '--root',
   root,
@@ -295,6 +347,10 @@ const args = [
 ];
 assert.throws(() => configure(args), /reviewed/);
 configure([...args, '--target', suite.target, '--approve', preview.sha256]);
+/**
+ * Read back the generated connection details and check for accidental inclusion of the
+ * temporary identity.
+ */
 const config = read(join(out, 'codex/plugins/brewqa/.mcp.json')).mcpServers.brewqa;
 for (const value of Object.values(identity)) assert.ok(!JSON.stringify(config).includes(value));
 await check(config, preview.sha256, { identity });

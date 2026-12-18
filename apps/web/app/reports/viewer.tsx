@@ -1,5 +1,12 @@
 'use client';
 
+/**
+ * A reader can open the sample or choose a local summary. The viewer explains the decision, the
+ * checks that ran and anything that needs attention.
+ *
+ * @see https://react.dev/reference/react
+ */
+
 import { maxBytes, readSummary, type Summary } from './summary';
 import { useEffect, useRef, useState } from 'react';
 import { Chevron } from '../components/icons';
@@ -7,10 +14,14 @@ import { Evidence } from './evidence';
 import example from './sample.json';
 import Link from 'next/link';
 
+/** Use the checked report inside the file as the source of the overall decision. */
 type Report = Summary['report'];
+/** Read one row at a time so each explanation stays with the correct task. */
 type Check = Report['results'][number];
 
+/** Translate short outcomes such as BLOCKED into readable labels. */
 const outcomes = { PASS: 'Passed', FAIL: 'Failed', BLOCKED: 'Blocked', ERROR: 'Error' };
+/** Give task types such as login or build a label for the results list. */
 const kinds = {
   build: 'Build',
   start: 'App startup',
@@ -19,8 +30,13 @@ const kinds = {
   api: 'API',
   browser: 'Browser',
 };
+/** Display the familiar browser name next to a browser check. */
 const browsers = { chrome: 'Chrome', edge: 'Edge', chromium: 'Chromium' };
 
+/**
+ * Write a headline that reflects the outcome and scope. A successful retest describes only the
+ * repeated checks.
+ */
 function verdict({ verdict, results, retestOf }: Report) {
   switch (verdict) {
     case 'PASSED CHECKED SCOPE':
@@ -37,6 +53,7 @@ function verdict({ verdict, results, retestOf }: Report) {
   }
 }
 
+/** Connect known reason codes to explanations a reader can act on. */
 const reasons: Record<string, string> = {
   STATUS_MISMATCH: 'The server returned a different status than expected.',
   HEADER_MISMATCH: 'A response header didn’t match the plan.',
@@ -73,6 +90,7 @@ const reasons: Record<string, string> = {
   CANCELLED: 'The run was cancelled.',
 };
 
+/** Choose the explanation for one result, including a fallback for an unfamiliar code. */
 function explain(row: Check) {
   if (row.outcome === 'PASS') {
     if (row.actualStatus === 404) return 'The plan expected “Not found” (404) for this address.';
@@ -86,6 +104,10 @@ function explain(row: Check) {
   return reasons[row.code ?? ''] ?? 'Check the error code below in the local run log.';
 }
 
+/**
+ * Show the counts, selected checks and evidence together. In a retest, distinguish the original
+ * plan size from the checks repeated.
+ */
 function Results({ data, sample, close }: { data: Summary; sample: boolean; close: () => void }) {
   const { report } = data;
   const { results, selected, totalTasks } = report;
@@ -214,6 +236,10 @@ function Results({ data, sample, close }: { data: Summary; sample: boolean; clos
   );
 }
 
+/**
+ * Manage choosing, checking and clearing a single local file, whether selected by a button or
+ * dragged into the page.
+ */
 export function Viewer() {
   const input = useRef<HTMLInputElement>(null);
   const choose = useRef<HTMLButtonElement>(null);
@@ -224,12 +250,17 @@ export function Viewer() {
   const [sample, setSample] = useState(false);
   const [over, setOver] = useState(false);
 
+  /** Dismiss the current results and return to the file chooser. */
   function close() {
     setData(null);
     const button = sample ? showSample : choose;
     requestAnimationFrame(() => button.current?.focus());
   }
 
+  /**
+   * Validate a single file before displaying it. A changed checksum prompts the reader to find
+   * the original saved copy.
+   */
   async function open(file: Blob | undefined, demo = false) {
     if (busy) return;
     setData(null);

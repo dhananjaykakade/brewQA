@@ -1,5 +1,8 @@
 package plan
 
+// Start with the shared sample app plan and change one rule at a time. This makes each rejected
+// version easy to explain.
+
 import (
 	"encoding/json"
 	"os"
@@ -8,6 +11,8 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
 )
 
+// TestAppScope tries cases such as signing in before startup and using a session after logout.
+// It also checks that changing approved inputs changes the fingerprint.
 func TestAppScope(t *testing.T) {
 	raw, err := os.ReadFile("../../../packages/contracts/examples/americano-app.v1.3.json")
 	if err != nil {
