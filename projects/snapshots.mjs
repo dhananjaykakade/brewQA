@@ -261,8 +261,8 @@ function exam(load) {
 }
 
 /**
- * Describe the expected states of a disposable invoice. One line should show 26 controls, two
- * should show 32, and removing the extra line should restore 26.
+ * Check a disposable invoice. Opening both optional sections should reveal eleven more
+ * controls. Adding one line reveals six and removing it should keep the first description.
  */
 function editor(js) {
   /**
@@ -282,19 +282,113 @@ function editor(js) {
     framework: 'Next.js',
     route: '/',
     js,
+    guided: true,
+    examples: ['Demo service'],
     page: '<div id="root"></div><script src="/bundle.js"></script>',
     cases: [
-      { id: 'initial', steps: [count('1')], fields: 26, hidden: 11, required: 0 },
-      { id: 'added', steps: add, fields: 32, hidden: 11, required: 0 },
+      {
+        id: 'initial',
+        steps: [
+          count('1'),
+          { action: 'toggle', testId: 'branding' },
+          { action: 'expectVisible', testId: 'logo' },
+          { action: 'toggle', testId: 'payment' },
+          { action: 'expectVisible', testId: 'instructions' },
+          { action: 'toggle', testId: 'branding' },
+          { action: 'expectHidden', testId: 'logo' },
+          { action: 'toggle', testId: 'payment' },
+          { action: 'expectHidden', testId: 'instructions' },
+        ],
+        // Each checkpoint names a completed step, the visible count and the hidden count.
+        checkpoints: [
+          [1, 26, 11],
+          [3, 33, 4],
+          [5, 37, 0],
+          [7, 30, 7],
+          [9, 26, 11],
+        ],
+        sensitiveKind: 'file',
+        fields: 26,
+        hidden: 11,
+        required: 0,
+      },
+      { id: 'added', steps: add, checkpoints: [[5, 32, 11]], fields: 32, hidden: 11, required: 0 },
       {
         id: 'removed',
         steps: [...add, { action: 'click', testId: 'remove' }, count('1'), retained],
+        checkpoints: [
+          [5, 32, 11],
+          [8, 26, 11],
+        ],
         fields: 26,
         hidden: 11,
         required: 0,
       },
     ],
     negative: { path: '/', steps: [...add, count('1')], code: 'TEXT_MISMATCH' },
+  };
+}
+
+/**
+ * Exercise Evolve AI's student form in isolation. After correcting an email the password
+ * must still be flagged. The test never enters a password or creates a student account.
+ */
+function student(js) {
+  /** Check one field after the form's own validation runs, for example an invalid email. */
+  const validity = (testId, value) => ({ action: 'expectValidity', testId, value });
+  const review = { action: 'submit', testId: 'review' };
+  const malformed = [
+    { action: 'fill', testId: 'name', value: 'Sam Taylor' },
+    { action: 'fill', testId: 'email', value: 'sam' },
+    review,
+    validity('email', 'invalid'),
+    validity('password', 'invalid'),
+    validity('name', 'valid'),
+  ];
+  const corrected = [
+    ...malformed,
+    { action: 'fill', testId: 'email', value: 'sam@example.test' },
+    validity('email', 'valid'),
+    validity('password', 'invalid'),
+    { action: 'expectValue', testId: 'email', value: 'sam@example.test' },
+  ];
+  /** All three inputs stay on screen even as each error appears or clears. */
+  const sample = (id, steps, invalid) => ({
+    id,
+    steps,
+    invalid,
+    fields: 3,
+    hidden: 0,
+    required: 0,
+    sensitiveKind: 'password',
+    checkpoints: [[steps.length, 3, 0]],
+  });
+  return {
+    framework: 'React + Vite',
+    route: '/',
+    js,
+    guided: true,
+    examples: ['Sam Taylor', 'sam@example.test'],
+    page: '<div id="root"></div><script src="/bundle.js"></script>',
+    cases: [
+      sample(
+        'empty',
+        [
+          review,
+          validity('name', 'invalid'),
+          validity('email', 'invalid'),
+          validity('password', 'invalid'),
+        ],
+        3,
+      ),
+      sample('malformed', malformed, 2),
+      sample('corrected', corrected, 1),
+    ],
+    negative: {
+      path: '/',
+      steps: [...corrected, validity('email', 'invalid')],
+      code: 'VALIDITY_MISMATCH',
+    },
   };
 }
 
@@ -335,7 +429,7 @@ export function planFor(suite, target) {
     assets: suite.js ? ['/bundle.js'] : undefined,
   });
   return {
-    schemaVersion: '1.4',
+    schemaVersion: suite.guided ? '1.5' : '1.4',
     planId: 'local-regression',
     target,
     profile: 'americano',
@@ -352,11 +446,12 @@ export function planFor(suite, target) {
  */
 export function prepare({ root, profile, source, fields, required, browser, bundle }) {
   check(
-    ['invoice', 'exam', 'form', 'editor'].includes(profile) &&
+    ['invoice', 'exam', 'form', 'editor', 'student'].includes(profile) &&
       ['chrome', 'chromium', 'edge'].includes(browser),
     'BAD_PROFILE_OR_BROWSER',
   );
-  check(profile === 'editor' || bundle === undefined, 'UNUSED_OPTIONS');
+  const component = profile === 'editor' || profile === 'student';
+  check(component || bundle === undefined, 'UNUSED_OPTIONS');
   const dir = approvedRoot(root);
   const hash = createHash('sha256').update(JSON.stringify([dir, profile, browser]));
   /**
@@ -390,10 +485,13 @@ export function prepare({ root, profile, source, fields, required, browser, bund
     };
   } else {
     check(source === undefined && fields === undefined && required === undefined, 'UNUSED_OPTIONS');
-    if (profile === 'editor') {
+    if (component) {
       const assets = approvedRoot(bundle);
       hash.update(JSON.stringify(assets));
-      suite = editor(read(assets, 'invoice-editor.js', 2 << 20, hash));
+      suite =
+        profile === 'editor'
+          ? editor(read(assets, 'invoice-editor.js', 2 << 20, hash))
+          : student(read(assets, 'evolve-student.js', 2 << 20, hash));
     } else suite = profile === 'invoice' ? invoice(load) : exam(load);
   }
   const digest = hash.update(JSON.stringify([suite, planFor(suite, 'loopback')])).digest('hex');

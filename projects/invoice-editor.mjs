@@ -31,6 +31,17 @@ function EditorFixture() {
       ...(typeof change === 'function' ? change(current) : change),
     }));
   useLayoutEffect(() => {
+    // Mark the real collapsible sections without opening them or touching a file input.
+    for (const summary of globalThis.document.querySelectorAll('details > summary')) {
+      if (summary.textContent.trim() === 'Branding and authorization') {
+        summary.dataset.testid = 'branding';
+        summary.parentElement.querySelector('input[type=file]').dataset.testid = 'logo';
+      }
+      if (summary.textContent.trim() === 'Payment and footer') {
+        summary.dataset.testid = 'payment';
+        summary.parentElement.querySelector('textarea').dataset.testid = 'instructions';
+      }
+    }
     const items = globalThis.document.getElementById('invoice-items');
     for (const button of items.querySelectorAll('button')) {
       if (button.textContent.trim() === 'Add line item') button.dataset.testid = 'add';

@@ -203,6 +203,7 @@ async function checkPlan(command, input) {
     'browser',
     'save',
     'allowScreenshots',
+    'allowSubmit',
     'signal',
   ];
   if (command === 'retest') keys.push('run', 'only');
@@ -215,6 +216,7 @@ async function checkPlan(command, input) {
     browser,
     save = false,
     allowScreenshots = false,
+    allowSubmit = false,
     signal,
     run,
     only,
@@ -222,6 +224,10 @@ async function checkPlan(command, input) {
   requireOption(typeof approve === 'string' && /^[0-9a-f]{64}$/.test(approve), 'approve');
   requireOption(['espresso', 'americano'].includes(profile), 'profile');
   requireOption(typeof save === 'boolean', 'save');
+  requireOption(
+    typeof allowSubmit === 'boolean' && (!allowSubmit || browser !== undefined),
+    'allowSubmit',
+  );
   requireOption(
     typeof allowScreenshots === 'boolean' && (!allowScreenshots || (save && browser !== undefined)),
     'allowScreenshots',
@@ -242,6 +248,7 @@ async function checkPlan(command, input) {
   }
   if (save) args.push('--save');
   if (allowScreenshots) args.push('--allow-screenshots');
+  if (allowSubmit) args.push('--allow-submit');
   if (command === 'retest') {
     requireOption(typeof run === 'string' && runId.test(run), 'run');
     requireOption(Array.isArray(only) && only.length > 0 && only.length <= 16, 'only');

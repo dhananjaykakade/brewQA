@@ -295,3 +295,61 @@ export const visualPlanSchema = suitePlanSchema.extend({
 });
 /** Describe a 1.4 plan in TypeScript, including the extra choices for page audits and images. */
 export type AmericanoVisualPlan = z.infer<typeof visualPlanSchema>;
+
+/**
+ * Describe a form rule without exposing an answer. For example, valueMissing means a
+ * required control is empty. The general invalid check also recognizes aria-invalid.
+ * @see https://developer.mozilla.org/en-US/docs/Web/API/ValidityState
+ */
+const validity = z.enum([
+  'valid',
+  'invalid',
+  'valueMissing',
+  'typeMismatch',
+  'patternMismatch',
+  'tooShort',
+  'tooLong',
+  'rangeUnderflow',
+  'rangeOverflow',
+  'stepMismatch',
+  'badInput',
+  'customError',
+]);
+
+/**
+ * Reuse existing interactions for Next and Back buttons. A submit step names a button,
+ * never a destination or payload. The runner still requires separate permission.
+ */
+const formInteraction = z.discriminatedUnion('action', [
+  ...journeyInteraction.options,
+  z.strictObject({ action: z.literal('expectHidden'), testId: identifier }),
+  z.strictObject({
+    action: z.literal('expectRequired'),
+    testId: identifier,
+    value: z.enum(['true', 'false']),
+  }),
+  z.strictObject({ action: z.literal('expectValidity'), testId: identifier, value: validity }),
+  z.strictObject({ action: z.literal('toggle'), testId: identifier }),
+  z.strictObject({ action: z.literal('submit'), testId: identifier }),
+]);
+
+/**
+ * A 1.5 form visit is an audited browser task. For example, select delivery, check
+ * the email requirement and confirm Back preserves the invented address.
+ */
+export const formPlanSchema = journeyPlanSchema.extend({
+  schemaVersion: z.literal('1.5'),
+  tasks: z
+    .array(
+      journeyPlanSchema.shape.tasks.element.extend({
+        audit: z.literal(true),
+        steps: z.array(formInteraction).min(1).max(12),
+        assets: z.array(route).min(1).max(16).optional(),
+      }),
+    )
+    .min(1)
+    .max(4),
+});
+
+/** Use the same plan shape in editor hints and in the published JSON Schema example. */
+export type AmericanoFormPlan = z.infer<typeof formPlanSchema>;

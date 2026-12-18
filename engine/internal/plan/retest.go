@@ -46,7 +46,7 @@ func retestOrder(root *os.Root, req Request, review Review, tasks map[string]Tas
 		if task.Kind == "browser" {
 			browserName = req.Browser
 		}
-		if review.Plan.SchemaVersion == "1.3" || review.Plan.SchemaVersion == "1.4" {
+		if review.Plan.Suite() {
 			kind = task.Kind
 		}
 		if row.Audit != task.Audit || row.Capture != (task.Visual != nil) || row.Kind != kind || row.ID != id || row.Expected != task.Expect.Status || row.Required != *task.Required || row.Steps != len(task.Steps) || row.Browser != browserName {

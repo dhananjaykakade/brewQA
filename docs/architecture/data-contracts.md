@@ -57,6 +57,20 @@ To migrate, keep every existing assertion, set the schema version to 1.4, opt in
 
 Summary schema 1 adds optional `audit` and `capture` flags, `issues` with fixed codes and counts, and `visual` with a PNG digest. Comparison metadata includes `changedPixels`, `maxChangedPixels` and a `diffSha256` when pixels differ. Missing capture evidence never produces a successful capture result. New fields are omitted for earlier plans. Upgrade old viewers before reading summaries that include these fields. PNGs live only in the run directory.
 
+## Guided form visits in 1.5
+
+The [tasting example](../../packages/contracts/examples/americano-forms.v1.5.json) uses `formPlanSchema`, `AmericanoFormPlan` and `dist/americano-forms.v1.5.schema.json`. Its normalized Go SHA-256 is `ebe2731480f698bbeb1b36884f6f3d567f81488cb50d71a8297d95fa7e6a44d7`. The [compatibility test](../../engine/contract_test.go) pins this example. Preview the actual file before granting any run.
+
+Version 1.5 is a browser-only contract for one to four Americano tasks. Each task requires `audit: true`, HTTP GET with expected status 200, one to twelve steps and at most sixteen named local assets. The Go runner also enforces a final assertion, exact routes, unique identifiers, dependency order, a 15-second task limit and the existing 64 KiB plan limit. Schema validation alone never grants permission.
+
+- Retain the 1.2 actions. `fill` and `expectValue` also support eligible email, URL and number inputs. Known private inputs are excluded. `toggle` names a native details summary. `expectHidden` requires an existing, hidden element. `expectRequired` accepts the strings `"true"` or `"false"`.
+- `expectValidity` takes `valid` or `invalid` for the combined browser and page marker, or a specific [ValidityState](https://developer.mozilla.org/en-US/docs/Web/API/ValidityState) flag. Supported flags are `valueMissing`, `typeMismatch`, `patternMismatch`, `tooShort`, `tooLong`, `rangeUnderflow`, `rangeOverflow`, `stepMismatch`, `badInput` and `customError`. Review app-only checks separately.
+- `submit` takes only a test ID for a submit control. A selected rehearsal needs separate permission on every run, including retests and dependencies. The browser checks native validity and delivers a local event. The plan cannot specify a submission destination or payload. See the [walkthrough](../testing/form-journeys.md).
+
+To migrate a compatible browser visit, keep all assertions, opt in to each page audit, set version 1.5 and preview the edited plan again. Keep load-only visits, images and application tasks on 1.4. If those tasks are prerequisites, keep the original plan and design a separate disposable form exercise. Versions 1.0 through 1.4 keep their readers, action sets and approval hashes. Updating the CLI and contract reader is required before opening a 1.5 plan.
+
+The CLI options `--forms` and `--suggest` are outside the plan. In 1.4 they describe the last inspected screen. In 1.5, `forms[taskId].changes` also records step zero and the inspected steps, using page-local `fieldId` values and optional `added`, `removed` and `changed` lists. `partial` marks an incomplete comparison and `newPage` resets identity. These fields and `suggestion` are absent from saved summary schema 1 and MCP results.
+
 ## Local run records
 
 The Espresso plan contract and its hash are unchanged. The CLI report adds `totalTasks` and, when applicable, `runId`, `retestOf` and `selected`. Only a saved run receives a new ID. The selected IDs describe the explicit request. Results include freshly executed prerequisites and blocked tasks in execution order.

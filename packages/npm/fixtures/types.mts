@@ -30,6 +30,10 @@ await expectPlan({ ...options, profile: 'americano', browser: 'chrome' }).catch(
   },
 );
 
+/** A reviewed form rehearsal needs a separate boolean grant, even with a browser. */
+await expectPlan({ ...options, profile: 'americano', browser: 'chrome', allowSubmit: true });
+// @ts-expect-error A string cannot stand in for the boolean approval.
+await expectPlan({ ...options, profile: 'americano', browser: 'chrome', allowSubmit: 'true' });
 // @ts-expect-error An origin is mandatory.
 await expectStatus({ expectedStatus: status });
 // @ts-expect-error Explicit approval cannot be inferred from a file.

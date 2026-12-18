@@ -80,17 +80,18 @@ test('reviewed smoke checks', async () => {
 - Only a passing verdict resolves. A mismatch, a blocked or incomplete run, and a verdict requiring review all reject. A `BrewQAError` has a stable `code` and may include the redacted `result` or `report`. A changed plan needs fresh review.
 - Add `save: true` to write local evidence under `.brewqa/runs/`. Use `expectRetest({ ...options, run: savedRunId, only: ['home'] })` with the same reviewed options to repeat selected checks and their prerequisites.
 - For a reviewed browser plan set `profile: 'americano'` and choose `browser: 'chrome'`, `'chromium'` or `'edge'`. Install the browser separately. Screenshots also require `save: true` and `allowScreenshots: true`. Use synthetic data. The JavaScript API grants no build, startup, sign-in or write permissions for app actions.
+- For the [1.5 tasting example](../../docs/testing/form-journeys.md), add `allowSubmit: true` to the reviewed browser options only after approving the local event. For example, `await expectPlan({ ...reviewed, profile: 'americano', browser: 'chrome', allowSubmit: true })` requires the reviewed root, plan, target and fingerprint in `reviewed`. A retest that includes the event needs a fresh grant. For field examples or step history, use the CLI.
 - All three assertions accept an optional `signal` for cancellation. Allow time for the runner's own deadlines and browser shutdown. A caller timeout alone may leave work running. Windows can terminate a child immediately on abort.
 
 ## Understand a failure
 
-| Code or verdict            | What to do                                                                                                                                          |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `STATUS_MISMATCH`          | Compare the expected and actual status. Inspect your local app logs for the route you tested.                                                       |
-| `TARGET_DENIED`            | Use HTTP on `127.0.0.1`, `localhost` or `[::1]` with an explicit port. Put the route in `path`, without a query or fragment.                        |
-| `APPROVAL_MISMATCH`        | Check the exact origin against the plan. Preview again and review all edits before updating the approved hash.                                      |
-| `ACTION_APPROVAL_REQUIRED` | Check whether the plan asks for screenshots or for app actions outside this API. Use the CLI to review and approve additional actions individually. |
-| `INCOMPLETE` or `REVIEW`   | Inspect `error.report.results`. A blocked prerequisite or optional failure needs attention.                                                         |
-| `INSTALLATION_ERROR`       | Verify the archive against its trusted checksum and reinstall. Never edit the embedded hashes.                                                      |
+| Code or verdict            | What to do                                                                                                                                                            |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `STATUS_MISMATCH`          | Compare the expected and actual status. Inspect your local app logs for the route you tested.                                                                         |
+| `TARGET_DENIED`            | Use HTTP on `127.0.0.1`, `localhost` or `[::1]` with an explicit port. Put the route in `path`, without a query or fragment.                                          |
+| `APPROVAL_MISMATCH`        | Check the exact origin against the plan. Preview again and review all edits before updating the approved hash.                                                        |
+| `ACTION_APPROVAL_REQUIRED` | Check whether the plan asks for a local Submit event, screenshots or app actions outside this API. Use the CLI to review and approve additional actions individually. |
+| `INCOMPLETE` or `REVIEW`   | Inspect `error.report.results`. A blocked prerequisite or optional failure needs attention.                                                                           |
+| `INSTALLATION_ERROR`       | Verify the archive against its trusted checksum and reinstall. Never edit the embedded hashes.                                                                        |
 
 For a saved failure, find the run ID in `error.report?.runId`. After fixing the app, pass that ID to `expectRetest`. The returned `results` cover only the selected tasks and their prerequisites. Compare their count with `totalTasks` before treating a retest as full coverage.

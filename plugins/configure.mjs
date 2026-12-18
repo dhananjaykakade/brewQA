@@ -35,6 +35,7 @@ export function configure(args) {
       browser: string,
       'allow-save': { type: 'boolean' },
       'allow-screenshots': { type: 'boolean' },
+      'allow-submit': { type: 'boolean' },
       'allow-build': { type: 'boolean' },
       'allow-start': { type: 'boolean' },
       'allow-auth': { type: 'boolean' },
@@ -62,6 +63,7 @@ export function configure(args) {
     'allow-write',
     'allow-save',
     'allow-screenshots',
+    'allow-submit',
   ].filter((key) => v[key]);
   if (
     v.target !== undefined ||
@@ -82,6 +84,8 @@ export function configure(args) {
     }
     if (v['allow-screenshots'] && (!v['allow-save'] || !v.browser))
       throw new Error('Screenshots require --browser and --allow-save');
+    if (v['allow-submit'] && !v.browser)
+      throw new Error('A local submit rehearsal requires --browser');
     for (const key of grants) serverArgs.push('--' + key);
     if (v['allow-build'] || v['allow-start']) serverArgs.push('--node', process.execPath);
   }

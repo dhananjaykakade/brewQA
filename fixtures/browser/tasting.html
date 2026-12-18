@@ -1,0 +1,83 @@
+<!doctype html>
+<!-- A disposable two-screen practice form. Choose email to reveal a required address.
+     Returning from the review screen should keep the answer. No order or email is sent. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Coffee tasting practice</title>
+  </head>
+  <body>
+    <h1>Coffee tasting</h1>
+    <p>Practice only. Use made-up details.</p>
+    <form>
+      <fieldset id="choices">
+        <legend>Choose tickets</legend>
+        <label
+          >Guests
+          <input type="number" min="2" max="6" step="2" value="2" data-testid="guests" required
+        /></label>
+        <label
+          >Delivery
+          <select data-testid="delivery">
+            <option value="pickup">Collect at the counter</option>
+            <option value="email">Send by email</option>
+          </select>
+        </label>
+        <label id="address" hidden
+          >Email <input data-testid="email" type="email" maxlength="64" disabled
+        /></label>
+        <button type="button" data-testid="next">Next</button>
+      </fieldset>
+      <fieldset id="review" hidden>
+        <legend>Review</legend>
+        <p data-testid="summary"></p>
+        <button type="button" data-testid="back">Back</button>
+        <button type="submit" data-testid="finish">Rehearse confirmation</button>
+      </fieldset>
+      <p role="status" data-testid="result"></p>
+    </form>
+    <script>
+      /** Read only this practice form. For example, the quantity starts at two guests. */
+      const form = document.querySelector('form');
+      /** The visitor can collect tickets at the counter or choose email. */
+      const delivery = form.querySelector('select');
+      /** The address is disabled until the visitor asks for email delivery. */
+      const email = form.querySelector('[type=email]');
+      /** Keep the original inputs mounted so the visitor can return to their answers. */
+      const choices = document.getElementById('choices');
+      /** The second screen shows the count and delivery method without printing the address. */
+      const review = document.getElementById('review');
+
+      /** Collecting at the counter makes the hidden email irrelevant to validation. */
+      delivery.addEventListener('change', () => {
+        const needed = delivery.value === 'email';
+        email.required = needed;
+        email.disabled = !needed;
+        document.getElementById('address').hidden = !needed;
+      });
+
+      /** Move between screens without replacing the controls. Back keeps the first answer. */
+      function showReview(open) {
+        choices.hidden = open;
+        review.hidden = !open;
+        form.querySelector('[data-testid=summary]').textContent =
+          form.querySelector('[type=number]').value + ' guests, ' + delivery.value;
+      }
+
+      /** A missing or malformed required email keeps the visitor on the first screen. */
+      form.querySelector('[data-testid=next]').addEventListener('click', () => {
+        if (form.reportValidity()) showReview(true);
+      });
+      /** Restore the first screen. A test can now check the same address is still there. */
+      form.querySelector('[data-testid=back]').addEventListener('click', () => showReview(false));
+
+      /** Show a local message for the reviewed button. No request or persistence is needed. */
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (!review.hidden && event.submitter === form.querySelector('[data-testid=finish]'))
+          form.querySelector('[data-testid=result]').textContent = 'Sample confirmed';
+      });
+    </script>
+  </body>
+</html>

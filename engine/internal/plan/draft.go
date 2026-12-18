@@ -119,6 +119,10 @@ func Draft(ctx context.Context, root *os.Root, opts DraftOptions) (Review, error
 			t.Kind = "browser"
 			t.TimeoutMS = 15000
 			for _, step := range t.Steps {
+				if browser.FormAction(step.Action) {
+					// Require an explicit audit. Drafts never add inspection or submission grants.
+					doc.SchemaVersion = "1.5"
+				}
 				if step.Action == "follow" && (step.Value == nil || !pages[*step.Value]) {
 					return Review{}, errors.New("PAGE_NOT_DISCOVERED")
 				}

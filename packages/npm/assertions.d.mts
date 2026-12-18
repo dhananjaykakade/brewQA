@@ -42,6 +42,8 @@ export interface PlanOptions {
   save?: boolean;
   /** Only for visual tasks. Requires browser and save. */
   allowScreenshots?: boolean;
+  /** Rehearse a reviewed 1.5 submit event locally, for example to check a validation message. Requires a browser. */
+  allowSubmit?: boolean;
   /** Stop a pending run using an AbortController. */
   signal?: AbortSignal;
 }

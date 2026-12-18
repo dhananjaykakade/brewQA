@@ -32,7 +32,7 @@ var (
 	// runFields lists the basic details needed to request an approved plan.
 	runFields = []string{"file", "target", "approve", "profile"}
 	// executionOptions lists extra choices, such as saving results, that need permission.
-	executionOptions = []string{"save", "browser", "build", "start", "auth", "write", "screenshots"}
+	executionOptions = []string{"save", "browser", "build", "start", "auth", "write", "screenshots", "submit"}
 	// jobField identifies a session job when requesting progress or cancellation.
 	jobField = []string{"jobId"}
 	// idPattern recognizes a saved run or job by its 32 hexadecimal characters.
@@ -59,12 +59,12 @@ var (
 func proposalSchema() object {
 	path := object{"type": "string", "minLength": 1, "maxLength": 2048}
 	step := object{"type": "object", "additionalProperties": false, "required": []string{"action", "testId"}, "properties": object{
-		"action": object{"type": "string", "enum": []string{"click", "fill", "follow", "select", "expectText", "expectValue", "expectVisible", "expectChecked"}},
+		"action": object{"type": "string", "enum": []string{"click", "fill", "follow", "select", "expectText", "expectValue", "expectVisible", "expectChecked", "expectHidden", "expectRequired", "expectValidity", "toggle", "submit"}},
 		"testId": object{"type": "string", "pattern": taskPattern.String()}, "value": path,
 	}}
 	page := object{"type": "object", "additionalProperties": false, "required": []string{"path", "status"}, "properties": object{
 		"path": path, "status": object{"type": "integer", "minimum": 200, "maximum": 599, "description": "Expected non-redirect response. Browser checks require 200."},
-		"steps":  object{"type": "array", "minItems": 1, "maxItems": 12, "items": step, "description": "End with an assertion. Use synthetic literals only."},
+		"steps":  object{"type": "array", "minItems": 1, "maxItems": 12, "items": step, "description": "End with an assertion. Use synthetic literals only. Form actions require audit on every task. Submit rehearses only the local event and needs separate approval."},
 		"assets": object{"type": "array", "minItems": 1, "maxItems": 16, "items": path},
 		"audit":  object{"type": "boolean", "const": true}, "capture": object{"type": "boolean", "const": true},
 	}}
@@ -92,6 +92,8 @@ func catalog() []object {
 				schema = object{"type": "string", "pattern": hashPattern.String(), "description": "SHA-256 reviewed and pinned by the operator"}
 			case "build", "start", "auth", "write", "screenshots":
 				schema = object{"type": "boolean", "description": "Opt in to a separately granted " + key + " action."}
+			case "submit":
+				schema = object{"type": "boolean", "description": "Request an explicitly granted local submit event on the approved form. No form data is sent."}
 			case "save":
 				schema = object{"type": "boolean", "description": "Opt in to local reports. Defaults to false."}
 			case "profile":
@@ -169,11 +171,11 @@ func arguments(name string, values fields) (request, bool) {
 				return req, false
 			}
 			req.Approved = x
-		case "save", "build", "start", "auth", "write", "screenshots":
+		case "save", "build", "start", "auth", "write", "screenshots", "submit":
 			if string(v) != "false" && string(v) != "true" {
 				return req, false
 			}
-			dest := map[string]*bool{"save": &req.Save, "build": &req.Build, "start": &req.Start, "auth": &req.Auth, "write": &req.Write, "screenshots": &req.Screenshots}
+			dest := map[string]*bool{"save": &req.Save, "build": &req.Build, "start": &req.Start, "auth": &req.Auth, "write": &req.Write, "screenshots": &req.Screenshots, "submit": &req.Submit}
 			*dest[k] = string(v) == "true"
 		case "profile":
 			if x != "espresso" && x != "americano" {
@@ -215,7 +217,7 @@ func arguments(name string, values fields) (request, bool) {
 func (s *server) call(ctx context.Context, name string, r request) (any, error) {
 	switch name {
 	case "brewqa_doctor":
-		return object{"capabilities": doctor.Check(), "executionEnabled": s.approved != "", "saveEnabled": s.allowSave, "browserGrant": s.browser, "buildEnabled": s.grants.Build, "startEnabled": s.grants.Start, "authEnabled": s.grants.Auth, "writeEnabled": s.grants.Write, "screenshotsEnabled": s.grants.Screenshots}, nil
+		return object{"capabilities": doctor.Check(), "executionEnabled": s.approved != "", "saveEnabled": s.allowSave, "browserGrant": s.browser, "buildEnabled": s.grants.Build, "startEnabled": s.grants.Start, "authEnabled": s.grants.Auth, "writeEnabled": s.grants.Write, "screenshotsEnabled": s.grants.Screenshots, "submitEnabled": s.grants.Submit}, nil
 	case "brewqa_discover":
 		limited, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()

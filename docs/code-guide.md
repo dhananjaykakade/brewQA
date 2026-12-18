@@ -56,9 +56,13 @@ Now consider an invoice. What should happen to the first description if someone 
 | Type a description and add another line | 32 visible controls and the same first description |
 | Remove that second line                 | 26 visible controls and the same first description |
 
-These counts belong to the [Get Invoice example](../projects/README.md). Your invoice may have different fields. Eleven controls stayed hidden in this example. Each check starts with a fresh page and repeats the steps needed to reach its own ending. The field list describes that ending only.
+These counts belong to the [Get Invoice example](../projects/README.md). Your invoice may have different fields. In a second exercise, opening the branding and payment sections revealed eleven controls. Closing both brought the visible count back to 26. Each check starts with a fresh page. The version 1.4 example above describes one screen. Version 1.5 also tracks changes within a check.
 
-If your form reveals a new question after choosing “Business”, review a separate check that makes that choice. Ask what should appear, whether it is required and what must remain unchanged. Use invented information. Stop before sending anything unless the action has been explicitly reviewed on a disposable test system.
+If choosing “Business” reveals more questions, tell the reviewer what should appear, whether it is required and what should survive Back. [Try the coffee tasting](testing/form-journeys.md) to follow the same idea from an empty email field to a confirmation.
+
+1. [Propose an answer](../engine/internal/browser/suggestions.go). The browser tries invented values on a separate control. A minimum of two guests rules out one. A list of delivery choices needs your decision.
+2. [Follow the same field](../engine/internal/browser/journey.go). A box that moves down the page keeps its number. A new box gets a new number. The typed answer never goes into this history.
+3. [Check the result](../engine/internal/browser/actions.go). In the [student exercise](../projects/evolve-student.mjs), fixing the email should clear that error and leave the password error in place. The practice Submit event requires separate permission. No account is created.
 
 - **Missing label** means BrewQA could not find a usable name with its checks. Try to identify the field with a keyboard and ask for a clearer label.
 - **Hidden or inactive** means the field was excluded from the visible list. Check it again in the state where it should appear.

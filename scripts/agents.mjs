@@ -240,6 +240,25 @@ try {
     /Screenshots require/,
   );
   const market = read(join(view, 'codex/.agents/plugins/marketplace.json'));
+  // A host can only rehearse a form when the operator also chooses a browser.
+  const rehearsal = join(workspace, 'rehearsal');
+  const formArgs = [
+    ...settings,
+    '--out',
+    rehearsal,
+    '--target',
+    doc.target,
+    '--approve',
+    hash,
+    '--allow-submit',
+  ];
+  assert.throws(() => configure(formArgs), /requires --browser/);
+  configure([...formArgs, '--browser', 'chrome']);
+  assert.ok(
+    read(join(rehearsal, 'codex/plugins/brewqa/.mcp.json')).mcpServers.brewqa.args.includes(
+      '--allow-submit',
+    ),
+  );
   const plugin = join(view, 'codex', market.plugins[0].source.path);
   const metadata = read(join(plugin, '.codex-plugin/plugin.json'));
   assert.equal(metadata.name, 'brewqa');

@@ -55,3 +55,5 @@ For [version 1.3](../docs/testing/app-checks.md), add only the required `--allow
 In inspection mode ask the host assistant to propose checks using `brewqa_discover` and `brewqa_draft`. Hosts that support MCP prompts can start with `brewqa_generate_plan`. The [visual walkthrough](../docs/testing/visual-checks.md) includes a sample goal, tool input and the steps for reviewing a baseline.
 
 For an approved capture or comparison, add `--allow-screenshots` to the generator with the exact target, approved hash, browser and `--allow-save`. A run must also request `save: true` and `screenshots: true`. Keep images on the local machine. The tools return image hashes, counts and outcomes only.
+
+For a [guided form check](../docs/testing/form-journeys.md), review the choice, synthetic values and expected result. If the plan rehearses Submit, the operator must set `--allow-submit` with the pinned browser, target and fingerprint. Request `submit: true` on that run or retest. This permits only the reviewed local event. Leave it off for an inspection. Field inventories and suggestions stay in the local CLI.

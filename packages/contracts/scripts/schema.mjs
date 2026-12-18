@@ -8,6 +8,7 @@
 
 import {
   browserPlanSchema,
+  formPlanSchema,
   journeyPlanSchema,
   planSchema,
   suitePlanSchema,
@@ -41,4 +42,5 @@ validateExamples(browserPlanSchema, 'americano-browser.v1.1', ['americano-browse
 validateExamples(journeyPlanSchema, 'americano-journey.v1.2', ['americano-journey.v1.2.json']);
 validateExamples(suitePlanSchema, 'americano-app.v1.3', ['americano-app.v1.3.json']);
 validateExamples(visualPlanSchema, 'americano-visual.v1.4', ['americano-visual.v1.4.json']);
-console.info('Validated Espresso HTTP, Americano browser, app and visual plans.');
+validateExamples(formPlanSchema, 'americano-forms.v1.5', ['americano-forms.v1.5.json']);
+console.info('Validated Espresso HTTP, Americano browser, app, visual and form plans.');

@@ -9,6 +9,7 @@
 
 import {
   browserPlanSchema,
+  formPlanSchema,
   journeyPlanSchema,
   planSchema,
   suitePlanSchema,
@@ -44,6 +45,39 @@ test('version 1.2 introduces typed navigation and form checks', () => {
     assert.equal(validate(bad), false);
     assert.equal(journeyPlanSchema.safeParse(bad).success, false);
   }
+});
+
+/**
+ * Keep the form example aligned across validators. Even a plausible destination attached
+ * to submit is invalid, since that step only rehearses an event on the current page.
+ */
+test('1.5 requires audited form tasks and typed expectations without a request payload', () => {
+  const plan = JSON.parse(readFileSync('examples/americano-forms.v1.5.json', 'utf8'));
+  const validate = new Ajv({ strict: true }).compile(
+    z.toJSONSchema(formPlanSchema, { target: 'draft-7' }),
+  );
+  /** Verify both readers, for example when an email expectation names the wrong rule. */
+  function verifyForm(doc, ok) {
+    assert.equal(validate(doc), ok);
+    assert.equal(formPlanSchema.safeParse(doc).success, ok);
+  }
+  verifyForm(plan, true);
+  assert.equal(visualPlanSchema.safeParse({ ...plan, schemaVersion: '1.4' }).success, false);
+  for (const change of [
+    { audit: false },
+    { audit: undefined },
+    { kind: 'api' },
+    { assets: [] },
+    { visual: { mode: 'capture' } },
+    { steps: [] },
+    { steps: Array(13).fill({ action: 'submit', testId: 'finish' }) },
+    { steps: [{ action: 'submit', testId: 'finish', value: '/confirm' }] },
+    { steps: [{ action: 'expectRequired', testId: 'email', value: 'yes' }] },
+    { steps: [{ action: 'expectValidity', testId: 'email', value: 'unknown' }] },
+    { steps: [{ action: 'expectHidden', testId: 'email', value: 'true' }] },
+    { steps: [{ action: 'toggle', testId: 'section', value: 'text' }] },
+  ])
+    verifyForm({ ...plan, tasks: [{ ...plan.tasks[0], ...change }] }, false);
 });
 
 /** Load the smallest shared example as the starting point for individual changes. */

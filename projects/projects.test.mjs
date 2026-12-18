@@ -105,8 +105,132 @@ test('landing and editor profiles pin independent assertions and fail on changed
     ['initial', 'added', 'removed', 'control'],
   );
   assert.equal(tasks[2].steps.at(-1).action, 'expectValue');
+  assert.equal(planFor(editor.suite, 'loopback').schemaVersion, '1.5');
+  assert.deepEqual(
+    editor.suite.cases[0].checkpoints.map(([, visible]) => visible),
+    [26, 33, 37, 30, 26],
+  );
+  assert.equal(
+    tasks.some((t) => t.steps.some((s) => s.action === 'submit')),
+    false,
+  );
   writeFileSync(source, 'changed()');
   assert.notEqual(prepare(options).digest, editor.digest);
+});
+
+/**
+ * Preview the student exercise without running the script. Reviewing its exact fingerprint
+ * still leaves the local Submit action locked until the reviewer grants it separately.
+ */
+test('student validation needs its own consent and never fills the password', async (t) => {
+  const root = workspace(t);
+  const settings = { root, bundle: root, profile: 'student', browser: 'chrome' };
+  assert.throws(() => prepare({ ...settings, bundle: undefined }), /EXPLICIT_ROOT_REQUIRED/);
+  const asset = join(root, 'evolve-student.js');
+  writeFileSync(asset, 'throw new Error("do not execute")');
+  const { suite, digest } = prepare(settings);
+  const plan = planFor(suite, 'loopback');
+  assert.equal(plan.schemaVersion, '1.5');
+  assert.deepEqual(
+    plan.tasks.map((t) => t.id),
+    ['empty', 'malformed', 'corrected', 'control'],
+  );
+  assert.deepEqual(
+    suite.cases.map((c) => c.invalid),
+    [3, 2, 1],
+  );
+  for (const { steps } of plan.tasks) {
+    assert.equal(steps.filter((s) => s.action === 'submit').length, 1);
+    assert.ok(steps.length <= 12);
+    assert.ok(
+      steps
+        .filter((s) => s.testId === 'password')
+        .every((s) => s.action === 'expectValidity' && s.value === 'invalid'),
+    );
+  }
+  const args = Object.entries({ ...settings, approve: digest }).flatMap(([key, value]) => [
+    '--' + key,
+    value,
+  ]);
+  await assert.rejects(main(args), /SUBMIT_APPROVAL_REQUIRED/);
+  await assert.rejects(main([...args, '--allow-submit', '--allow-submit']), /DUPLICATE_ARGUMENT/);
+  writeFileSync(asset, 'changed()');
+  await assert.rejects(main([...args, '--allow-submit']), /APPROVAL_MISMATCH/);
+});
+
+/**
+ * A correct last screen cannot cover a missed change. A file picker that appeared briefly
+ * must get a question even if the final screen contains only a description.
+ */
+test('component checks reject missing screens, wrong counts and private suggestions', () => {
+  const sample = {
+    form: 1,
+    labeled: true,
+    kind: 'text',
+    suggestion: { reason: 'Sample', value: 'Demo service' },
+  };
+  const upload = {
+    form: 1,
+    labeled: true,
+    kind: 'file',
+    sensitive: true,
+    suggestion: { reason: 'Private', question: 'Skip?' },
+  };
+  const suite = {
+    guided: true,
+    examples: ['Demo service'],
+    cases: [
+      {
+        id: 'initial',
+        steps: [{ action: 'toggle' }],
+        checkpoints: [
+          [0, 2, 0],
+          [1, 1, 1],
+        ],
+        invalid: 0,
+        fields: 1,
+        required: 0,
+        hidden: 1,
+        sensitiveKind: 'file',
+      },
+    ],
+    negative: { code: 'TEXT_MISMATCH', steps: [{ action: 'expectText' }] },
+  };
+  const result = {
+    report: {
+      verdict: 'NOT READY',
+      results: [
+        { id: 'initial', actualStatus: 200, outcome: 'PASS' },
+        { id: 'control', actualStatus: 200, outcome: 'FAIL', code: 'TEXT_MISMATCH', failedStep: 1 },
+      ],
+    },
+    forms: {
+      initial: {
+        fields: [sample],
+        omitted: 0,
+        hidden: 1,
+        changes: [
+          { step: 0, visible: 2, hidden: 0, omitted: 0, added: [sample, upload] },
+          { step: 1, action: 'toggle', visible: 1, hidden: 1, omitted: 0, removed: [2] },
+        ],
+      },
+    },
+  };
+  assert.equal(verifyResults(suite, result).screens, 2);
+  for (const change of [
+    (f) => f.changes.pop(),
+    (f) => (f.changes[0].visible = 1),
+    (f) => (f.fields[0].invalid = true),
+    (f) => (f.changes[1].action = 'submit'),
+    (f) => (f.changes[1].partial = true),
+    (f) => (f.changes[0].added[1].suggestion.value = 'file'),
+    (f) => f.changes[0].added.pop(),
+    (f) => (f.fields[0].suggestion.value = 'other'),
+  ]) {
+    const copy = structuredClone(result);
+    change(copy.forms.initial);
+    assert.throws(() => verifyResults(suite, copy));
+  }
 });
 
 /**
@@ -127,6 +251,7 @@ test('approval covers file contents, browser and expected counts before executio
     ([key, value]) => ['--' + key, value],
   );
   await assert.rejects(main([...args, '--root', root]), /DUPLICATE_ARGUMENT/);
+  await assert.rejects(main([...args, '--allow-submit']), /UNUSED_OPTIONS/);
   writeFileSync(file, form.replace('private-id', 'another-id'));
   assert.notEqual(prepare({ root, ...options }).digest, snapshot.digest);
   await assert.rejects(main(args), /APPROVAL_MISMATCH/);

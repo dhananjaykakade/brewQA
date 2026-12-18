@@ -63,6 +63,19 @@ func TestProposals(t *testing.T) {
 		t.Fatal("invented route")
 	}
 	opts.Checks[0].Path = "/"
+	// A proposed requirement belongs in a form visit. A host cannot add the audit itself.
+	form, ok := Proposals([]byte(`[{"path":"/","status":200,"steps":[{"action":"expectRequired","testId":"email","value":"true"}]}]`))
+	if !ok {
+		t.Fatal("invalid form proposal")
+	}
+	opts.Checks = form
+	if _, err := Draft(t.Context(), root, opts); err == nil {
+		t.Fatal("missing audit accepted")
+	}
+	opts.Checks[0].Audit = true
+	if draft, err := Draft(t.Context(), root, opts); err != nil || draft.Plan.SchemaVersion != "1.5" || !draft.Plan.Tasks[0].Audit {
+		t.Fatal("wrong form proposal", err)
+	}
 	opts.Target = "http://example.invalid:1234"
 	if _, err := Draft(t.Context(), root, opts); err == nil {
 		t.Fatal("public target accepted")

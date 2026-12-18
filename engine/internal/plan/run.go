@@ -49,6 +49,8 @@ type Request struct {
 	Only []string
 	// An explicit CLI request for transient metadata on already approved audits.
 	Forms map[string]browser.FormInventory `json:"-"`
+	// Suggest adds review-only examples to the local field list. It never edits the plan.
+	Suggest bool `json:"-"`
 	// Set only by the local benchmark. Plans and MCP inputs cannot opt in.
 	SampleBrowser browser.Sampler `json:"-"`
 }
@@ -228,6 +230,9 @@ func (e execution) browserCheck(ctx context.Context, target string, t Task, row 
 	start := time.Now()
 	observe := browser.Observation{Audit: t.Audit, Capture: t.Visual != nil, Sample: e.sampleBrowser}
 	observe.CollectForms = t.Audit && e.forms != nil
+	observe.Suggest = observe.CollectForms && e.suggest
+	observe.Journey = e.journey
+	observe.AllowSubmit = e.allowSubmit
 	result, step := browser.Observe(ctx, row.Browser, target, t.Path, t.Assets, t.Steps, &observe)
 	if observe.Forms != nil {
 		e.forms[t.ID] = *observe.Forms

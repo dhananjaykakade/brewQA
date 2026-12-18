@@ -27,6 +27,8 @@ Use `expectPlan` to check a reviewed plan and `expectRetest` to repeat selected 
 
 [Try the field inventory](docs/testing/form-discovery.md) on a local example. Add `--forms` to an approved browser audit to list visible controls, required fields and missing labels without printing their values. See the [real-project checks](projects/README.md) for repeatable Get Invoice, Evolve AI and private form examples.
 
+[Try a changing form](docs/testing/form-journeys.md) with the coffee tasting example. Ask for invented answers with `--suggest`, choose a delivery method and check what happens when the visitor goes Back. Rehearsing the local Submit event requires separate permission.
+
 ## Check a page visually
 
 [Capture a receipt and reproduce a visual regression](docs/testing/visual-checks.md) with an approved local browser. Compare a pinned reference, inspect changed pixels and check for six common image, layout and labeling problems. Images stay in the run directory. Ask your existing assistant to draft page checks with `brewqa_draft`, or use `brewqa draft` for an offline starting point.

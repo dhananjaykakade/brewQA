@@ -284,6 +284,41 @@ func TestAppActionGrants(t *testing.T) {
 	}
 }
 
+// TestSubmitGrant requires a selected browser, an operator grant and a separate request.
+// For example, permission to write through an API cannot enable a local form rehearsal.
+func TestSubmitGrant(t *testing.T) {
+	hash := strings.Repeat("b", 64)
+	args := []string{"--root", t.TempDir(), "--target", "http://localhost:4173", "--approve", hash, "--allow-submit"}
+	if err := Serve(t.Context(), args, "dev", io.NopCloser(strings.NewReader("")), io.Discard); err != invalid {
+		t.Fatal("accepted without a browser", err)
+	}
+	if err := Serve(t.Context(), append(args, "--browser", "chrome"), "dev", io.NopCloser(strings.NewReader("")), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	values := fields{"file": json.RawMessage(`"test.json"`), "profile": json.RawMessage(`"americano"`), "target": json.RawMessage(`"http://localhost:4173"`), "approve": json.RawMessage(`"` + hash + `"`), "browser": json.RawMessage(`"chrome"`)}
+	r, ok := arguments("brewqa_run", values)
+	if !ok || r.Submit {
+		t.Fatal("submit must be opt-in")
+	}
+	values["submit"] = json.RawMessage(`"yes"`)
+	if _, ok := arguments("brewqa_run", values); ok {
+		t.Fatal("string permission accepted")
+	}
+	values["submit"] = json.RawMessage("true")
+	r, ok = arguments("brewqa_run", values)
+	if !ok || !r.Submit {
+		t.Fatal("missing tool opt-in")
+	}
+	s := server{approved: hash, target: r.Target, browser: r.Browser, grants: plan.Permissions{Write: true}}
+	if _, err := s.call(t.Context(), "brewqa_run", r); err == nil || err.Error() != "SESSION_SCOPE_DENIED" {
+		t.Fatal(err)
+	}
+	s.grants.Submit = true
+	if !s.grants.Allows(r.Permissions) {
+		t.Fatal("matching grant denied")
+	}
+}
+
 // TestAssistantPromptAndScreenPermissions checks the planning prompt and verifies that
 // screenshot access depends on the operator's startup choices.
 func TestAssistantPromptAndScreenPermissions(t *testing.T) {
