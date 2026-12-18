@@ -25,7 +25,7 @@ func TestAuditTransport(t *testing.T) {
 		input := `{"id":1,"result":{"result":{"value":{"state":"` + tc.state + `","counts":` + tc.counts + `,"secret":"private-input"}}}}` + "\x00" + `{"id":2,"result":{"data":"YWJj"}}` + "\x00"
 		p := newPage(newClient(t.Context(), &out, strings.NewReader(input)), "http://localhost:3000", "/", nil)
 		o := Observation{Audit: true, Capture: true}
-		err := p.observePage(&o)
+		err := p.observePage(&o, 0, "", true)
 		if err != nil && err.Error() != tc.code || err == nil && tc.code != "" {
 			t.Fatal(tc, err)
 		}
@@ -63,7 +63,7 @@ func TestFormInventoryBoundary(t *testing.T) {
 		input := `{"id":1,"result":{"result":{"value":{"state":"ok","counts":[0,0,0,0,0,0],"forms":` + tc.forms + `}}}}` + "\x00"
 		p := newPage(newClient(t.Context(), &bytes.Buffer{}, strings.NewReader(input)), "http://localhost:3000", "/", nil)
 		o := Observation{Audit: true, CollectForms: true}
-		err := p.observePage(&o)
+		err := p.observePage(&o, 0, "", true)
 		if (err == nil) != tc.ok || (o.Forms != nil) != tc.ok {
 			t.Fatal(tc, err)
 		}
@@ -71,6 +71,34 @@ func TestFormInventoryBoundary(t *testing.T) {
 		if err != nil || bytes.Contains(raw, []byte("private-input")) {
 			t.Fatal("arbitrary metadata escaped")
 		}
+	}
+}
+
+// TestExampleBoundary rejects unrequested or invented output, even when it looks like a
+// plausible email address. A sensitive field must leave without any proposed answer.
+func TestExampleBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		suggestion  string
+		request, ok bool
+	}{
+		{`{"value":"sam@example.test","reason":"email"}`, true, true},
+		{`{"value":"private-input","reason":"email"}`, true, false},
+		{`{"value":"sam@example.test","reason":"private-input"}`, true, false},
+		{`{"value":"sam@example.test","reason":"email","question":"private-input"}`, true, false},
+		{`{"reason":"rules"}`, true, true},
+		{`{"reason":"ask"}`, false, false},
+		{`null`, true, false},
+	} {
+		input := `{"id":1,"result":{"result":{"value":{"state":"ok","counts":[0,0,0,0,0,0],"forms":{"fields":[{"kind":"email","labeled":true,"suggestion":` + tc.suggestion + `}]}}}}}` + "\x00"
+		p := newPage(newClient(t.Context(), &bytes.Buffer{}, strings.NewReader(input)), "http://localhost:3000", "/", nil)
+		o := Observation{Audit: true, CollectForms: true, Suggest: tc.request}
+		if err := p.observePage(&o, 0, "", true); (err == nil) != tc.ok || (o.Forms != nil) != tc.ok {
+			t.Fatal(tc, err)
+		}
+	}
+	field := Field{Kind: "password", Labeled: true, Suggestion: &Suggestion{Reason: "name", Value: "Sam"}}
+	if !field.explain() || field.Suggestion.Value != "" || field.Suggestion.Question == "" {
+		t.Fatal("sensitive control received a suggestion")
 	}
 }
 

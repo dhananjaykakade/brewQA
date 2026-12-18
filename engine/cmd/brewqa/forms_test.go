@@ -29,6 +29,92 @@ func TestFormsRequireReviewedAudit(t *testing.T) {
 		if got.Error != tc.want || got.Forms != nil || hits.Load() != 0 {
 			t.Fatal(got)
 		}
+		if got := invokeJSON(t, 2, append(args, tc.hash, "--suggest")...); got.Error != tc.want || got.Forms != nil || hits.Load() != 0 {
+			t.Fatal("suggestions bypassed the audit", got.Error)
+		}
+	}
+}
+
+// reviewedBrowserArgs points a known plan at an isolated test server and previews it before
+// use. The caller still chooses extra grants such as permission to rehearse submission.
+func reviewedBrowserArgs(t *testing.T, target, name string, data []byte) []string {
+	t.Helper()
+	dir := t.TempDir()
+	data = bytes.Replace(data, []byte("http://127.0.0.1:4173"), []byte(target), 1)
+	if err := os.WriteFile(filepath.Join(dir, "plan.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	scope := []string{"--root", dir, "--plan", "plan.json"}
+	preview := invokeJSON(t, 0, append([]string{"plan"}, scope...)...)
+	return append(scope, "--target", target, "--approve", preview.Review.Hash, "--profile", "americano", "--browser", name)
+}
+
+// TestLiveSuggestions checks lengths, number steps, ranges and the cases where an owner must
+// choose. For example, a three-letter name fits while a longer example would be cut off.
+func TestLiveSuggestions(t *testing.T) {
+	name := os.Getenv("BREWQA_TEST_BROWSER")
+	if name == "" {
+		t.Skip("set BREWQA_TEST_BROWSER to test suggested field values")
+	}
+	const page = `<!doctype html><form>
+<label>Full name<input minlength="3" maxlength="3"></label>
+<label>Email<input type="email" value="private-input" maxlength="11"></label>
+<label>Quantity<input type="number" min="4" max="15" step="3"></label>
+<label>Due<input type="date" min="2029-01-01" max="2031-01-01"></label>
+<label>Notes<textarea minlength="30"></textarea></label>
+<label>Other<input type="number" min="3000"></label>
+<label>Code<input pattern="private-input"></label>
+<label>Reason<input name="private-input"></label>
+<label>Choose<select><option>private-input</option></select></label>
+<label>One time code<input type="number"></label>
+<label>Private<input type="password"></label>
+<label>Card<input type="number" autocomplete="cc-number"></label>
+<label>Picture<input type="file"></label>
+<label>Check<input type="checkbox"></label>
+<label>Fixed<input readonly type="email"></label>
+<label>Off<input disabled type="number"></label>
+<span id="label">Account number</span><input aria-labelledby="label" type="number">
+<label>Steps<input type="number" value="7" step="3" max="11"></label>
+<label>Amount<input type="number" min="6" max="11" step="4" value="7"></label>
+<label>Due<input type="date" max="2020-01-01"></label>
+</form><script>
+for(const event of ['input','change','submit','invalid']) document.addEventListener(event,()=>console.error('private-input'),true);
+</script>`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/options" {
+			t.Error("unexpected request")
+		}
+		w.Header().Set("Content-Type", "text/html")
+		if _, err := w.Write([]byte(page)); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer srv.Close()
+	args := reviewedBrowserArgs(t, srv.URL, name, fixtureFile(t, "fixtures/browser/inspect-options.json"))
+	out := invokeJSON(t, 0, append([]string{"test", "--suggest", "--save"}, args...)...)
+	fields := out.Forms["options"].Fields
+	if len(fields) != 20 || !strings.Contains(out.text(), `Try "Sam"`) || strings.Contains(out.text(), "private-input") {
+		t.Fatal(out.text())
+	}
+	if !fields[16].Sensitive || fields[16].Suggestion.Question == "" || fields[16].Suggestion.Value != "" ||
+		fields[17].Suggestion.Value != "1" || fields[18].Suggestion.Value != "10" || fields[19].Suggestion.Question == "" {
+		t.Fatal("misread a private label, number step base or date range", out.text())
+	}
+	for i, want := range []string{"Sam", "a@b.test", "10", "2030-05-14", "", "", "", "", "", "", "", "", "", "", "", ""} {
+		s := fields[i].Suggestion
+		if s == nil || s.Value != want || s.Reason == "" || (s.Question != "") != (want == "" && i < 14) {
+			t.Fatalf("field %d gave %+v", i+1, s)
+		}
+	}
+	for _, file := range []string{"summary.json", "events.jsonl", "report.html"} {
+		data := readArtifact(t, args[1], out.Report.RunID, file)
+		if bytes.Contains(data, []byte("a@b.test")) || bytes.Contains(data, []byte("private-input")) || bytes.Contains(data, []byte("suggestion")) {
+			t.Fatal("field data persisted")
+		}
+	}
+	again := invokeJSON(t, 0, append([]string{"retest", "--forms", "--run", out.Report.RunID, "--only", "options"}, args...)...)
+	if again.Forms["options"].Fields[0].Suggestion != nil {
+		t.Fatal("example collection needs a new opt-in")
 	}
 }
 

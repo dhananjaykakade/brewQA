@@ -24,7 +24,7 @@ func (t Task) apiCall() httpcheck.Call {
 
 // validateSuite checks that the fields match the kind of task. A build command cannot be
 // attached to a page visit.
-func validateSuite(target string, t Task) error {
+func validateSuite(target string, t Task, journey bool) error {
 	if !strings.HasPrefix(target, "http://") || !httpcheck.Allowed(target, "/") {
 		return errors.New("TARGET_DENIED")
 	}
@@ -63,7 +63,11 @@ func validateSuite(target string, t Task) error {
 		}
 	case "browser":
 		limit = 15000
-		if t.Method != "GET" || !browser.ValidScope(target, t.Path, t.Assets, t.Steps, t.Audit || t.Visual != nil) || t.Expect.Status != 200 || !t.Expect.Plain() {
+		if t.Method != "GET" || t.Expect.Status != 200 || !t.Expect.Plain() {
+			return errInvalid
+		}
+		if journey && !browser.ValidFormScope(target, t.Path, t.Assets, t.Steps) ||
+			!journey && !browser.ValidScope(target, t.Path, t.Assets, t.Steps, t.Audit || t.Visual != nil) {
 			return errInvalid
 		}
 	case "api", "login", "logout":
@@ -130,13 +134,14 @@ func validateOrder(tasks []Task, order []string) error {
 	return nil
 }
 
-// Permissions keeps build, startup, authentication, writes and screenshots separate. Allowing
-// one action leaves the other choices unchanged.
-type Permissions struct{ Build, Start, Auth, Write, Screenshots bool }
+// Permissions keeps each grant separate. Approving API writes, for example, cannot
+// allow a form submission rehearsal.
+type Permissions struct{ Build, Start, Auth, Write, Screenshots, Submit bool }
 
 // Bind exposes these choices as explicit flags and keeps the trusted Node location under the
 // operator's control.
 func (p *Permissions) Bind(flags *flag.FlagSet, node *string) {
+	flags.BoolVar(&p.Submit, "allow-submit", false, "approve the reviewed local submit events without sending a form")
 	flags.BoolVar(&p.Screenshots, "allow-screenshots", false, "approve local PNG evidence for the reviewed browser steps")
 	flags.BoolVar(&p.Build, "allow-build", false, "approve the reviewed build")
 	flags.BoolVar(&p.Start, "allow-start", false, "approve local app startup and shutdown")
@@ -148,7 +153,7 @@ func (p *Permissions) Bind(flags *flag.FlagSet, node *string) {
 // Allows checks each requested capability against the grants. A read-only session cannot run a
 // write just because the plan mentions it.
 func (p Permissions) Allows(request Permissions) bool {
-	return (!request.Screenshots || p.Screenshots) && (!request.Build || p.Build) && (!request.Start || p.Start) && (!request.Auth || p.Auth) && (!request.Write || p.Write)
+	return (!request.Submit || p.Submit) && (!request.Screenshots || p.Screenshots) && (!request.Build || p.Build) && (!request.Start || p.Start) && (!request.Auth || p.Auth) && (!request.Write || p.Write)
 }
 
 // execution holds the resources prepared for a single run, including the local app and any
@@ -156,6 +161,9 @@ func (p Permissions) Allows(request Permissions) bool {
 type execution struct {
 	sampleBrowser browser.Sampler
 	forms         map[string]browser.FormInventory
+	suggest       bool
+	journey       bool
+	allowSubmit   bool
 	baselines     map[string]*image.RGBA
 	writer        *evidence.Writer
 	app           *lifecycle.Runner
@@ -177,6 +185,7 @@ func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, 
 		switch t.Kind {
 		case "browser":
 			hasAudit = hasAudit || t.Audit
+			need.Submit = need.Submit || browser.Submits(t.Steps)
 			need.Screenshots = need.Screenshots || t.Visual != nil
 		case "build":
 			need.Build = true
@@ -188,7 +197,7 @@ func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, 
 			need.Write = need.Write || t.Method != "GET"
 		}
 	}
-	if req.Forms != nil && !hasAudit {
+	if (req.Forms != nil || req.Suggest) && (!hasAudit || req.Forms == nil) {
 		return execution{}, errors.New("FORM_AUDIT_REQUIRED")
 	}
 	if !req.Permissions.Allows(need) {
@@ -217,7 +226,7 @@ func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, 
 		return execution{}, err
 	}
 	return execution{
-		app: app, session: session, baselines: baselines, sampleBrowser: req.SampleBrowser, forms: req.Forms,
-		suite: doc.SchemaVersion == "1.3" || doc.SchemaVersion == "1.4",
+		app: app, session: session, baselines: baselines, sampleBrowser: req.SampleBrowser, forms: req.Forms, suggest: req.Suggest,
+		suite: doc.Suite(), journey: doc.SchemaVersion == "1.5", allowSubmit: need.Submit,
 	}, nil
 }

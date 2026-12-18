@@ -73,7 +73,7 @@ func Serve(ctx context.Context, args []string, version string, input io.ReadClos
 	if flags.Parse(args) != nil || flags.NArg() != 0 || *dir == "" {
 		return invalid
 	}
-	if s.grants.Screenshots && (!s.allowSave || s.browser == "") {
+	if s.grants.Screenshots && (!s.allowSave || s.browser == "") || s.grants.Submit && s.browser == "" {
 		return invalid
 	}
 	if s.target != "" || s.approved != "" || s.browser != "" || s.allowSave || s.grants != (plan.Permissions{}) || s.node != "" {

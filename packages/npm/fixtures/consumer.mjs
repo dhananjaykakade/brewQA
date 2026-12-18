@@ -164,6 +164,45 @@ function fixture(required = true) {
 }
 
 /**
+ * Reviewing a browser plan is separate from granting a local submit event. For example,
+ * an inherited option must not send a single request to the practice page.
+ */
+test('an approved browser plan cannot grant its own submit permission', async () => {
+  const scope = saveFixture({
+    schemaVersion: '1.5',
+    planId: 'confirm',
+    target,
+    profile: 'americano',
+    tasks: [
+      {
+        id: 'visit',
+        kind: 'browser',
+        method: 'GET',
+        path: '/',
+        expect: { status: 200 },
+        timeoutMs: 15000,
+        dependsOn: [],
+        required: true,
+        steps: [
+          { action: 'submit', testId: 'finish' },
+          { action: 'expectVisible', testId: 'result' },
+        ],
+        audit: true,
+      },
+    ],
+  });
+  const browser = { ...scope, browser: 'chrome' };
+  for (const opts of [
+    browser,
+    { ...browser, allowSubmit: false },
+    Object.assign(Object.create({ allowSubmit: true }), browser),
+  ]) {
+    await assert.rejects(expectPlan(opts), { code: 'ACTION_APPROVAL_REQUIRED' });
+  }
+  assert.deepEqual(requests, []);
+});
+
+/**
  * Compare a numeric count in an API reply while keeping the response text private and refusing
  * write requests.
  */
@@ -231,6 +270,8 @@ test('requires the reviewed hash and rejects extra permissions or a changed plan
   );
   assert.equal(JSON.parse(preview).review.sha256, scope.approve);
   await assert.rejects(expectPlan({ ...scope, allowWrite: true }), TypeError);
+  await assert.rejects(expectPlan({ ...scope, allowSubmit: true }), TypeError);
+  await assert.rejects(expectPlan({ ...scope, allowSubmit: 'yes' }), TypeError);
   await assert.rejects(expectPlan({ ...scope, approve: '0'.repeat(64) }), {
     code: 'APPROVAL_MISMATCH',
   });

@@ -57,6 +57,9 @@ Build and startup also require --node ABSOLUTE_PATH. MCP accepts the same action
 Retest runs selected checks and their prerequisites with the original assertions.
 Screenshots require the reviewed visual task, --allow-screenshots and --save.
 Add --forms to test or retest for a field inventory on approved page audits.
+Use --suggest to include invented examples and questions. It adds no typing.
+On form plans (1.5), --forms also shows how fields change. A submit step
+requires --allow-submit to rehearse a local event. No form request is sent.
 Use --save to write a new local record under .brewqa/runs/ in the approved root.
 Exit codes: 0 completed, 1 required assertion failed, 2 incomplete or invalid, 3 review.`
 )

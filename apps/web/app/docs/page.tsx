@@ -11,11 +11,13 @@ import appPlan from '../../../../packages/contracts/examples/americano-app.v1.3.
 import browser from '../../../../packages/contracts/examples/americano-browser.v1.1.json';
 import { Chevron } from '../components/icons';
 import { Code } from '../components/copy';
+import formJourney from '../../../../packages/contracts/examples/americano-forms.v1.5.json';
 import formPlan from '../../../../fixtures/browser/inspect-options.json';
 import { Guide } from '../components/guide';
 import http from '../../../../packages/contracts/examples/espresso-dependencies.v1.json';
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import tasting from '../../../../fixtures/browser/inspect-tasting.json';
 import visualPlan from '../../../../packages/contracts/examples/americano-visual.v1.4.json';
 
 /** Set a recognizable page title and description for the documentation. */
@@ -33,6 +35,7 @@ const examples = {
   browser: { file: 'americano-browser.v1.1.json', plan: browser },
   app: { file: 'americano-app.v1.3.json', plan: appPlan },
   visual: { file: 'americano-visual.v1.4.json', plan: visualPlan },
+  tasting: { file: 'americano-forms.v1.5.json', plan: formJourney },
 };
 
 /**
@@ -69,6 +72,9 @@ const greeting =
 
 /** Use the same two-control sample for the preview and the approved local field listing. */
 const formArgs = ' --root .. --plan fixtures/browser/inspect-options.json';
+
+/** Keep the first tasting visit read-only. It can suggest two guests without choosing delivery. */
+const tastingArgs = ' --root .. --plan fixtures/browser/inspect-tasting.json';
 
 /**
  * Guide readers from installing the tools to reviewing a plan, running selected checks and
@@ -343,8 +349,55 @@ export default function Docs() {
           </p>
         </details>
         <p>
-          Each list covers one screen. If choosing “Business” reveals more questions, check that
-          state separately.{' '}
+          If the next question depends on an answer, describe what should change. BrewQA can suggest
+          made-up answers and explain why they fit. It asks you to decide on private details or
+          choices that affect the next screen.
+        </p>
+        <details>
+          <summary>What changes if I choose email delivery?</summary>
+          <ol>
+            <li>
+              <strong>Start with pickup.</strong> The coffee tasting asks for a guest count and a
+              delivery method. Groups can have 2, 4 or 6 guests, so BrewQA suggests 2.
+            </li>
+            <li>
+              <strong>Choose email.</strong> An address becomes required. The browser should flag
+              both an empty box and an incomplete address.
+            </li>
+            <li>
+              <strong>Go back from review.</strong> Check that the invented address{' '}
+              <code>sam@example.test</code> is still there.
+            </li>
+          </ol>
+          <p>
+            Start the example if it’s stopped. In a second terminal, preview this first visit to{' '}
+            <code>{tasting.tasks[0]!.path}</code>. It makes no choices. If you approve it, replace{' '}
+            <code>REVIEWED_SHA256</code> with the fingerprint from this preview.
+          </p>
+          <Code label="Start the tasting example" text="node fixtures/browser/serve.mjs clean" />
+          <Code label="Preview the tasting form" text={cli + ' plan' + tastingArgs} />
+          <Code
+            label="Suggest answers without typing"
+            text={
+              cli +
+              ' test' +
+              tastingArgs +
+              ' --target ' +
+              tasting.target +
+              ' --profile americano --browser chrome --approve REVIEWED_SHA256 --suggest'
+            }
+          />
+          <p>
+            To try the steps above, review the second plan separately. Its final confirmation needs
+            explicit permission to run the local form handler. No booking is sent.
+          </p>
+          <Preview example="tasting" />
+          <p>
+            <a href={source + 'docs/testing/form-journeys.md'}>Follow the tasting walkthrough</a> to
+            run the approved steps and read the field changes.
+          </p>
+        </details>
+        <p>
           <a href={source + 'docs/testing/form-discovery.md'}>Read the field guide</a> to see what
           hidden and omitted counts mean.
         </p>

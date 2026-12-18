@@ -64,6 +64,10 @@ const reasons: Record<string, string> = {
   TEXT_MISMATCH: 'The text on the page didn’t match the expected wording.',
   INPUT_MISMATCH: 'The field showed a different value than expected.',
   CHECKED_MISMATCH: 'The control was in the wrong state.',
+  REQUIRED_MISMATCH: 'The field’s required setting differed from the plan.',
+  VALIDITY_MISMATCH: 'The field did not show the expected validation result.',
+  FORM_INVALID: 'A browser rule prevented the local submit rehearsal. Check the field rules.',
+  ELEMENT_VISIBLE: 'The control was still visible when it should have been hidden.',
   ELEMENT_MISSING: 'The browser couldn’t find the element on the page.',
   ELEMENT_HIDDEN: 'The element was hidden.',
   ELEMENT_COVERED: 'Another element covered the control.',
@@ -147,6 +151,14 @@ function Results({ data, sample, close }: { data: Summary; sample: boolean; clos
           {results.some((row) => row.required)
             ? 'The required checks passed. At least one optional check didn’t pass.'
             : 'All checks in this run were optional. Decide whether the results are enough.'}
+        </p>
+      )}
+      {results.some(
+        (row) => row.failedStep && row.expectedStatus === 200 && row.actualStatus === 200,
+      ) && (
+        <p className="result-note">
+          A 200 in both columns means the page opened as expected. The failed step tells you what
+          went wrong on the page.
         </p>
       )}
       <div className="scroll-table" tabIndex={0} role="region" aria-label="Task results">

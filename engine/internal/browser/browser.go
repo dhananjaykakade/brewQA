@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,6 +50,33 @@ func Valid(target, route string, assets []string, steps []Step) bool {
 // can stand on its own even when no button needs pressing.
 // An explicit final page audit or screenshot can run without an interaction.
 func ValidScope(target, route string, assets []string, steps []Step, observe bool) bool {
+	return validScope(target, route, assets, steps, observe, false)
+}
+
+// ValidFormScope keeps the new permissions separate from older plans. A journey must end
+// with a check, for example a comparison of the message after a local submission rehearsal.
+func ValidFormScope(target, route string, assets []string, steps []Step) bool {
+	return validScope(target, route, assets, steps, false, true)
+}
+
+// Submits identifies a reviewed rehearsal, even when a later step checks the result.
+func Submits(steps []Step) bool {
+	return slices.ContainsFunc(steps, func(s Step) bool { return s.Action == "submit" })
+}
+
+// FormAction marks actions introduced in 1.5. A draft containing expectValidity must
+// use the same version as the execution policy that checks it.
+func FormAction(action string) bool {
+	switch action {
+	case "expectHidden", "expectRequired", "expectValidity", "toggle", "submit":
+		return true
+	}
+	return false
+}
+
+// validScope verifies each step before a browser starts. A required-field check takes
+// true or false, whereas a submit action cannot attach any answer or destination.
+func validScope(target, route string, assets []string, steps []Step, observe, journey bool) bool {
 	if !httpcheck.Allowed(target, route) || len(assets) > 16 || len(steps) == 0 && !observe || len(steps) > 12 || len(steps) > 0 && !assertion(steps[len(steps)-1].Action) {
 		return false
 	}
@@ -61,11 +89,11 @@ func ValidScope(target, route string, assets []string, steps []Step, observe boo
 	}
 	current := route
 	for _, step := range steps {
-		if !testID.MatchString(step.TestID) {
+		if !testID.MatchString(step.TestID) || !journey && FormAction(step.Action) {
 			return false
 		}
 		switch step.Action {
-		case "click", "expectVisible":
+		case "click", "expectVisible", "expectHidden", "toggle", "submit":
 			if step.Value != nil {
 				return false
 			}
@@ -74,8 +102,17 @@ func ValidScope(target, route string, assets []string, steps []Step, observe boo
 				return false
 			}
 			current = *step.Value
-		case "expectChecked":
+		case "expectChecked", "expectRequired":
 			if step.Value == nil || (*step.Value != "true" && *step.Value != "false") {
+				return false
+			}
+		case "expectValidity":
+			if step.Value == nil {
+				return false
+			}
+			switch *step.Value {
+			case "valid", "invalid", "valueMissing", "typeMismatch", "patternMismatch", "tooShort", "tooLong", "rangeUnderflow", "rangeOverflow", "stepMismatch", "badInput", "customError":
+			default:
 				return false
 			}
 		case "fill", "select", "expectValue", "expectText":
@@ -93,7 +130,7 @@ func ValidScope(target, route string, assets []string, steps []Step, observe boo
 // qualifies, while clicking the box does not.
 func assertion(action string) bool {
 	switch action {
-	case "expectText", "expectVisible", "expectChecked", "expectValue":
+	case "expectText", "expectVisible", "expectChecked", "expectValue", "expectHidden", "expectRequired", "expectValidity":
 		return true
 	}
 	return false
@@ -135,10 +172,12 @@ func Run(parent context.Context, name, target, route string, assets []string, st
 // text assertion stays the primary result even when a screenshot is also requested.
 func Observe(parent context.Context, name, target, route string, assets []string, steps []Step, o *Observation) (result httpcheck.Result, failedStep int) {
 	observe := o != nil && (o.Audit || o.Capture)
+	journey := o != nil && o.Journey
 	start := time.Now()
 	defer func() { result.DurationMS = time.Since(start).Milliseconds() }()
 	result.Expected = 200
-	if !Supported(name) || !ValidScope(target, route, assets, steps, observe) {
+	if !Supported(name) || !journey && !ValidScope(target, route, assets, steps, observe) ||
+		journey && (!o.Audit || o.Capture || !ValidFormScope(target, route, assets, steps) || Submits(steps) && !o.AllowSubmit) {
 		result.Outcome, result.Code = "BLOCKED", "BROWSER_SCOPE_DENIED"
 		return
 	}
@@ -147,11 +186,18 @@ func Observe(parent context.Context, name, target, route string, assets []string
 	err := withBrowser(ctx, name, func(c *client) error {
 		page := newPage(c, target, route, assets)
 		page.observe = observe
+		page.journey = journey
 		if err := page.open(); err != nil {
 			result.Actual = page.status
 			return err
 		}
 		result.Actual = page.status
+		track := journey && o.CollectForms
+		if track {
+			if err := page.observePage(o, 0, "", false); err != nil {
+				return err
+			}
+		}
 		for i, step := range steps {
 			if err := page.perform(step); err != nil {
 				result.Actual = page.status
@@ -159,13 +205,22 @@ func Observe(parent context.Context, name, target, route string, assets []string
 				// Preserve the primary assertion failure even if capture is unavailable.
 				var failure problem
 				if observe && errors.As(err, &failure) && failure.outcome == "FAIL" && assertion(step.Action) {
-					return errors.Join(err, page.observePage(o))
+					return errors.Join(err, page.observePage(o, i+1, step.Action, true))
 				}
 				return err
 			}
+			if track && i+1 < len(steps) {
+				if err := page.observePage(o, i+1, step.Action, false); err != nil {
+					return err
+				}
+			}
 		}
 		if observe {
-			if err := page.observePage(o); err != nil {
+			last := ""
+			if len(steps) > 0 {
+				last = steps[len(steps)-1].Action
+			}
+			if err := page.observePage(o, len(steps), last, true); err != nil {
 				return err
 			}
 		}

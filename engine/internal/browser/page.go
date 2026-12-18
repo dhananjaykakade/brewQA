@@ -33,6 +33,7 @@ type page struct {
 	status, world, requests, bytes           int
 	loaded                                   bool
 	observe                                  bool
+	journey                                  bool
 }
 
 // newPage turns the reviewed file list into exact addresses. Permission for a menu script does

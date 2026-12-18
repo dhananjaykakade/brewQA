@@ -20,7 +20,13 @@ type Observation struct {
 	Audit, Capture bool
 	// CollectForms asks for an anonymous field list alongside an approved audit.
 	CollectForms bool `json:"-"`
-	// Forms holds a single screen snapshot for immediate display in the terminal.
+	// Suggest requests invented examples, such as a .test email address, without typing.
+	Suggest bool `json:"-"`
+	// Journey enables only the version 1.5 form actions. For example, a required-field check.
+	Journey bool `json:"-"`
+	// AllowSubmit is a separate operator grant to rehearse the approved local submit event.
+	AllowSubmit bool `json:"-"`
+	// Forms holds the last screen and any step history for immediate display in the terminal.
 	Forms *FormInventory `json:"-"`
 	// Sample is the optional benchmark callback that measures browser resource use.
 	Sample Sampler `json:"-"`
@@ -40,7 +46,7 @@ func (p *page) configureViewport() error {
 // editable controls must be masked successfully.
 // Run only this fixed function in the isolated world after approved actions.
 // No selectors, expressions, findings text or pixels come from the plan.
-const examine = `async function(expected, audit, capture, collectForms) {
+const examine = `async function(expected, audit, capture, collectForms, examples, track) {
  if(location.href!==expected || window!==window.top)return {state:'navigation'};
  await document.fonts.ready;
  const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()));
@@ -57,8 +63,8 @@ const examine = `async function(expected, audit, capture, collectForms) {
  for(let el=walker.nextNode();el;el=walker.nextNode()) {
   if(++nodes>5000)return {state:'limit'};
   if(capture && el.matches('input,textarea,select,[contenteditable]')) fields.push(el);
-  if(!audit)continue;
   if(collectForms)inspectField(el);
+  if(!audit)continue;
   if(el.id){if(ids.has(el.id))counts[0]++; ids.add(el.id);}
   if(el instanceof HTMLImageElement && visible(el)){
    if(!el.hasAttribute('alt')&&!named(el)&&!['presentation','none'].includes(el.getAttribute('role')))counts[1]++;
@@ -87,8 +93,9 @@ const examine = `async function(expected, audit, capture, collectForms) {
 var issueCodes = [...]string{"DUPLICATE_ID", "MISSING_IMAGE_ALT", "BROKEN_IMAGE", "UNLABELED_FIELD", "UNNAMED_BUTTON", "HORIZONTAL_OVERFLOW"}
 
 // observePage validates the counts and any requested inventory before accepting a screenshot.
-// If the page changes location during inspection, the check stops.
-func (p *page) observePage(o *Observation) error {
+// Intermediate observations only inspect fields. For example, the form shown after Back
+// is compared with the preceding screen without taking extra pictures or issuing a verdict.
+func (p *page) observePage(o *Observation, step int, action string, final bool) error {
 	var reply struct {
 		Result struct {
 			Value struct {
@@ -99,7 +106,13 @@ func (p *page) observePage(o *Observation) error {
 		}
 		ExceptionDetails json.RawMessage
 	}
-	args := []params{{"value": p.document}, {"value": o.Audit}, {"value": o.Capture}, {"value": o.CollectForms}}
+	var choices map[string][]string
+	if o.CollectForms && o.Suggest {
+		choices = examples
+	}
+	audit := o.Audit && final
+	capture := o.Capture && final
+	args := []params{{"value": p.document}, {"value": audit}, {"value": capture}, {"value": o.CollectForms}, {"value": choices}, {"value": o.Journey && o.CollectForms}}
 	if err := p.call("Runtime.callFunctionOn", params{"executionContextId": p.world, "functionDeclaration": examine, "arguments": args, "awaitPromise": true, "returnByValue": true}, &reply); err != nil {
 		return err
 	}
@@ -122,7 +135,7 @@ func (p *page) observePage(o *Observation) error {
 		return errProtocol
 	}
 	for i, n := range value.Counts {
-		if n < 0 || n > 5000 || (!o.Audit && n != 0) {
+		if n < 0 || n > 5000 || (!audit && n != 0) {
 			return errProtocol
 		}
 		if n != 0 {
@@ -130,12 +143,15 @@ func (p *page) observePage(o *Observation) error {
 		}
 	}
 	if o.CollectForms {
-		if !o.Audit || !value.Forms.valid() {
+		if !o.Audit || !value.Forms.valid(o.Suggest, o.Journey) {
 			return errProtocol
+		}
+		if o.Journey {
+			value.Forms.compare(o.Forms, step, action)
 		}
 		o.Forms = value.Forms
 	}
-	if o.Capture {
+	if capture {
 		var screen struct{ Data string }
 		if err := p.call("Page.captureScreenshot", params{"format": "png", "fromSurface": true, "captureBeyondViewport": false}, &screen); err != nil {
 			return err

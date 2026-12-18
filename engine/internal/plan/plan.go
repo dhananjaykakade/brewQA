@@ -62,6 +62,12 @@ type Document struct {
 	Tasks []Task `json:"tasks"`
 }
 
+// Suite identifies versions that keep the kind of each task in saved results. For instance,
+// a 1.5 browser retest must match the original task kind and number of actions.
+func (d Document) Suite() bool {
+	return d.SchemaVersion == "1.3" || d.SchemaVersion == "1.4" || d.SchemaVersion == "1.5"
+}
+
 // Task describes one check and its prerequisites. A page that needs an app can depend on the
 // step that starts it.
 type Task struct {
@@ -197,11 +203,12 @@ func parse(data []byte) (Review, error) {
 		return Review{}, errInvalid
 	}
 	interactive := (p.SchemaVersion == "1.1" || p.SchemaVersion == "1.2") && p.Profile == "americano"
-	suite := (p.SchemaVersion == "1.3" || p.SchemaVersion == "1.4") && p.Profile == "americano"
+	suite := p.Suite() && p.Profile == "americano"
+	journey := p.SchemaVersion == "1.5"
 	if !suite && !interactive && (p.SchemaVersion != "1.0" || p.Profile != "espresso") {
 		return Review{}, errors.New("UNSUPPORTED_PLAN")
 	}
-	if len(p.Tasks) > maxTasks || (interactive && len(p.Tasks) > 4) {
+	if len(p.Tasks) > maxTasks || ((interactive || journey) && len(p.Tasks) > 4) {
 		return Review{}, errLimit
 	}
 	if !identifier.MatchString(p.ID) || len(p.Tasks) == 0 {
@@ -211,13 +218,18 @@ func parse(data []byte) (Review, error) {
 		if !identifier.MatchString(t.ID) || t.Required == nil || t.DependsOn == nil {
 			return Review{}, errInvalid
 		}
-		if t.Visual != nil || t.Audit {
+		if journey {
+			// Only audited form visits. No API tasks, background processes or screenshots.
+			if t.Kind != "browser" || !t.Audit || t.Visual != nil || len(t.DependsOn) > 3 || t.Assets != nil && len(t.Assets) == 0 {
+				return Review{}, errInvalid
+			}
+		} else if t.Visual != nil || t.Audit {
 			if p.SchemaVersion != "1.4" || t.Kind != "browser" || t.Visual != nil && !t.Visual.Valid() {
 				return Review{}, errInvalid
 			}
 		}
 		if suite {
-			if err := validateSuite(p.Target, t); err != nil {
+			if err := validateSuite(p.Target, t, journey); err != nil {
 				return Review{}, err
 			}
 			continue

@@ -18,11 +18,11 @@ const html = readFileSync(new URL('./index.html', import.meta.url));
 /** Read the version selected at startup and serve it at the same script address. */
 const script = readFileSync(new URL('./' + mode + '/greeting.js', import.meta.url));
 /**
- * Map the two journey addresses to their practice pages. Other paths cannot choose files on
+ * Map the reviewed journey addresses to their practice pages. Other paths cannot choose files on
  * disk.
  */
 const pages = new Map(
-  ['/menu', '/options'].map((path) => [
+  ['/menu', '/options', '/tasting'].map((path) => [
     path,
     readFileSync(new URL('.' + path + '.html', import.meta.url)),
   ]),

@@ -34,6 +34,7 @@ func planCommand(ctx context.Context, args []string, jsonMode *bool) output {
 		flags.StringVar(&req.Browser, "browser", "", "approve a fresh chrome, chromium or edge process")
 		flags.BoolVar(&req.Save, "save", false, "save local evidence under .brewqa/runs")
 		flags.BoolVar(&collectForms, "forms", false, "list fields on reviewed page audits")
+		flags.BoolVar(&req.Suggest, "suggest", false, "list fields with safe example answers and questions for review")
 	}
 	if out.Command == "retest" {
 		flags.StringVar(&req.RetestOf, "run", "", "previous saved run ID")
@@ -56,7 +57,7 @@ func planCommand(ctx context.Context, args []string, jsonMode *bool) output {
 		}
 		return out
 	}
-	if collectForms {
+	if collectForms || req.Suggest {
 		req.Forms = make(map[string]browser.FormInventory)
 	}
 	report, err := plan.Run(ctx, req)
@@ -76,7 +77,10 @@ func (o output) planText() string {
 	if r := o.Review; r != nil {
 		fmt.Fprintf(&b, "Preview only | %s | %s | %s\n", r.Plan.ID, r.Plan.Target, r.Plan.Profile)
 		for _, t := range r.Plan.Tasks {
-			if r.Plan.SchemaVersion == "1.3" || r.Plan.SchemaVersion == "1.4" {
+			if r.Plan.Suite() {
+				if browser.Submits(t.Steps) {
+					fmt.Fprintf(&b, "%s needs --allow-submit to rehearse the local submit event. No form request will be sent.\n", t.ID)
+				}
 				task, err := json.MarshalIndent(t, "", "  ")
 				if err != nil {
 					return "PLAN_INVALID"
@@ -146,6 +150,16 @@ func (o output) planText() string {
 		fmt.Fprintf(&b, "  %d ms", t.DurationMS)
 		if t.Code != "" {
 			fmt.Fprintf(&b, "  %s", t.Code)
+			switch t.Code {
+			case "FORM_INVALID":
+				b.WriteString("\n  The browser flagged a missing or invalid answer. The submit rehearsal stopped.")
+			case "VALIDITY_MISMATCH":
+				b.WriteString("\n  The page opened. The field did not show the expected validation result.")
+			case "REQUIRED_MISMATCH":
+				b.WriteString("\n  The page opened. The required marker differed from the plan.")
+			case "ELEMENT_VISIBLE":
+				b.WriteString("\n  The page opened. The control was still visible when it should have been hidden.")
+			}
 		}
 		if fields, ok := o.Forms[t.ID]; ok {
 			describeFields(&b, fields)
@@ -154,10 +168,85 @@ func (o output) planText() string {
 	return b.String()
 }
 
-// describeFields lists fields in screen order using anonymous form numbers. For example, a text
-// box with a decimal keyboard can be recognized without showing an invoice amount.
+// describeFields lists anonymous changes and the last inspected screen. A field that
+// appears after Next keeps its number if Back hides it and Next reveals it again.
 func describeFields(b *strings.Builder, inventory browser.FormInventory) {
-	fmt.Fprintf(b, "\n  %d visible fields listed, %d hidden or inactive, %d omitted. Current screen only.", len(inventory.Fields), inventory.Hidden, inventory.Omitted)
+	shown := make(map[int]browser.Suggestion)
+	firstExample := true
+	// Show advice beside the first appearance of a field, even if the last screen is
+	// an empty confirmation. Repeat it only when the advice or page actually changes.
+	advice := func(f browser.Field) {
+		s := f.Suggestion
+		if s == nil || f.ID > 0 && shown[f.ID] == *s {
+			return
+		}
+		if firstExample {
+			b.WriteString("\n      Examples only. Review any answers before adding them to a separate approved check.")
+			firstExample = false
+		}
+		b.WriteString("\n      ")
+		if s.Value != "" {
+			fmt.Fprintf(b, "Try %q. ", s.Value)
+		}
+		b.WriteString(s.Reason)
+		if s.Question != "" {
+			fmt.Fprintf(b, " %s", s.Question)
+		}
+		shown[f.ID] = *s
+	}
+	for _, change := range inventory.Changes {
+		if change.Step == 0 {
+			b.WriteString("\n  Opening screen")
+		} else {
+			fmt.Fprintf(b, "\n  Step %d (%s)", change.Step, change.Action)
+		}
+		fmt.Fprintf(b, " %d visible, %d hidden or inactive.", change.Visible, change.Hidden)
+		if change.NewPage {
+			b.WriteString(" New page. Field numbers start over.")
+			clear(shown)
+		}
+		if change.Partial {
+			fmt.Fprintf(b, " Comparison incomplete. %d omitted on this screen.", change.Omitted)
+		}
+		for _, field := range change.Added {
+			fmt.Fprintf(b, "\n    In view #%d %s", field.ID, field.Kind)
+			if field.Required {
+				b.WriteString(", required")
+			}
+			if field.Invalid {
+				b.WriteString(", needs an answer or correction")
+			}
+			advice(field)
+		}
+		for _, id := range change.Removed {
+			fmt.Fprintf(b, "\n    Left view #%d", id)
+		}
+		for _, field := range change.Changed {
+			fmt.Fprintf(b, "\n    Changed #%d %s", field.ID, field.Kind)
+			if field.Required {
+				b.WriteString(", required")
+			} else {
+				b.WriteString(", no required marker")
+			}
+			switch {
+			case field.Disabled:
+				b.WriteString(", disabled")
+			case field.ReadOnly:
+				b.WriteString(", read only")
+			case field.Invalid:
+				b.WriteString(", needs an answer or correction")
+			default:
+				b.WriteString(", no error flagged")
+			}
+			advice(field)
+		}
+	}
+	fmt.Fprintf(b, "\n  %d visible fields listed, %d hidden or inactive, %d omitted.", len(inventory.Fields), inventory.Hidden, inventory.Omitted)
+	if len(inventory.Changes) > 0 {
+		b.WriteString(" Last inspected screen.")
+	} else {
+		b.WriteString(" Current screen only.")
+	}
 	if inventory.Omitted > 0 {
 		b.WriteString("\n  Incomplete inventory. Review the additional controls separately.")
 	}
@@ -178,6 +267,9 @@ func describeFields(b *strings.Builder, inventory browser.FormInventory) {
 			kind = "web address"
 		}
 		fmt.Fprintf(b, "\n    %s, field %d, %s", group, i+1, kind)
+		if f.ID > 0 {
+			fmt.Fprintf(b, " (#%d)", f.ID)
+		}
 		if f.InputMode != "" && f.InputMode != f.Kind {
 			fmt.Fprintf(b, ", %s keyboard", f.InputMode)
 		}
@@ -186,6 +278,7 @@ func describeFields(b *strings.Builder, inventory browser.FormInventory) {
 			text string
 		}{
 			{f.Required, "required"}, {f.Disabled, "disabled"}, {f.ReadOnly, "read only"},
+			{f.Invalid, "needs an answer or correction"},
 			{f.Multiple, "allows multiple choices"}, {f.Constrained, "has input rules"},
 			{!f.Labeled, "check the missing label"}, {f.Sensitive, "use test data only"},
 			{f.Kind == "custom", "review this control manually"},
@@ -194,5 +287,6 @@ func describeFields(b *strings.Builder, inventory browser.FormInventory) {
 				fmt.Fprintf(b, ", %s", hint.text)
 			}
 		}
+		advice(f)
 	}
 }
