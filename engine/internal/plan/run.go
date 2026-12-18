@@ -1,5 +1,8 @@
 package plan
 
+// Both the terminal and an assistant use this runner. A person chooses the project, local
+// address and approved fingerprint before any test requests are sent.
+
 import (
 	"context"
 	"errors"
@@ -13,22 +16,37 @@ import (
 )
 
 const (
-	runBudget    = 30 * time.Second
-	Passed       = "PASSED CHECKED SCOPE"
+	// runBudget gives a basic run thirty seconds across all its checks.
+	runBudget = 30 * time.Second
+	// Passed means the required checks succeeded within the reviewed scope.
+	Passed = "PASSED CHECKED SCOPE"
+	// ReviewNeeded calls attention to optional problems or a lack of required checks.
 	ReviewNeeded = "REVIEW"
-	Incomplete   = "INCOMPLETE"
-	NotReady     = "NOT READY"
+	// Incomplete means the run lacks sufficient results to confirm success.
+	Incomplete = "INCOMPLETE"
+	// NotReady means a required check ran and failed its expectation.
+	NotReady = "NOT READY"
 )
 
+// Request collects choices for one run, including the approved plan, extra permissions and any
+// selected retests.
 type Request struct {
+	// Permissions records which extra actions the operator allowed for this run.
 	Permissions
-	Node                         string
+	// Node points to the trusted local Node program for approved builds or startup.
+	Node string
+	// Root and File identify the workspace and plan. Target and Approved must match its preview.
 	Root, File, Target, Approved string
-	Profile, Browser             string
-	Save                         bool
-	Version                      string
-	RetestOf                     string
-	Only                         []string
+	// Profile must match the plan. Browser selects a supported browser for page interactions.
+	Profile, Browser string
+	// Save asks for a new local report that can later be used for a retest.
+	Save bool
+	// Version records which version of BrewQA produced the evidence.
+	Version string
+	// RetestOf identifies a saved report when the user asks to repeat selected checks.
+	RetestOf string
+	// Only lists the checks to repeat. Their prerequisites are added automatically.
+	Only []string
 	// An explicit CLI request for transient metadata on already approved audits.
 	Forms map[string]browser.FormInventory `json:"-"`
 	// Set only by the local benchmark. Plans and MCP inputs cannot opt in.
@@ -37,6 +55,8 @@ type Request struct {
 
 // Run reads a fresh snapshot, validates every task and checks approval before
 // the first request. Never reopen the file or accept caller-mutated tasks.
+//
+// An approval for yesterday's file fails when a required status has since changed.
 func Run(parent context.Context, req Request) (report evidence.Report, err error) {
 	if req.Approved == "" || req.Target == "" {
 		return report, errors.New("APPROVAL_REQUIRED")
@@ -55,6 +75,8 @@ func Run(parent context.Context, req Request) (report evidence.Report, err error
 
 // RunRoot executes in an already pinned workspace. The optional callback sees
 // completed, redacted results only and must not block the scheduler.
+//
+// For example, a progress display may count finished steps while a later one is still running.
 func RunRoot(parent context.Context, root *os.Root, req Request, progress func(evidence.TaskResult)) (report evidence.Report, err error) {
 	if req.Approved == "" || req.Target == "" {
 		return report, errors.New("APPROVAL_REQUIRED")
@@ -121,6 +143,8 @@ func RunRoot(parent context.Context, root *os.Root, req Request, progress func(e
 	return report, nil
 }
 
+// execute walks the approved order and records one result per step. A failed prerequisite
+// blocks the checks that need it.
 func (e execution) execute(parent context.Context, req Request, tasks map[string]Task, order []string, report *evidence.Report, progress func(evidence.TaskResult)) error {
 	budget := runBudget
 	if e.suite {
@@ -156,6 +180,8 @@ func (e execution) execute(parent context.Context, req Request, tasks map[string
 	return nil
 }
 
+// check routes each task to the relevant checker. Starting the app and reading a page have
+// different success conditions.
 func (e execution) check(ctx context.Context, target string, t Task, passed map[string]bool, row *evidence.TaskResult) httpcheck.Result {
 	blocked := httpcheck.Result{Outcome: "BLOCKED", Expected: t.Expect.Status}
 	if ctx.Err() != nil {
@@ -196,6 +222,8 @@ func (e execution) check(ctx context.Context, target string, t Task, passed map[
 	return result
 }
 
+// browserCheck collects browser findings, including any requested local form inventory. A
+// screenshot mismatch can fail an otherwise successful page check.
 func (e execution) browserCheck(ctx context.Context, target string, t Task, row *evidence.TaskResult) httpcheck.Result {
 	start := time.Now()
 	observe := browser.Observation{Audit: t.Audit, Capture: t.Visual != nil, Sample: e.sampleBrowser}
@@ -234,6 +262,8 @@ func (e execution) browserCheck(ctx context.Context, target string, t Task, row 
 	return result
 }
 
+// verdict turns the individual outcomes into one summary. A failed required check means NOT
+// READY, while an unfinished required check alone means INCOMPLETE.
 func verdict(results []evidence.TaskResult) string {
 	hasRequired := false
 	v := Passed

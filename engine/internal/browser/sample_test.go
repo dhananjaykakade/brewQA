@@ -1,5 +1,7 @@
 package browser
 
+// Test the privacy boundary around browser performance measurements.
+
 import (
 	"bytes"
 	"encoding/json"
@@ -11,6 +13,8 @@ import (
 	"time"
 )
 
+// TestSampleOwnedBrowser uses sample process lists. A malformed or ambiguous main process must
+// never reach the measurement callback.
 func TestSampleOwnedBrowser(t *testing.T) {
 	const root = `{"type":"browser","id":2147483646,"cpuTime":0.5}`
 	const child = `{"type":"renderer","id":2147483647,"cpuTime":0.25}`
@@ -63,6 +67,8 @@ func TestSampleOwnedBrowser(t *testing.T) {
 	}
 }
 
+// TestSamplerIsPrivate proves that the private measurement callback stays out of serialized
+// replies, even when a check requests page evidence.
 func TestSamplerIsPrivate(t *testing.T) {
 	o := Observation{Sample: func(string, Process, []Process) error { return nil }}
 	raw, err := json.Marshal(o)

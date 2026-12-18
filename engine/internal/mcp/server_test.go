@@ -1,5 +1,8 @@
 package mcp
 
+// These tests imitate the messages a desktop assistant sends. A temporary local server counts
+// which requests actually reach it.
+
 import (
 	"bytes"
 	"context"
@@ -16,9 +19,14 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
+// initMessage opens the conversation with a proposed protocol version and request ID.
 const initMessage = `{"jsonrpc":"2.0","id":"c1","method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"test","version":"1"},"capabilities":{}}}`
+
+// initialized signals that the client is ready to use tools after the initial reply.
 const initialized = `{"jsonrpc":"2.0","method":"notifications/initialized"}`
 
+// TestTransport checks the handshake, available tools and errors for malformed messages. A
+// notification should produce no extra reply.
 func TestTransport(t *testing.T) {
 	const list = `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`
 	const call = `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"brewqa_doctor","arguments":{}}}`
@@ -53,6 +61,8 @@ func TestTransport(t *testing.T) {
 	}
 }
 
+// TestToolValidation tries missing or unexpected tool arguments and verifies they cannot start
+// a check.
 func TestToolValidation(t *testing.T) {
 	for _, raw := range []string{
 		`{"file":"a","target":"x","approve":"bad","profile":"espresso"}`,
@@ -70,6 +80,8 @@ func TestToolValidation(t *testing.T) {
 	}
 }
 
+// session prepares one approved local plan and test server so each test can vary just one
+// permission or result.
 func session(t *testing.T, handler http.HandlerFunc) (*server, request) {
 	t.Helper()
 	srv := httptest.NewServer(handler)
@@ -99,6 +111,7 @@ func session(t *testing.T, handler http.HandlerFunc) (*server, request) {
 	return s, req
 }
 
+// waitJob gives a job a fixed time to finish. A stuck worker makes the test fail on timeout.
 func waitJob(t *testing.T, j *job) {
 	t.Helper()
 	select {
@@ -107,6 +120,9 @@ func waitJob(t *testing.T, j *job) {
 		t.Fatal("worker leaked")
 	}
 }
+
+// TestOperatorScopeAndRetest checks that a retest stays within the approved plan and cannot
+// replace its target or fingerprint.
 func TestOperatorScopeAndRetest(t *testing.T) {
 	var hits atomic.Int32
 	s, req := session(t, func(w http.ResponseWriter, r *http.Request) {
@@ -171,6 +187,8 @@ func TestOperatorScopeAndRetest(t *testing.T) {
 	}
 }
 
+// TestBusyCancelAndDisconnect starts a slow request, tries a competing run and checks cleanup
+// on both cancellation and disconnection.
 func TestBusyCancelAndDisconnect(t *testing.T) {
 	for _, disconnect := range []bool{true, false} {
 		started := make(chan struct{})
@@ -202,6 +220,8 @@ func TestBusyCancelAndDisconnect(t *testing.T) {
 	}
 }
 
+// TestAppActionGrants exercises individual permissions for actions such as starting an app. A
+// request cannot grant itself a missing permission.
 func TestAppActionGrants(t *testing.T) {
 	var calls atomic.Int32
 	s, req := session(t, func(w http.ResponseWriter, r *http.Request) {
@@ -264,6 +284,8 @@ func TestAppActionGrants(t *testing.T) {
 	}
 }
 
+// TestAssistantPromptAndScreenPermissions checks the planning prompt and verifies that
+// screenshot access depends on the operator's startup choices.
 func TestAssistantPromptAndScreenPermissions(t *testing.T) {
 	for _, test := range []struct {
 		args string

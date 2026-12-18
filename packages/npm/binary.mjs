@@ -1,15 +1,27 @@
+/**
+ * The launcher locates the installed program for this computer and checks its fingerprint
+ * before use. If the bytes changed after installation, the check stops here.
+ *
+ * @see https://nodejs.org/api/
+ */
+
 import { dirname, join } from 'node:path';
 import { lstatSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { platformFor } from './platforms.mjs';
 
+/** Read a regular file within a size limit. A symbolic link must not substitute another file. */
 function readFile(path, limit) {
   const info = lstatSync(path);
   if (!info.isFile() || !info.size || info.size > limit) throw new Error('Invalid file');
   return readFileSync(path);
 }
 
+/**
+ * Load package information from a bounded JSON file and give an installation error if it cannot
+ * be read.
+ */
 function manifest(file, message) {
   try {
     return JSON.parse(readFile(file, 64 * 1024).toString('utf8'));
@@ -18,6 +30,10 @@ function manifest(file, message) {
   }
 }
 
+/**
+ * Find the correct platform program in the bundled test package or a matching optional
+ * dependency. A different package version is rejected.
+ */
 export function verifiedBinary() {
   const { platform, arch, name, binary } = platformFor(process.platform, process.arch);
   const invalid = 'Invalid launcher metadata. Reinstall the verified BrewQA package.';
@@ -64,6 +80,10 @@ export function verifiedBinary() {
   return verify(join(dirname(file), 'bin'), binary, digest, name);
 }
 
+/**
+ * Compare the file's SHA-256 fingerprint with the one in the launcher package before returning
+ * a path.
+ */
 function verify(dir, binary, digest, name) {
   const executable = join(dir, binary);
   let actual;

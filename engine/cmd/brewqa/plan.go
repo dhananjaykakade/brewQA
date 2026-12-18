@@ -1,5 +1,8 @@
 package main
 
+// A plan is a checklist. Preview, execution and retest use different permissions even when they
+// refer to the same file.
+
 import (
 	"context"
 	"encoding/json"
@@ -12,6 +15,8 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
+// planCommand takes the reviewed file and options to the shared runner. A retest also needs the
+// earlier run and at least one selected check.
 func planCommand(ctx context.Context, args []string, jsonMode *bool) output {
 	out := output{Version: version, Command: args[0]}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
@@ -64,6 +69,8 @@ func planCommand(ctx context.Context, args []string, jsonMode *bool) output {
 	return out
 }
 
+// planText prints the agreed steps before execution or the observed results afterwards. A
+// failed click can be traced to its step number.
 func (o output) planText() string {
 	var b strings.Builder
 	if r := o.Review; r != nil {
@@ -147,6 +154,8 @@ func (o output) planText() string {
 	return b.String()
 }
 
+// describeFields lists fields in screen order using anonymous form numbers. For example, a text
+// box with a decimal keyboard can be recognized without showing an invoice amount.
 func describeFields(b *strings.Builder, inventory browser.FormInventory) {
 	fmt.Fprintf(b, "\n  %d visible fields listed, %d hidden or inactive, %d omitted. Current screen only.", len(inventory.Fields), inventory.Hidden, inventory.Omitted)
 	if inventory.Omitted > 0 {

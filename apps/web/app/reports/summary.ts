@@ -1,12 +1,32 @@
+/**
+ * The viewer checks a local file before showing any results. A checksum can catch a damaged
+ * copy. It cannot tell you who created the report.
+ *
+ * @see https://github.com/colinhacks/zod
+ * @see https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API
+ */
+
 import { z } from 'zod';
 
+/**
+ * Reject empty or oversized summaries before reading the contents. The upper limit is 64 KiB.
+ */
 export const maxBytes = 64 * 1024;
+/** Allow short plan and task names that can be displayed as plain text, such as home-200. */
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/);
+/** Recognize a 64-character SHA-256 fingerprint for a report, plan or screenshot. */
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
+/** Recognize the shorter identifier that links a saved run to its retest. */
 const runId = z.string().regex(/^[a-f0-9]{32}$/);
+/** Bound the size of a checklist to between one and sixteen tasks. */
 const count = z.int().min(1).max(16);
+/** Number browser steps from one, with at most twelve in a task. */
 const step = z.int().min(1).max(12);
 
+/**
+ * Pair a known audit problem with its count. For example, three unnamed buttons can appear as
+ * one finding.
+ */
 const issue = z.strictObject({
   code: z.enum([
     'DUPLICATE_ID',
@@ -18,6 +38,10 @@ const issue = z.strictObject({
   ]),
   count: z.int().min(1).max(5000),
 });
+/**
+ * Keep image evidence consistent. If pixels changed, the report must also identify the
+ * difference map.
+ */
 const visual = z
   .strictObject({
     sha256: digest,
@@ -33,6 +57,10 @@ const visual = z
 
 // Field order matches engine/internal/evidence. Re-encoding below rejects
 // duplicate keys and alternate encodings, just like the CLI's summary reader.
+/**
+ * Check the fields in a single result together. A build has a process exit code while a page
+ * request has an HTTP status.
+ */
 const task = z
   .strictObject({
     id,
@@ -111,7 +139,12 @@ const task = z
     return !!row.code;
   });
 
+/** Give the viewer the shape of a task after those checks succeed. */
 type Task = z.infer<typeof task>;
+/**
+ * Recompute the decision from individual results so a failed required task cannot be shown as
+ * an overall pass.
+ */
 function outcome(rows: Task[]) {
   if (rows.some((row) => row.required && row.outcome === 'FAIL')) return 'NOT READY';
   if (
@@ -127,6 +160,10 @@ function outcome(rows: Task[]) {
     return 'REVIEW';
   return 'PASSED CHECKED SCOPE';
 }
+/**
+ * Check that task names, counts, browser choices and retest details agree. A repeated task name
+ * is a problem.
+ */
 const report = z
   .strictObject({
     runId,
@@ -169,6 +206,7 @@ const report = z
     );
   });
 
+/** Check the file version, timing and report together. A run cannot finish before it starts. */
 const summary = z
   .strictObject({
     schemaVersion: z.literal(1),
@@ -180,8 +218,13 @@ const summary = z
   })
   .refine((data) => Date.parse(data.finishedAt) >= Date.parse(data.startedAt));
 
+/** Describe the complete verified file used by the display components. */
 export type Summary = z.infer<typeof summary>;
 
+/**
+ * Read and validate the original bytes locally. Reformatting the JSON can change the encoding,
+ * so use the file saved by BrewQA.
+ */
 export async function readSummary(file: Blob): Promise<Summary> {
   if (!file.size || file.size > maxBytes) throw new Error('size');
   const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
@@ -204,6 +247,10 @@ export async function readSummary(file: Blob): Promise<Summary> {
 
 // Only user-selected PNG bytes matching both the report and capture geometry
 // can become a local object URL. Never dereference a path from a report.
+/**
+ * Check the selected image's size, PNG header, 1280 by 900 dimensions and fingerprint before
+ * passing it to the viewer.
+ */
 export async function readScreenshot(file: Blob, expected: string): Promise<Blob> {
   if (file.size < 33 || file.size > 5 * 1024 * 1024 || !digest.safeParse(expected).success)
     throw new Error('size');

@@ -1,21 +1,33 @@
+/**
+ * The guide uses actual plan files from the contracts folder. When an example changes, readers
+ * see the same details the command-line tool will review.
+ *
+ * @see https://nextjs.org/docs/app
+ * @see https://go.dev/doc/
+ */
+
 import { repository, source } from '../components/links';
 import appPlan from '../../../../packages/contracts/examples/americano-app.v1.3.json';
 import browser from '../../../../packages/contracts/examples/americano-browser.v1.1.json';
 import { Chevron } from '../components/icons';
 import { Code } from '../components/copy';
+import formPlan from '../../../../fixtures/browser/inspect-options.json';
 import { Guide } from '../components/guide';
 import http from '../../../../packages/contracts/examples/espresso-dependencies.v1.json';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import visualPlan from '../../../../packages/contracts/examples/americano-visual.v1.4.json';
 
+/** Set a recognizable page title and description for the documentation. */
 export const metadata: Metadata = {
   title: 'Documentation',
   description:
     'Check a local page, catch a broken greeting in Chrome and verify the fix with a saved BrewQA report.',
 };
 
+/** Start local command examples from the repository root using Go and the engine subfolder. */
 const cli = 'go -C engine run ./cmd/brewqa';
+/** Pair each example with its source file so the preview and copyable command stay together. */
 const examples = {
   http: { file: 'espresso-dependencies.v1.json', plan: http },
   browser: { file: 'americano-browser.v1.1.json', plan: browser },
@@ -23,10 +35,15 @@ const examples = {
   visual: { file: 'americano-visual.v1.4.json', plan: visualPlan },
 };
 
+/**
+ * Build the two path arguments for a chosen example. The project root is one level above the
+ * engine folder.
+ */
 function planArgs(example: keyof typeof examples) {
   return '--root .. --plan packages/contracts/examples/' + examples[example].file;
 }
 
+/** Show the exact plan and the command that previews it without executing any checks. */
 function Preview({ example }: { example: keyof typeof examples }) {
   const { file, plan } = examples[example];
   return (
@@ -40,12 +57,23 @@ function Preview({ example }: { example: keyof typeof examples }) {
   );
 }
 
+/**
+ * Prepare the greeting run example with an approval placeholder. A person must review the plan
+ * before supplying the real fingerprint.
+ */
 const greeting =
   planArgs('browser') +
   ' --target ' +
   browser.target +
   ' --approve REVIEWED_SHA256 --profile americano --browser chrome --save';
 
+/** Use the same two-control sample for the preview and the approved local field listing. */
+const formArgs = ' --root .. --plan fixtures/browser/inspect-options.json';
+
+/**
+ * Guide readers from installing the tools to reviewing a plan, running selected checks and
+ * understanding the results.
+ */
 export default function Docs() {
   return (
     <Guide
@@ -56,6 +84,7 @@ export default function Docs() {
         ['http', 'HTTP checks'],
         ['browser', 'Browser checks'],
         ['reports', 'Retest a fix'],
+        ['forms', 'Form fields'],
         ['app', 'Login and APIs'],
         ['visual', 'Visual checks'],
         ['assistants', 'AI assistants'],
@@ -85,6 +114,11 @@ export default function Docs() {
           To check your own site, follow the local setup below. Already writing JavaScript tests?{' '}
           <Link href="/packages">Install the test package</Link> and try a{' '}
           <Link href="/examples">working example</Link>. All real checks run on your computer.
+        </p>
+        <p>
+          Curious how it works?{' '}
+          <a href={source + 'docs/code-guide.md'}>Follow Sam’s greeting through the code</a> or see{' '}
+          <a href={source + 'docs/engineering/third-party-sources.md'}>which tools BrewQA uses</a>.
         </p>
       </section>
 
@@ -264,6 +298,55 @@ export default function Docs() {
             Americano 1.2 walkthrough
           </a>{' '}
           follows a link, selects decaf and checks the milk option.
+        </p>
+      </section>
+
+      <section id="forms">
+        <h2>Which fields can a visitor see?</h2>
+        <p>
+          Start with the screen in front of you. Ask for a list of visible fields and which ones are
+          required. BrewQA can flag a missing label without copying anyone’s answers.
+        </p>
+        <p>
+          In our <a href={source + 'projects/README.md'}>invoice example</a>, one item showed{' '}
+          <strong>26 fields</strong>. Adding a second item raised that to <strong>32</strong>.
+          Removing it brought the count back to 26. We also checked that the first description
+          stayed intact.
+        </p>
+        <details>
+          <summary>Try it with two coffee options</summary>
+          <p>
+            Start the sample on port 4173 if it’s stopped. In a second terminal, preview the check.
+            Look for <code>{formPlan.tasks[0]!.path}</code> with <code>audit</code> set to{' '}
+            <code>true</code>. This plan makes no choices and submits nothing.
+          </p>
+          <Code label="Start the coffee example" text="node fixtures/browser/serve.mjs clean" />
+          <Code label="Preview the field check" text={cli + ' plan' + formArgs} />
+          <p>
+            If you approve, replace <code>REVIEWED_SHA256</code> with this preview’s fingerprint.
+            The following command uses an installed copy of Chrome.
+          </p>
+          <Code
+            label="List the visible fields"
+            text={
+              cli +
+              ' test' +
+              formArgs +
+              ' --target ' +
+              formPlan.target +
+              ' --profile americano --browser chrome --approve REVIEWED_SHA256 --forms'
+            }
+          />
+          <p>
+            Expect a selection list for the blend and a checkbox for milk. Both appear as
+            “Standalone” because the page has no surrounding form. Stop the sample with Ctrl+C.
+          </p>
+        </details>
+        <p>
+          Each list covers one screen. If choosing “Business” reveals more questions, check that
+          state separately.{' '}
+          <a href={source + 'docs/testing/form-discovery.md'}>Read the field guide</a> to see what
+          hidden and omitted counts mean.
         </p>
       </section>
 

@@ -1,6 +1,9 @@
 // Package discovery inventories web packages under an approved root. It never evaluates project code.
 package discovery
 
+// Discovery is a read-only survey of an approved folder. Finding a page or a script gives the
+// reviewer an option to consider, never permission to run it.
+
 import (
 	"context"
 	"encoding/json"
@@ -12,29 +15,47 @@ import (
 	"slices"
 )
 
+// maxManifestBytes limits the package description to one mebibyte. An unusually large file
+// stops inspection.
 const maxManifestBytes = 1 << 20
 
 var (
+	// ErrManifest means the project description could not be interpreted.
 	ErrManifest = errors.New("MANIFEST_INVALID")
-	ErrMissing  = errors.New("MANIFEST_MISSING")
-	ErrLimit    = errors.New("DISCOVERY_LIMIT")
-	ErrRead     = errors.New("PROJECT_UNREADABLE")
-	scriptName  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}$`)
+	// ErrMissing means a required project description could not be found.
+	ErrMissing = errors.New("MANIFEST_MISSING")
+	// ErrLimit stops inspection when the amount of work reaches a fixed boundary.
+	ErrLimit = errors.New("DISCOVERY_LIMIT")
+	// ErrRead signals a problem reading the selected project.
+	ErrRead = errors.New("PROJECT_UNREADABLE")
+	// scriptName limits names reported from the scripts list. Commands stay private.
+	scriptName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}$`)
 )
 
+// Project summarizes the framework, available script names, possible pages and missing
+// coverage. A login route in this list has not been visited.
 type Project struct {
-	Packages  []Member `json:"packages,omitempty"`
-	Framework string   `json:"framework"`
-	Scripts   []string `json:"scripts"`
-	Routes    []Route  `json:"candidateRoutes"`
-	Gaps      []string `json:"gaps"`
+	// Packages lists the separate projects found under a shared workspace.
+	Packages []Member `json:"packages,omitempty"`
+	// Framework is a best guess based on project files, for example Next.js.
+	Framework string `json:"framework"`
+	// Scripts lists command names such as build without executing them.
+	Scripts []string `json:"scripts"`
+	// Routes lists possible pages and endpoints that still need to be checked.
+	Routes []Route `json:"candidateRoutes"`
+	// Gaps explains what the inspection could not determine.
+	Gaps []string `json:"gaps"`
 }
 
+// Member pairs one application with its location in a larger workspace. Two sites may both have
+// a home page at /.
 type Member struct {
 	Directory string `json:"directory"`
 	Project
 }
 
+// manifest holds only the parts of package.json needed for discovery. The framework can often
+// be identified from its dependencies.
 type manifest struct {
 	Workspaces      json.RawMessage   `json:"workspaces"`
 	Dependencies    map[string]string `json:"dependencies"`
@@ -42,6 +63,8 @@ type manifest struct {
 	Scripts         map[string]string `json:"scripts"`
 }
 
+// readFile reads a bounded regular file under the approved folder. A shortcut to another
+// location cannot stand in for that file.
 func readFile(root *os.Root, name string, limit int64) ([]byte, error) {
 	info, err := root.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -68,6 +91,8 @@ func readFile(root *os.Root, name string, limit int64) ([]byte, error) {
 	return data, nil
 }
 
+// readManifest opens the package description and distinguishes a missing file from one that
+// cannot be understood.
 func readManifest(root *os.Root) (manifest, error) {
 	var m manifest
 	data, err := readFile(root, "package.json", maxManifestBytes)
@@ -82,6 +107,9 @@ func readManifest(root *os.Root) (manifest, error) {
 }
 
 // Inspect returns names only. Script bodies can contain secrets and are never returned.
+//
+// For example, a workspace with a website and an API can produce two separate lists of
+// candidate routes.
 func Inspect(ctx context.Context, root *os.Root) (Project, error) {
 	remaining := maxEntries
 	p, m, err := inspectPackage(ctx, root, &remaining)
@@ -100,6 +128,8 @@ func Inspect(ctx context.Context, root *os.Root) (Project, error) {
 	return p, ctx.Err()
 }
 
+// inspectPackage chooses a discovery method from the package hints. A Next.js app uses page
+// filenames, while a Vite app can declare paths in its source.
 func inspectPackage(ctx context.Context, root *os.Root, remaining *int) (Project, manifest, error) {
 	p := Project{Scripts: []string{}, Routes: []Route{}, Gaps: []string{}}
 	if err := ctx.Err(); err != nil {
@@ -117,6 +147,7 @@ func inspectPackage(ctx context.Context, root *os.Root, remaining *int) (Project
 		}
 	}
 	slices.Sort(p.Scripts)
+	// Look for the framework in both regular and development dependencies.
 	has := func(pkg string) bool { return m.Dependencies[pkg] != "" || m.DevDependencies[pkg] != "" }
 	switch {
 	case has("next"):
@@ -165,6 +196,7 @@ func inspectPackage(ctx context.Context, root *os.Root, remaining *int) (Project
 	return p, m, ctx.Err()
 }
 
+// gap records a limitation once. Ten skipped links still need only one warning about links.
 func (p *Project) gap(gap string) {
 	if !slices.Contains(p.Gaps, gap) {
 		p.Gaps = append(p.Gaps, gap)

@@ -1,7 +1,12 @@
 package evidence
 
+// The saved HTML report can be opened after the local test server has stopped.
+// See https://pkg.go.dev/html/template
+
 import "html/template"
 
+// page lays out a completed run for reading offline. A task name containing angle brackets must
+// appear as text and cannot become a command in the report.
 // The report is a single offline document. No scripts, external assets,
 // untrusted HTML fragments or executable links are needed.
 var page = template.Must(template.New("run").Parse(`<!doctype html>

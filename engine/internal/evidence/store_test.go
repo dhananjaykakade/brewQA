@@ -1,5 +1,8 @@
 package evidence
 
+// Rehearse interruptions and malformed reports in temporary directories to protect the saved
+// history.
+
 import (
 	"bytes"
 	"encoding/json"
@@ -14,6 +17,8 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
 )
 
+// project opens a private folder for this test and schedules its cleanup. The user’s actual run
+// history is never touched.
 func project(t *testing.T) *os.Root {
 	t.Helper()
 	root, err := os.OpenRoot(t.TempDir())
@@ -28,6 +33,8 @@ func project(t *testing.T) *os.Root {
 	return root
 }
 
+// TestInterruptedRunKeepsWholeEvents simulates an interruption while writing. The earlier
+// complete events should survive and the unfinished run must be rejected.
 func TestInterruptedRunKeepsWholeEvents(t *testing.T) {
 	root := project(t)
 	w, err := Begin(root, strings.Repeat("a", 64), "")
@@ -76,6 +83,8 @@ func TestInterruptedRunKeepsWholeEvents(t *testing.T) {
 	}
 }
 
+// TestSummaryAndEscapedReport checks the finished summary and offline page. Characters that
+// resemble HTML must be displayed safely.
 func TestSummaryAndEscapedReport(t *testing.T) {
 	root := project(t)
 	w, err := Begin(root, strings.Repeat("a", 64), "")
@@ -127,6 +136,8 @@ func TestSummaryAndEscapedReport(t *testing.T) {
 	}
 }
 
+// TestDirectoryAndIDBoundaries tries invalid destinations and identifiers. A regular file must
+// not be mistaken for a folder that can hold reports.
 func TestDirectoryAndIDBoundaries(t *testing.T) {
 	root := project(t)
 	for _, id := range []string{"", "..", "../other", "dir/other", strings.Repeat("A", 32), strings.Repeat("0", 33)} {
@@ -145,6 +156,8 @@ func TestDirectoryAndIDBoundaries(t *testing.T) {
 	}
 }
 
+// TestRefuseLinkedRunDirectory checks that a link cannot redirect evidence into another
+// directory, even inside the same workspace.
 func TestRefuseLinkedRunDirectory(t *testing.T) {
 	root := project(t)
 	if err := root.Mkdir("redirect", 0700); err != nil {

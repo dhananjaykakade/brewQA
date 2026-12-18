@@ -1,3 +1,10 @@
+/**
+ * These tests use throwaway files to check the same boundaries as the real project runs. A
+ * changed form or a request for an unrelated file must stop the check.
+ *
+ * @see https://nodejs.org/api/test.html
+ */
+
 import { formMarkup, planFor, prepare } from './snapshots.mjs';
 import { main, previewServer, verifyResults } from './run.mjs';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -7,12 +14,20 @@ import { request } from 'node:http';
 import test from 'node:test';
 import { tmpdir } from 'node:os';
 
+/**
+ * Make a separate folder for one test and arrange its removal even if an assertion fails. Two
+ * tests can each have their own app/page.tsx.
+ */
 function workspace(t) {
   const root = mkdtempSync(join(tmpdir(), 'brewqa-snapshot-'));
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
   return root;
 }
 
+/**
+ * Describe a one-field Next.js example expected to contain one required control. Individual
+ * tests change one option at a time.
+ */
 const options = {
   profile: 'form',
   browser: 'chrome',
@@ -20,9 +35,17 @@ const options = {
   fields: '1',
   required: '1',
 };
+/**
+ * Provide a pretend email field with a label and a default value. Its private-looking strings
+ * must disappear from the reconstructed page.
+ */
 const form =
   '<form><label htmlFor="private-id">Private name</label><input id="private-id" type="email" name="private-key" required defaultValue="private-input" /></form>';
 
+/**
+ * Check that a label still points to the correct input after removing its text. A field
+ * that appears only after an answer needs a separate check in a running browser.
+ */
 test('static form projection preserves relationships without text, handlers or values', () => {
   const html = formMarkup('throw new Error("do not execute"); const UI=()=>' + form);
   assert.equal(
@@ -53,6 +76,10 @@ test('static form projection preserves relationships without text, handlers or v
     assert.throws(() => formMarkup(input));
 });
 
+/**
+ * Keep the expected result independent of the supplied page. A different heading must still be
+ * checked against the original wording.
+ */
 test('landing and editor profiles pin independent assertions and fail on changed markup', (t) => {
   const root = workspace(t);
   const settings = { root, profile: 'invoice', browser: 'chrome' };
@@ -82,6 +109,10 @@ test('landing and editor profiles pin independent assertions and fail on changed
   assert.notEqual(prepare(options).digest, editor.digest);
 });
 
+/**
+ * Prove that permission is tied to the reviewed version. Editing even an identifier invalidates
+ * a previously approved run.
+ */
 test('approval covers file contents, browser and expected counts before execution', async (t) => {
   const root = workspace(t);
   mkdirSync(join(root, 'app'));
@@ -101,6 +132,10 @@ test('approval covers file contents, browser and expected counts before executio
   await assert.rejects(main(args), /APPROVAL_MISMATCH/);
 });
 
+/**
+ * Check that a request for one app cannot silently include other files. A link out of the
+ * selected directory must stop the preview.
+ */
 test('explicit scope rejects links, excessive input, traversal and invalid settings', (t) => {
   const root = workspace(t);
   for (const change of [
@@ -127,6 +162,10 @@ test('explicit scope rejects links, excessive input, traversal and invalid setti
   assert.throws(() => prepare({ root, ...options, source: 'src/page.tsx' }), /INPUT_LIMIT/);
 });
 
+/**
+ * Confirm that the exam preview reads just the chosen local script. An outside script tag is
+ * left out and a changed bundle needs new approval.
+ */
 test('exam snapshot uses one local module and binds changes to its approval', (t) => {
   const root = workspace(t);
   const settings = { root, profile: 'exam', browser: 'chrome' };
@@ -150,6 +189,10 @@ test('exam snapshot uses one local module and binds changes to its approval', (t
   assert.throws(() => prepare(settings), /EXAM_MARKUP_CHANGED/);
 });
 
+/**
+ * Send a single bounded request to the disposable server. The caller can try a different method
+ * or header and check only the returned status.
+ */
 function hit(target, path = '/', headers = {}, method = 'GET') {
   return new Promise((resolve, reject) => {
     const req = request(
@@ -171,6 +214,10 @@ function hit(target, path = '/', headers = {}, method = 'GET') {
   });
 }
 
+/**
+ * Verify that a normal read succeeds, a write is denied and the port stops responding even
+ * after an intentional error.
+ */
 test('preview serves only scoped GETs and closes on failure', async () => {
   let target;
   const suite = { page: form, route: '/', negative: { path: '/bad' } };
@@ -198,6 +245,10 @@ test('preview serves only scoped GETs and closes on failure', async () => {
   await assert.rejects(hit(target), { code: 'ECONNREFUSED' });
 });
 
+/**
+ * Guard against false success. A browser timeout cannot stand in for the missing label that
+ * this test intentionally introduced.
+ */
 test('a failed case counts only for the expected failure reason', () => {
   const suite = {
     cases: [{ id: 'baseline', fields: 1, required: 1 }],

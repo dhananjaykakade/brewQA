@@ -1,5 +1,8 @@
 package plan
 
+// The test project has a known set of pages. These examples distinguish safe suggestions from
+// changes that require fresh review.
+
 import (
 	"encoding/json"
 	"os"
@@ -9,6 +12,8 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/visual"
 )
 
+// TestProposals checks the proposal format and rejects made-up routes, unknown packages and
+// public targets.
 func TestProposals(t *testing.T) {
 	for _, raw := range []string{
 		`[{"path":"/","path":"/","status":200}]`,
@@ -64,6 +69,8 @@ func TestProposals(t *testing.T) {
 	}
 }
 
+// TestVisualScope proves that only supported plan versions can request images. Changing the
+// pixel allowance from one to two must change the approval fingerprint.
 func TestVisualScope(t *testing.T) {
 	raw, err := os.ReadFile("../../../packages/contracts/examples/americano-visual.v1.4.json")
 	if err != nil {

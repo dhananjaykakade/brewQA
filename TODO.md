@@ -27,6 +27,8 @@ Priorities here describe delivery order. The blueprint’s feature priorities de
 
 ## Real projects and guided testing
 
+The [code reading guide](docs/code-guide.md) traces a greeting check, a changing invoice form and an expected failure through the source. The [source guide](docs/engineering/third-party-sources.md) identifies dependencies and local adaptations. See the [recorded checks and limits](projects/README.md#local-verification-record) before extending R1, R2 or F6.
+
 | ID  | Priority | Work                                                                               | Status                   | Depends on     | Acceptance criteria                                                                                                                |
 | --- | -------- | ---------------------------------------------------------------------------------- | ------------------------ | -------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | R1  | P0       | [Isolate real-project test environments](projects/README.md)                       | Verified locally         | E2, E3         | Pin local inputs, keep credentials and production services out, bound access and verify cleanup.                                   |

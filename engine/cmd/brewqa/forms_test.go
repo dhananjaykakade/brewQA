@@ -1,5 +1,7 @@
 package main
 
+// Protect field privacy and verify that the inventory follows what the user can actually see.
+
 import (
 	"bytes"
 	"fmt"
@@ -12,6 +14,8 @@ import (
 	"testing"
 )
 
+// TestFormsRequireReviewedAudit rejects a field request without a reviewed audit. Even a valid
+// greeting plan cannot grant access to extra page checks by itself.
 func TestFormsRequireReviewedAudit(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
@@ -28,6 +32,9 @@ func TestFormsRequireReviewedAudit(t *testing.T) {
 	}
 }
 
+// TestLiveFormDiscovery checks a form before and after an extra section appears. It also
+// verifies that private values are absent, missing labels still fail and an oversized form
+// reports omitted fields.
 func TestLiveFormDiscovery(t *testing.T) {
 	name := os.Getenv("BREWQA_TEST_BROWSER")
 	if name == "" {

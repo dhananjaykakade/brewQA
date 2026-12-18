@@ -1,13 +1,27 @@
+/**
+ * This tool prepares local connection files for assistants. For example, a folder-only
+ * configuration lets an assistant inspect a project without being allowed to run tests.
+ *
+ * @see https://modelcontextprotocol.io/specification/2025-06-18
+ * @see https://nodejs.org/api/
+ */
+
 import { copyFileSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
+/** Locate the bundled Codex plugin instructions relative to this file. */
 const template = fileURLToPath(new URL('./codex/', import.meta.url));
+/** Mark command-line choices such as the project folder as text inputs. */
 const string = { type: 'string' };
 
 // Generate a reviewable directory. Never modify an existing host configuration
 // or grant execution by inferring the target or digest from a project file.
+/**
+ * Check all requested permissions and create a new directory of settings to review. For
+ * example, saving screenshots requires a browser and permission to save.
+ */
 export function configure(args) {
   const { values: v, tokens } = parseArgs({
     args,
@@ -73,11 +87,16 @@ export function configure(args) {
   }
   const out = resolve(v.out);
   mkdirSync(out, { mode: 0o700 });
+  /** Create the parent folders for a specific settings file under the new output directory. */
   function location(name) {
     const file = join(out, name);
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     return file;
   }
+  /**
+   * Write a new host configuration for the chosen BrewQA executable. A file already at that
+   * location is protected from replacement.
+   */
   function config(name, extra = {}) {
     const server = { command, args: serverArgs, ...extra };
     writeFileSync(

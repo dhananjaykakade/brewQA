@@ -1,3 +1,12 @@
+/**
+ * These examples show how to move from a saved response on the page to a local test in a
+ * project. The website displays commands for the reader to run separately.
+ *
+ * @see https://nextjs.org/docs/app
+ * @see https://nodejs.org/api/test.html
+ * @see https://nodejs.org/api/http.html
+ */
+
 import { Code } from '../components/copy';
 import { Guide } from '../components/guide';
 import Link from 'next/link';
@@ -5,16 +14,22 @@ import type { Metadata } from 'next';
 import { PageCheck } from '../components/page-check';
 import plan from '../../../../packages/contracts/examples/espresso-dependencies.v1.json';
 
+/** Describe the examples page for browsers and search results. */
 export const metadata: Metadata = {
   title: 'Examples',
   description: 'Change a sample page check, copy a Node.js test and retest a saved BrewQA plan.',
 };
 
+/**
+ * Keep the same project, plan, local address and approval placeholder for the initial check and
+ * the retest.
+ */
 const scope = `root: process.cwd(),
     plan: 'smoke.json',
     target: '${plan.target}',
     approve: 'REVIEWED_SHA256',`;
 
+/** Show how a Node test runs both pages and saves a run ID for later use. */
 const planTest = `import { test } from 'node:test';
 import { expectPlan } from '@brewqa/test';
 
@@ -26,6 +41,10 @@ test('check both pages', async () => {
   console.log(report.verdict, report.runId);
 });`;
 
+/**
+ * Show how to repeat the missing-page check using the earlier ID and its original
+ * prerequisites.
+ */
 const retest = `import { test } from 'node:test';
 import { expectRetest } from '@brewqa/test';
 
@@ -38,6 +57,10 @@ test('check the missing page again', async () => {
   console.log(report.results.map(row => row.id));
 });`;
 
+/**
+ * Provide a small local server example. The home page returns 200 and every other path returns
+ * 404.
+ */
 const practiceSite = `import { createServer } from 'node:http';
 
 createServer((request, response) => {
@@ -45,8 +68,13 @@ createServer((request, response) => {
   response.end();
 }).listen(3000, '127.0.0.1');`;
 
+/** Show the arguments for inspecting smoke.json before approval. */
 const preview = ' plan --root . --plan smoke.json';
 
+/**
+ * Combine the interactive status example with the local setup, plan review and retest
+ * walkthrough.
+ */
 export default function Examples() {
   return (
     <Guide

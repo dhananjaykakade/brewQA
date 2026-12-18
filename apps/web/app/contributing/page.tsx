@@ -1,15 +1,27 @@
+/**
+ * This guide follows a first contribution from describing a problem to opening a pull request.
+ * It includes the local checks needed before review.
+ *
+ * @see https://nextjs.org/docs/app
+ */
+
 import { repository, source } from '../components/links';
 import { Code } from '../components/copy';
 import { Guide } from '../components/guide';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 
+/** Describe the contribution guide in the browser and in search results. */
 export const metadata: Metadata = {
   title: 'Contributing',
   description:
     'Report a confusing step, set up a local copy of BrewQA and check your first change before opening a pull request.',
 };
 
+/**
+ * Present setup instructions, safe reporting links and the commands to verify an example
+ * contribution.
+ */
 export default function Contributing() {
   return (
     <Guide

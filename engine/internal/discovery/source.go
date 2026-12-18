@@ -1,5 +1,8 @@
 package discovery
 
+// Read literal route declarations without executing the project. Computed addresses need
+// separate review because their real values depend on the running app.
+
 import (
 	"context"
 	"errors"
@@ -20,6 +23,8 @@ var (
 	literalPath  = regexp.MustCompile(`^/[A-Za-z0-9_.~*:/-]{0,240}$`)
 )
 
+// literalRoutes distinguishes a real route declaration from text inside a comment. A literal
+// /menu can be a candidate while a path assembled from variables stays uncertain.
 func (p *Project) literalRoutes(source string, client bool) error {
 	for _, idx := range token.FindAllStringIndex(source, -1) {
 		i, j := idx[0], idx[1]
@@ -47,9 +52,12 @@ func (p *Project) literalRoutes(source string, client bool) error {
 	return nil
 }
 
+// sourceRoutes looks in supported source directories within a shared reading budget. Test
+// fixtures and nested packages must not be counted as pages of the current app.
 func (p *Project) sourceRoutes(ctx context.Context, root *os.Root, remaining *int, client bool) error {
 	budget := 4 << 20
 	var walk func(string, int) error
+	// Visit one directory at a time and track the depth to bound the search.
 	walk = func(dir string, depth int) error {
 		if depth > maxDepth {
 			return ErrLimit

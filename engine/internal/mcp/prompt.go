@@ -1,5 +1,9 @@
 package mcp
 
+// An assistant can ask BrewQA for instructions to draft a plan. For example, “check the local
+// help page” becomes a proposal for someone to review.
+// See https://modelcontextprotocol.io/specification/2025-06-18
+
 import (
 	"encoding/json"
 	"strings"
@@ -8,8 +12,11 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
 )
 
+// promptName is the name the assistant uses to find the plan-writing instructions.
 const promptName = "brewqa_generate_plan"
 
+// promptCatalog lists the two things a person must provide, a local app address and a short
+// testing goal.
 func promptCatalog() []object {
 	return []object{{
 		"name":        promptName,
@@ -21,6 +28,8 @@ func promptCatalog() []object {
 	}}
 }
 
+// planningPrompt checks the goal and address before composing instructions. A public address or
+// blank goal stops here.
 // The host model supplies the reasoning. The server only constructs the prompt
 // requested by the operator and validates proposals. No model credentials or
 // provider calls are involved.

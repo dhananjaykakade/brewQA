@@ -1,5 +1,9 @@
 package browser
 
+// Inspect the final browser screen. A missing label, broken image or changed screenshot can
+// explain a problem even when the page returned a successful status.
+// See https://chromedevtools.github.io/devtools-protocol/
+
 import (
 	"encoding/base64"
 	"encoding/json"
@@ -8,19 +12,32 @@ import (
 )
 
 // Observation is transient. Raw pixels never enter a report or MCP response.
+//
+// An approved audit can return a field list for immediate display. Saved evidence keeps the
+// regular issue counts.
 type Observation struct {
+	// Audit and Capture tell the browser whether to inspect the page or take a picture.
 	Audit, Capture bool
-	CollectForms   bool           `json:"-"`
-	Forms          *FormInventory `json:"-"`
-	Sample         Sampler        `json:"-"`
-	Issues         []visual.Issue
-	PNG            []byte `json:"-"`
+	// CollectForms asks for an anonymous field list alongside an approved audit.
+	CollectForms bool `json:"-"`
+	// Forms holds a single screen snapshot for immediate display in the terminal.
+	Forms *FormInventory `json:"-"`
+	// Sample is the optional benchmark callback that measures browser resource use.
+	Sample Sampler `json:"-"`
+	// Issues counts known problems, for example two unlabeled fields.
+	Issues []visual.Issue
+	// PNG holds the picture temporarily, before validation and local storage.
+	PNG []byte `json:"-"`
 }
 
+// configureViewport sets the same screen dimensions for repeat visits. A wider desktop window
+// should not change the comparison.
 func (p *page) configureViewport() error {
 	return p.call("Emulation.setDeviceMetricsOverride", params{"width": visual.Width, "height": visual.Height, "deviceScaleFactor": 1, "mobile": false}, nil)
 }
 
+// examine checks the page after it has had time to draw. Before an approved screenshot,
+// editable controls must be masked successfully.
 // Run only this fixed function in the isolated world after approved actions.
 // No selectors, expressions, findings text or pixels come from the plan.
 const examine = `async function(expected, audit, capture, collectForms) {
@@ -65,8 +82,12 @@ const examine = `async function(expected, audit, capture, collectForms) {
  return location.href===expected?{state:'ok',counts,forms:collectForms?forms:undefined}:{state:'navigation'};
 }`
 
+// issueCodes gives each counted issue a fixed name. Two unlabeled controls can be reported
+// together without copying either field.
 var issueCodes = [...]string{"DUPLICATE_ID", "MISSING_IMAGE_ALT", "BROKEN_IMAGE", "UNLABELED_FIELD", "UNNAMED_BUTTON", "HORIZONTAL_OVERFLOW"}
 
+// observePage validates the counts and any requested inventory before accepting a screenshot.
+// If the page changes location during inspection, the check stops.
 func (p *page) observePage(o *Observation) error {
 	var reply struct {
 		Result struct {

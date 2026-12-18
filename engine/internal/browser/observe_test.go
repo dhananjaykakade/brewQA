@@ -1,5 +1,8 @@
 package browser
 
+// Feed sample browser replies to the audit so malformed data can be tested without launching
+// Chrome.
+
 import (
 	"bytes"
 	"encoding/json"
@@ -7,6 +10,8 @@ import (
 	"testing"
 )
 
+// TestAuditTransport checks that impossible counts or failed masking stop capture. A reply
+// containing private text must not put it in the result.
 func TestAuditTransport(t *testing.T) {
 	for _, tc := range []struct{ state, counts, code string }{
 		{"ok", "[0,0,0,0,0,0]", ""},
@@ -39,6 +44,8 @@ func TestAuditTransport(t *testing.T) {
 	}
 }
 
+// TestFormInventoryBoundary checks that only expected types, flags and counts can be shared. A
+// made-up keyboard hint is discarded with the invalid reply.
 func TestFormInventoryBoundary(t *testing.T) {
 	for _, tc := range []struct {
 		forms string
@@ -67,6 +74,8 @@ func TestFormInventoryBoundary(t *testing.T) {
 	}
 }
 
+// TestLargeScreenshotReplyOnly confirms that only an explicitly requested screenshot can use
+// the larger message allowance.
 func TestLargeScreenshotReplyOnly(t *testing.T) {
 	raw := `{"id":1,"result":{"data":"` + strings.Repeat("a", 1<<20) + `"}}` + "\x00"
 	for _, method := range []string{"Page.enable", "Page.captureScreenshot"} {

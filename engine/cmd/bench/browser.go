@@ -1,5 +1,8 @@
 package main
 
+// This benchmark opens a tiny local page and measures the same greeting every time. The name
+// and expected reply are fixed so different runs are comparable.
+
 import (
 	"errors"
 	"net/http"
@@ -12,6 +15,8 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
+// greetingHTML contains the whole test page. Its input holds the visitor's name and its button
+// becomes available after typing a nonblank name.
 // The page, its actions and the expected value are fixed in the worker.
 // Only the ephemeral loopback origin changes across batches.
 const greetingHTML = `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,">
@@ -27,6 +32,8 @@ button.onclick = event => {
 };
 </script>`
 
+// serveGreeting serves just the home page. A request for another route gets a 400 response so
+// unexpected visits are visible.
 func serveGreeting(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet || r.RequestURI != "/" {
 		w.WriteHeader(http.StatusBadRequest)
@@ -36,6 +43,8 @@ func serveGreeting(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "index.html", time.Time{}, strings.NewReader(greetingHTML))
 }
 
+// greetingPlan builds a three-step check that types Sam, presses the button and expects “Hello,
+// Sam!”.
 func greetingPlan(target string) plan.Document {
 	required, name, want := true, "Sam", "Hello, Sam!"
 	return plan.Document{
@@ -52,6 +61,8 @@ func greetingPlan(target string) plan.Document {
 	}
 }
 
+// usage captures processor time and memory figures for one trial. The runner and its browser
+// are reported separately.
 type usage struct {
 	RunnerCPU   int64 `json:"runnerCpuNs"`
 	RunnerRSS   int64 `json:"runnerRssBytes"`
@@ -62,6 +73,8 @@ type usage struct {
 	ChildCount  int   `json:"childCount"`
 }
 
+// sampleUsage checks each process in the browser sample and adds the readings. A missing
+// reading makes the sample unusable.
 // Take one snapshot before the browser exits. A partial sum would silently
 // understate memory, so losing any reported process invalidates the sample.
 func sampleUsage(beforeCPU int64, root browser.Process, children []browser.Process) (*usage, error) {
