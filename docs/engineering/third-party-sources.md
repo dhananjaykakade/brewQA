@@ -71,6 +71,8 @@ The [verification workflow](../../.github/workflows/ci.yml) pins [checkout](http
 
 The security job runs [Gitleaks 8.30.1](https://github.com/gitleaks/gitleaks) on repository history, [govulncheck 1.11.0](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck) on the Go module and [pnpm audit](https://pnpm.io/cli/audit) on JavaScript dependencies. Those checks concern BrewQA's repository. They do not certify a customer's production app. [Vercel](https://vercel.com/docs/frameworks/nextjs) is configured for the [website build](../../apps/web/vercel.json).
 
+On previews, the [file links](../../apps/web/app/components/links.ts) use two optional [Vercel system variables](https://vercel.com/docs/environment-variables/system-environment-variables). `VERCEL_ENV` identifies a preview. `VERCEL_GIT_COMMIT_SHA` identifies the exact revision so a reader can follow the example before it is merged. Without both, links use `main`.
+
 ### Following an indirect dependency
 
 A library can bring along other libraries. For example, look for `next` under `apps/web` in [pnpm-lock.yaml](../../pnpm-lock.yaml), then find the matching entry under `snapshots` to see what it uses. From a local installation, `pnpm why -r minimatch` shows which packages requested that tool. Check the matching package's license and notices before redistribution. The links in this guide identify sources and do not select a license for BrewQA.
