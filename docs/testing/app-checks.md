@@ -2,6 +2,8 @@
 
 The [Americano 1.3 example](../../packages/contracts/examples/americano-app.v1.3.json) checks a small menu service. It builds a module from a menu file and starts a Node server on `127.0.0.1:4174`. Anonymous access must fail with 401. A disposable account signs in, promotes decaf to the top of the menu, reads the change back and signs out. A final anonymous GET must return 401.
 
+If you tried an earlier version, use the example plan from the same checkout as the build and server scripts. Even adding a comment changes a file's fingerprint. Review both scripts and preview the example again before starting a fresh run.
+
 Use a trusted, disposable checkout. Review [the build](../../fixtures/app/build.mjs), [server](../../fixtures/app/server.mjs), [identity setup](../../fixtures/app/identity.mjs) and their dependencies before executing anything. Approved programs run with your OS permissions. Review possible writes and network access, including imported code. The runner does not sandbox Node. Never use production credentials, personal data or a live payment service.
 
 ## Run the fixture

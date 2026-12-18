@@ -1,3 +1,11 @@
+/**
+ * After a local installation, enable the Git checks through Husky and confirm the hook exists.
+ * If another hook manager is already configured, stop before changing it. CI skips local setup.
+ *
+ * @see https://typicode.github.io/husky/
+ * @see https://git-scm.com/docs/githooks
+ */
+
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import husky from 'husky';

@@ -31,14 +31,14 @@ The sample has a dropdown for the blend and a checkbox for milk. They are standa
 - **Check the missing label** means BrewQA could not find a label using its page checks. **Custom** marks a recognized editable area or ARIA widget for manual review. The inventory flags passwords, file controls and some payment and authentication hints. Use synthetic data for every field.
 - **Hidden or inactive** includes hidden inputs, collapsed sections and controls excluded from interaction. Visible disabled and read-only controls are listed with their states. **Omitted** counts visible controls beyond the first 256. A page over 5,000 elements stops the audit. Treat any omitted or uninspected fields as gaps.
 
-For a changing form, compare inventories before and after an approved action. For example, the [invoice editor check](../../projects/README.md) observes 26 fields with one line, 32 with two, then 26 after removal. Each task starts fresh and must include the steps needed to reach its own final state.
+For a changing form, [try a guided visit](form-journeys.md). The [invoice editor check](../../projects/README.md) observes 26 fields with one line, 32 with two, then 26 after removal. Each task starts fresh and must include the steps needed to reach its own final state.
 
 ## Use it on your app
 
 Draft a page check with `brewqa draft --root DIR --target ORIGIN --path /page --audit`. Review the JSON, including any additional literal asset paths needed by the app. Save the plan under the approved root and use the same review and execution sequence as above. The [browser guide](visual-checks.md) covers scope and limits. Only use authorized loopback test environments.
 
-`--forms` works on `test` and `retest` when a selected version 1.4 browser task has `audit: true`. It adds no actions. Existing approved steps still run. The browser examines the final state and can also report the state at a failed assertion. A blocked or interrupted task may have no inventory. A missing inventory is different from zero fields.
+`--forms` works on `test` and `retest` when a selected version 1.4 or 1.5 browser task has `audit: true`. It adds no actions. Existing approved steps still run. The browser examines the final state and can also report the state at a failed assertion. Version 1.5 includes the opening screen and changes along the way. A blocked or interrupted task may have no inventory. A missing inventory is different from zero fields.
 
-With `--json`, look under `forms[taskId]` beside the normal report. Only fixed categories, flags and counts are included. The inventory does not copy values, option text, labels, identifiers or input patterns. It is local CLI output and stays out of saved reports, screenshots and MCP responses. Review any separately approved plan inputs and screenshot permissions as usual.
+With `--json`, look under `forms[taskId]` beside the normal report. Add `--suggest` for invented examples, reasons and questions. The inventory does not copy entered values, option text, labels, page identifiers or input patterns. It is local CLI output and stays out of saved reports, screenshots and MCP responses. Review any separately approved plan inputs and screenshot permissions as usual.
 
-This is a snapshot of the top-level document. It does not traverse shadow roots or frames, enumerate every conditional branch, infer server rules, fill fields or submit a form. A passing audit covers the approved checks only.
+Each observation covers the top-level document. Inspection does not traverse shadow roots or frames, enumerate every conditional branch, infer server rules, fill fields or submit a form. A passing audit covers the approved checks only.

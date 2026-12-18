@@ -1,7 +1,16 @@
 'use client';
 
+/**
+ * A reader can copy a full command from a guide without retyping paths or punctuation. Copying
+ * a command never executes it.
+ *
+ * @see https://react.dev/reference/react
+ * @see https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText
+ */
+
 import { useEffect, useRef, useState } from 'react';
 
+/** Show a labeled code sample and briefly announce whether it was copied. */
 export function Code({ text, label }: { text: string; label: string }) {
   const [result, setResult] = useState('');
   const code = useRef<HTMLElement>(null);
@@ -10,6 +19,10 @@ export function Code({ text, label }: { text: string; label: string }) {
     const timer = window.setTimeout(() => setResult(''), 3000);
     return () => window.clearTimeout(timer);
   }, [result]);
+  /**
+   * Ask the browser to copy the exact text. If access is refused, select it so the reader can
+   * use the normal copy shortcut.
+   */
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);

@@ -1,7 +1,15 @@
+/**
+ * The tests use small sets of known numbers so that each expected benchmark statistic can be
+ * checked by hand.
+ *
+ * @see https://nodejs.org/api/test.html
+ */
+
 import { aggregate, parseBrowser, readBatch, summarize } from './results.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+/** Create a complete sample group of basic measurements. */
 function batch() {
   return {
     goVersion: 'go1.26.12',
@@ -16,6 +24,7 @@ function batch() {
   };
 }
 
+/** Add the version and resource readings needed for a browser group. */
 function browserBatch() {
   const data = batch();
   data.browserVersion = 'Chrome/143.0.123.4';
@@ -33,6 +42,7 @@ function browserBatch() {
   return data;
 }
 
+/** Reject an unknown browser or an extra argument before running a measurement. */
 test('browser measurement requires one explicit supported browser', () => {
   assert.equal(parseBrowser([]), null);
   for (const browser of ['chrome', 'chromium', 'edge']) {
@@ -51,6 +61,7 @@ test('browser measurement requires one explicit supported browser', () => {
   }
 });
 
+/** Check the limits on browser measurements and remove unrelated diagnostic fields. */
 test('browser batches require bounded resources and remove unrelated diagnostics', () => {
   const input = browserBatch();
   input.path = 'private-input';
@@ -74,6 +85,7 @@ test('browser batches require bounded resources and remove unrelated diagnostics
   }
 });
 
+/** Refuse to combine successful browser readings from different versions. */
 test('successful browser trials require a consistent, bounded product version', () => {
   const data = browserBatch();
   for (const version of [
@@ -100,6 +112,10 @@ test('successful browser trials require a consistent, bounded product version', 
   );
 });
 
+/**
+ * Include a valid zero processor reading while excluding incomplete measurements from failed
+ * runs.
+ */
 test('browser percentiles count zero CPU and exclude failed trials with partial resources', () => {
   const data = browserBatch();
   data.trials[0] = { ...batch().trials[0], error: 'BROWSER_MISSING' };
@@ -127,6 +143,7 @@ test('browser percentiles count zero CPU and exclude failed trials with partial 
   assert.deepEqual(readBatch(JSON.stringify(stale), 'chrome'), failed);
 });
 
+/** Require a complete group of five attempts and discard unrecognized fields. */
 test('worker input requires five complete measurements and strips unrelated fields', () => {
   const input = batch();
   input.trials[0].diagnostic = 'private-input';
@@ -149,6 +166,7 @@ test('worker input requires five complete measurements and strips unrelated fiel
   }
 });
 
+/** Verify midpoint and high-percentile values while preserving the original trial order. */
 test('nearest ranks use successful samples without reordering raw trials', () => {
   const rows = Array.from({ length: 20 }, (_, i) => ({ ...batch().trials[0], startupNs: 20 - i }));
   assert.deepEqual(summarize(rows).startupNs, { count: 20, p50: 10, p95: 19 });
@@ -156,6 +174,10 @@ test('nearest ranks use successful samples without reordering raw trials', () =>
   assert.equal(rows[0].startupNs, 20);
 });
 
+/**
+ * Confirm that a failed first trial cannot turn a later warm trial into a fresh-start
+ * measurement.
+ */
 test('only the first sample in each process is cold, even if it fails', () => {
   const series = Array.from({ length: 5 }, () =>
     batch().trials.map((trial, i) => ({ ...trial, startupNs: i + 1 })),
@@ -173,6 +195,10 @@ test('only the first sample in each process is cold, even if it fails', () => {
   assert.throws(() => aggregate(series), /Incomplete/);
 });
 
+/**
+ * Keep startup and suite failures separate. If every attempt fails, leave the timing
+ * percentiles empty.
+ */
 test('failures stay visible and independent, with no percentiles for a failed series', () => {
   const data = batch();
   Object.assign(data.trials[0], { error: 'REPORT_FAILED', reportNs: 0 });

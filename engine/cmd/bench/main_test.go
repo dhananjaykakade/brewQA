@@ -1,5 +1,8 @@
 package main
 
+// These tests check the measuring tool itself. A failed test must remain a failure even when it
+// finished very quickly.
+
 import (
 	"context"
 	"net/http"
@@ -11,6 +14,8 @@ import (
 	"testing"
 )
 
+// TestBatch checks a batch for the correct version, plan fingerprint and usable measurements
+// from every trial.
 func TestBatch(t *testing.T) {
 	dir := t.TempDir()
 	for _, key := range []string{"TMPDIR", "TMP", "TEMP"} {
@@ -34,6 +39,8 @@ func TestBatch(t *testing.T) {
 	}
 }
 
+// TestTrialFailures forces failures at different stages, such as discovery and saving, to
+// verify that the recorded reason identifies the right stage.
 func TestTrialFailures(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {

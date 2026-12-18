@@ -1,10 +1,15 @@
 package main
 
+// Resident memory is the part of a program currently held in physical memory. For example, this
+// reading can change as a browser loads a page.
+
 import (
 	"errors"
 	"math"
 )
 
+// residentBytes checks the process number before asking the operating system for a reading.
+// Zero and negative numbers are invalid.
 // Only the worker and processes reported by its private browser are eligible.
 // Reject invalid IDs before a platform-specific conversion or lookup.
 func residentBytes(pid int) (int64, error) {

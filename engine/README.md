@@ -122,7 +122,7 @@ Follow the [eight-step menu example](../docs/testing/app-checks.md) to verify a 
 
 ## Inspect a form
 
-Use [the field discovery guide](../docs/testing/form-discovery.md) to try `--forms` with an approved version 1.4 audit in `test` or `retest`. The CLI lists fields in their final rendered state, including required, disabled, sensitive and unlabeled controls. The transient inventory is outside the saved report. The [local regression checks](../projects/README.md) use the same command on real project inputs.
+Use [the field discovery guide](../docs/testing/form-discovery.md) to try `--forms` in `test` or `retest`. Version 1.4 audits list fields on the last inspected screen. A [version 1.5 form visit](../docs/testing/form-journeys.md) also tracks visible changes after each approved step. Request `--suggest` for invented examples and questions. A selected local `submit` step requires `--allow-submit` each time. These inventories stay out of saved reports. The [local project checks](../projects/README.md) exercise both versions.
 
 ## Capture and compare screenshots
 

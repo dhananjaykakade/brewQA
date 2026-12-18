@@ -1,24 +1,50 @@
 package browser
 
+// A browser step has two parts. Find the right control, then carry out or verify the approved
+// action. A hidden, covered or ambiguous button is unsafe to press.
+// See https://chromedevtools.github.io/devtools-protocol/
+
 import (
 	"encoding/json"
 	"time"
 )
 
+// inspectElement checks a control using the browser’s own view of the page. For example, the
+// same test identifier on two buttons makes the intended choice unclear.
 // Run only this fixed function in an isolated world. The page cannot override
 // its DOM prototypes. Selectors and test values arrive as CDP data arguments.
-const inspectElement = `function (id, action, value, phase, approvedURL) {
+// A submit step rehearses the local event, never the browser's default navigation.
+// See https://developer.mozilla.org/en-US/docs/Web/API/SubmitEvent/SubmitEvent
+// and https://developer.mozilla.org/en-US/docs/Web/API/ValidityState
+const inspectElement = `function (id, action, value, phase, approvedURL, journey) {
+` + privateControl + `
   if (location.href !== approvedURL) return {state: 'navigation'};
   const matches = document.querySelectorAll('[data-testid="' + CSS.escape(id) + '"]');
   if (matches.length > 1) return {state: 'ambiguous'};
   const el = matches[0];
   if (!(el instanceof HTMLElement)) return {state: 'missing'};
-  if (!el.checkVisibility({opacityProperty:true, visibilityProperty:true}) ||
-      el.closest('[hidden],[inert],[aria-hidden="true"]')) return {state:'hidden'};
+  // A missing test ID might be a typo. Only a matched, hidden control proves this assertion.
+  const hidden=!el.checkVisibility({opacityProperty:true, visibilityProperty:true}) ||
+      el.closest('[hidden],[inert],[aria-hidden="true"]') ||
+      !el.getBoundingClientRect().width || !el.getBoundingClientRect().height;
+  if (action === 'expectHidden') return {state:hidden?'ready':'visible'};
+  if (hidden) return {state:'hidden'};
   el.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
   const rect = el.getBoundingClientRect();
   if (!rect.width || !rect.height) return {state:'hidden'};
   if (action === 'expectVisible') return {state:'ready'};
+  if (action === 'expectRequired' || action === 'expectValidity') {
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ||
+          el instanceof HTMLSelectElement) || el.matches('input[type=button],input[type=reset],input[type=submit],input[type=image]'))
+      return {state:'denied'};
+    if (action === 'expectRequired')
+      return {state:String(el.matches(':required,[aria-required="true"]'))===value?'ready':'required'};
+    if (!el.willValidate) return {state:'denied'};
+    // Reading validity is passive. checkValidity() would dispatch an invalid event.
+    const valid=el.validity.valid && el.getAttribute('aria-invalid')!=='true';
+    const matchesRule=value==='valid'?valid:value==='invalid'?!valid:el.validity[value]===true;
+    return {state:matchesRule?'ready':'validity'};
+  }
   if (action === 'expectChecked') {
     if (!(el instanceof HTMLInputElement && ['checkbox','radio'].includes(el.type))) return {state:'denied'};
     return {state:String(el.checked)===value && !el.indeterminate ? 'ready':'checked'};
@@ -31,6 +57,23 @@ const inspectElement = `function (id, action, value, phase, approvedURL) {
   if (el.matches(':disabled') || el.closest('[aria-disabled="true"]')) return {state:'disabled'};
   const x = rect.left + rect.width/2, y = rect.top + rect.height/2;
   if (!el.contains(document.elementFromPoint(x,y))) return {state:'covered'};
+  if (action === 'toggle') {
+    if (el.localName!=='summary' || el.parentElement?.localName!=='details' ||
+        el.parentElement.querySelector(':scope > summary')!==el ||
+        el.querySelector('a,button,input,select,textarea,[role=button]'))return {state:'denied'};
+    return {state:'ready',x,y};
+  }
+  if (action === 'submit') {
+    if (!(el instanceof HTMLButtonElement || el instanceof HTMLInputElement) ||
+        el.type!=='submit' || !el.form || el.formNoValidate || el.form.noValidate)return {state:'denied'};
+    const form=el.form;
+    if (!HTMLFormElement.prototype.checkValidity.call(form))return {state:'invalidForm'};
+    // Only deliver a cancellable event to the local handler. Never call submit() or
+    // requestSubmit(), follow a form action, send a request or collect a response body.
+    const event=new SubmitEvent('submit',{bubbles:true,cancelable:true,submitter:el});
+    EventTarget.prototype.dispatchEvent.call(form,event);
+    return {state:'ready'};
+  }
   if (action === 'follow') {
     if (!(el instanceof HTMLAnchorElement) || !el.hasAttribute('href') ||
         el.href !== location.origin + value || (el.target && el.target !== '_self') ||
@@ -54,8 +97,10 @@ const inspectElement = `function (id, action, value, phase, approvedURL) {
     return {state:'ready', x, y};
   }
   function safeInput() {
+    if (journey && sensitive(el))return false;
     return !el.readOnly && (el instanceof HTMLTextAreaElement ||
-      (el instanceof HTMLInputElement && ['text','search'].includes(el.type)));
+      (el instanceof HTMLInputElement && (['text','search'].includes(el.type) ||
+        (journey && ['email','url','number'].includes(el.type)))));
   }
   if (!safeInput()) return {state:'denied'};
   if (phase === 'verify') return {state:el.value === value ? 'ready' : 'input'};
@@ -64,17 +109,21 @@ const inspectElement = `function (id, action, value, phase, approvedURL) {
   return {state:document.activeElement === el && safeInput() ? 'ready' : 'denied'};
 }`
 
+// point holds the location and state of a control. A button can be visible but still have
+// another element covering its center.
 type point struct {
 	State string
 	X, Y  float64
 }
 
+// inspect asks the browser about one step without returning the page contents. A text
+// comparison returns a short result such as text or ready.
 func (p *page) inspect(step Step, phase string) (point, error) {
 	var reply struct {
 		Result           struct{ Value point }
 		ExceptionDetails json.RawMessage
 	}
-	args := []params{{"value": step.TestID}, {"value": step.Action}, {"value": step.Value}, {"value": phase}, {"value": p.document}}
+	args := []params{{"value": step.TestID}, {"value": step.Action}, {"value": step.Value}, {"value": phase}, {"value": p.document}, {"value": p.journey}}
 	if err := p.call("Runtime.callFunctionOn", params{
 		"executionContextId": p.world, "functionDeclaration": inspectElement,
 		"arguments": args, "returnByValue": true,
@@ -87,6 +136,8 @@ func (p *page) inspect(step Step, phase string) (point, error) {
 	return reply.Result.Value, nil
 }
 
+// wait gives a changing page up to two seconds to reach the expected state. An unapproved
+// navigation stops immediately.
 func (p *page) wait(step Step, phase string) (point, error) {
 	deadline := time.Now().Add(2 * time.Second)
 	tick := time.NewTicker(50 * time.Millisecond)
@@ -105,10 +156,13 @@ func (p *page) wait(step Step, phase string) (point, error) {
 			return point{}, problem{"BLOCKED", "BROWSER_NAVIGATION_DENIED"}
 		case "ambiguous":
 			return point{}, problem{"FAIL", "ELEMENT_AMBIGUOUS"}
+		case "invalidForm":
+			return point{}, problem{"FAIL", "FORM_INVALID"}
 		}
 		if time.Now().After(deadline) {
 			code := map[string]string{"hidden": "ELEMENT_HIDDEN", "disabled": "ELEMENT_DISABLED", "missing": "ELEMENT_MISSING",
-				"covered": "ELEMENT_COVERED", "text": "TEXT_MISMATCH", "input": "INPUT_MISMATCH", "option": "OPTION_UNAVAILABLE", "checked": "CHECKED_MISMATCH"}[pos.State]
+				"covered": "ELEMENT_COVERED", "text": "TEXT_MISMATCH", "input": "INPUT_MISMATCH", "option": "OPTION_UNAVAILABLE", "checked": "CHECKED_MISMATCH",
+				"visible": "ELEMENT_VISIBLE", "required": "REQUIRED_MISMATCH", "validity": "VALIDITY_MISMATCH"}[pos.State]
 			if code == "" {
 				return point{}, errProtocol
 			}
@@ -122,6 +176,8 @@ func (p *page) wait(step Step, phase string) (point, error) {
 	}
 }
 
+// perform operates the reviewed control and checks the result. After typing into a text box it
+// verifies the text actually appeared.
 func (p *page) perform(step Step) error {
 	pos, err := p.wait(step, "locate")
 	if err != nil {
@@ -137,7 +193,7 @@ func (p *page) perform(step Step) error {
 	case "select":
 		_, err = p.wait(step, "verify")
 		return err
-	case "click", "follow":
+	case "click", "follow", "toggle":
 		for _, kind := range []string{"mousePressed", "mouseReleased"} {
 			if step.Action == "follow" && kind == "mouseReleased" {
 				p.pending = p.origin + *step.Value
@@ -152,7 +208,7 @@ func (p *page) perform(step Step) error {
 		if step.Action == "follow" {
 			return p.awaitDocument()
 		}
-	case "expectText", "expectVisible", "expectValue", "expectChecked":
+	case "expectText", "expectVisible", "expectValue", "expectChecked", "expectHidden", "expectRequired", "expectValidity", "submit":
 	default:
 		return problem{"BLOCKED", "BROWSER_ACTION_DENIED"}
 	}

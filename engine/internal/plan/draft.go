@@ -1,5 +1,8 @@
 package plan
 
+// A draft is a list of suggested checks for review. Discovering /help makes it eligible for a
+// plan, but nobody has visited it yet.
+
 import (
 	"bytes"
 	"context"
@@ -16,15 +19,25 @@ import (
 
 // Proposal is a host assistant's suggested page check. It has no permission
 // fields, commands, request bodies, sessions or filesystem destinations.
+//
+// For example, an assistant may suggest that /help should return 200.
 type Proposal struct {
-	Path    string         `json:"path"`
-	Status  int            `json:"status"`
-	Steps   []browser.Step `json:"steps,omitempty"`
-	Assets  []string       `json:"assets,omitempty"`
-	Audit   bool           `json:"audit,omitempty"`
-	Capture bool           `json:"capture,omitempty"`
+	// Path must match an exact page discovered in the selected project.
+	Path string `json:"path"`
+	// Status is the response a person expects that page to return.
+	Status int `json:"status"`
+	// Steps describes actions to take and what the last step should verify.
+	Steps []browser.Step `json:"steps,omitempty"`
+	// Assets names extra resources such as the script behind the greeting button.
+	Assets []string `json:"assets,omitempty"`
+	// Audit asks to include page diagnostics in the draft.
+	Audit bool `json:"audit,omitempty"`
+	// Capture suggests a screenshot. Taking it later needs separate permission.
+	Capture bool `json:"capture,omitempty"`
 }
 
+// Proposals reads a bounded list of suggestions and rejects ambiguous or unknown fields before
+// building tasks.
 func Proposals(data []byte) ([]Proposal, bool) {
 	if len(data) > maxPlanBytes || !json.Valid(data) || !validKeys(json.NewDecoder(bytes.NewReader(data)), 0, "") {
 		return nil, false
@@ -38,6 +51,8 @@ func Proposals(data []byte) ([]Proposal, bool) {
 	return checks, true
 }
 
+// DraftOptions combines the local address and optional package with requested checks. A person
+// can also ask for an audit of every selected page.
 type DraftOptions struct {
 	Target, Package string
 	Checks          []Proposal
@@ -46,6 +61,9 @@ type DraftOptions struct {
 
 // Draft never writes, starts an application or issues a request. Only static
 // page candidates from a single package may be selected by a host.
+//
+// When no checks are supplied, each eligible page gets a proposed 200 check. A link to an
+// undiscovered page stops the draft.
 func Draft(ctx context.Context, root *os.Root, opts DraftOptions) (Review, error) {
 	if !httpcheck.Allowed(opts.Target, "/") {
 		return Review{}, errors.New("TARGET_DENIED")
@@ -101,6 +119,10 @@ func Draft(ctx context.Context, root *os.Root, opts DraftOptions) (Review, error
 			t.Kind = "browser"
 			t.TimeoutMS = 15000
 			for _, step := range t.Steps {
+				if browser.FormAction(step.Action) {
+					// Require an explicit audit. Drafts never add inspection or submission grants.
+					doc.SchemaVersion = "1.5"
+				}
 				if step.Action == "follow" && (step.Value == nil || !pages[*step.Value]) {
 					return Review{}, errors.New("PAGE_NOT_DISCOVERED")
 				}

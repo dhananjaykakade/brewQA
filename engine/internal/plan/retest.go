@@ -1,5 +1,8 @@
 package plan
 
+// A retest repeats selected checks using the same approved expectations. For example, a saved
+// failure on the account page may also require repeating sign-in.
+
 import (
 	"errors"
 	"os"
@@ -7,8 +10,12 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
 )
 
+// errSelection identifies a selection that cannot be replayed, such as a task missing from the
+// saved run.
 var errSelection = errors.New("INVALID_RETEST_SELECTION")
 
+// retestOrder matches the previous report to the current plan and browser. A changed
+// expectation requires a new full run.
 // Rebuild the scope from the freshly approved plan. Prior results establish
 // membership only. They can never supply a request, an assertion or a pass.
 func retestOrder(root *os.Root, req Request, review Review, tasks map[string]Task) ([]string, error) {
@@ -39,7 +46,7 @@ func retestOrder(root *os.Root, req Request, review Review, tasks map[string]Tas
 		if task.Kind == "browser" {
 			browserName = req.Browser
 		}
-		if review.Plan.SchemaVersion == "1.3" || review.Plan.SchemaVersion == "1.4" {
+		if review.Plan.Suite() {
 			kind = task.Kind
 		}
 		if row.Audit != task.Audit || row.Capture != (task.Visual != nil) || row.Kind != kind || row.ID != id || row.Expected != task.Expect.Status || row.Required != *task.Required || row.Steps != len(task.Steps) || row.Browser != browserName {
@@ -55,6 +62,8 @@ func retestOrder(root *os.Root, req Request, review Review, tasks map[string]Tas
 	return subset(review.Order, tasks, req.Only)
 }
 
+// subset adds all steps needed by the selection and keeps their original order. Two pages
+// sharing one startup step start the app only once.
 // A reverse pass over the topological order includes all prerequisites once,
 // even when multiple selected tasks share a dependency.
 func subset(order []string, tasks map[string]Task, selected []string) ([]string, error) {

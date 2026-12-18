@@ -1,2 +1,5 @@
+# Git runs this before accepting a commit message. For example, “docs: explain the sample plan”
+# describes the change in the required format.
+# See https://typicode.github.io/husky/
 set -eu
 node scripts/policy.mjs message "$1"

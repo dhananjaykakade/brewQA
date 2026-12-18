@@ -1,5 +1,8 @@
 package browser
 
+// A reviewed link grants one exact move. Changing a page’s internal history without changing
+// its address needs no additional request.
+
 import (
 	"bytes"
 	"encoding/json"
@@ -11,6 +14,8 @@ import (
 	"testing"
 )
 
+// TestFollowConsumesOneTopLevelRequest checks that only the main page can use a link approval,
+// and only once. A child frame cannot spend it.
 func TestFollowConsumesOneTopLevelRequest(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -25,6 +30,7 @@ func TestFollowConsumesOneTopLevelRequest(t *testing.T) {
 	var sent bytes.Buffer
 	p := newPage(newClient(t.Context(), &sent, strings.NewReader("")), srv.URL, "/menu", nil)
 	p.status, p.frame = 200, "main"
+	// Send a simulated request for a specific frame and path.
 	request := func(frame, route string) error {
 		return p.request(json.RawMessage(fmt.Sprintf(`{"requestId":"1","frameId":%q,"resourceType":"Document","request":{"method":"GET","url":%q}}`, frame, srv.URL+route)))
 	}
@@ -43,10 +49,13 @@ func TestFollowConsumesOneTopLevelRequest(t *testing.T) {
 	}
 }
 
+// TestHistoryStateAtApprovedURL covers an app preparing its history at startup. Adding even a
+// query or a fragment to the address is a different transition.
 func TestHistoryStateAtApprovedURL(t *testing.T) {
 	p := newPage(newClient(t.Context(), &bytes.Buffer{}, strings.NewReader("")), "http://127.0.0.1:4173", "/menu", nil)
 	p.frame = "main"
 	current := p.document
+	// Simulate a router updating browser history while the document stays open.
 	history := func(frame, url string) error {
 		return p.handle(message{Method: "Page.navigatedWithinDocument", Params: json.RawMessage(fmt.Sprintf(`{"frameId":%q,"url":%q,"navigationType":"historyApi"}`, frame, url))})
 	}
@@ -67,10 +76,13 @@ func TestHistoryStateAtApprovedURL(t *testing.T) {
 	}
 }
 
+// TestClientNavigation checks navigation inside a single-page app. The expected destination may
+// load without a fresh document, but a different route is blocked.
 func TestClientNavigation(t *testing.T) {
 	p := newPage(newClient(t.Context(), &bytes.Buffer{}, strings.NewReader("")), "http://127.0.0.1:4173", "/menu", nil)
 	p.frame = "main"
 	p.pending = p.origin + "/options"
+	// Try a navigation from one frame and check the destination against the approved path.
 	navigate := func(frame, path string) error {
 		return p.handle(message{Method: "Page.navigatedWithinDocument", Params: json.RawMessage(fmt.Sprintf(`{"frameId":%q,"url":%q}`, frame, p.origin+path))})
 	}

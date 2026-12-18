@@ -1,17 +1,35 @@
 'use client';
 
+/**
+ * The homepage lets visitors practice finding a wrong greeting and checking a fix. This
+ * simulation runs inside the page and never opens another website.
+ *
+ * @see https://react.dev/reference/react
+ * @see https://nextjs.org/docs/app
+ */
+
 import { Chevron, Cup } from './icons';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import plan from '../../../../packages/contracts/examples/americano-browser.v1.1.json';
 
+/** Read the first check from the same sample plan used by the local browser runner. */
 const flow = plan.tasks[0]!;
+/** Use the name from the typing step, currently Sam. */
 const name = flow.steps[0]!.value!;
+/** Read the exact greeting the last step expects to see. */
 const expected = flow.steps[2]!.value!;
+/** Turn the plan into three instructions a reader can follow on screen. */
 const actions = ['Enter “' + name + '”', 'Click “Say hello”', 'Expect “' + expected + '”'];
+/**
+ * Remember which version of the greeting is showing and how far the demonstration has
+ * progressed.
+ */
 type Run = { fixed: boolean; step: number };
+/** Begin before the first step with the deliberately broken reply. */
 const initial = { fixed: false, step: 0 };
 
+/** Show the practice form, play each step and explain which comparison passed or failed. */
 export function Demo() {
   const [run, setRun] = useState<Run>(initial);
   const { fixed, step } = run;
@@ -19,6 +37,10 @@ export function Demo() {
   const [manual, setManual] = useState<string | null>(null);
   const running = step > 0 && step < 4;
   const finished = step === 4;
+  /**
+   * Let a visitor try a name manually. The broken version answers “Hello, stranger!” even when
+   * the person typed Sam.
+   */
   function greet() {
     if (entry.trim() && !running)
       setManual(fixed ? 'Hello, ' + entry.trim() + '!' : 'Hello, stranger!');
@@ -34,6 +56,10 @@ export function Demo() {
     const timer = window.setTimeout(() => setRun({ fixed, step: step + 1 }), 850);
     return () => window.clearTimeout(timer);
   }, [step, fixed, running]);
+  /**
+   * Replay the plan with the sample name and switch to the corrected version after the first
+   * failure. Reduced motion jumps to the result.
+   */
   function play() {
     setEntry(name);
     setManual(null);

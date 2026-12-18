@@ -1,0 +1,131 @@
+{
+  "schemaVersion": "1.5",
+  "planId": "coffee-tasting",
+  "target": "http://127.0.0.1:4173",
+  "profile": "americano",
+  "tasks": [
+    {
+      "id": "delivery",
+      "kind": "browser",
+      "method": "GET",
+      "path": "/tasting",
+      "expect": {
+        "status": 200
+      },
+      "timeoutMs": 15000,
+      "dependsOn": [],
+      "required": true,
+      "audit": true,
+      "steps": [
+        {
+          "action": "expectHidden",
+          "testId": "email"
+        },
+        {
+          "action": "select",
+          "testId": "delivery",
+          "value": "email"
+        },
+        {
+          "action": "expectRequired",
+          "testId": "email",
+          "value": "true"
+        },
+        {
+          "action": "expectValidity",
+          "testId": "email",
+          "value": "valueMissing"
+        },
+        {
+          "action": "fill",
+          "testId": "email",
+          "value": "sam"
+        },
+        {
+          "action": "expectValidity",
+          "testId": "email",
+          "value": "typeMismatch"
+        },
+        {
+          "action": "select",
+          "testId": "delivery",
+          "value": "pickup"
+        },
+        {
+          "action": "expectHidden",
+          "testId": "email"
+        },
+        {
+          "action": "expectValue",
+          "testId": "delivery",
+          "value": "pickup"
+        }
+      ]
+    },
+    {
+      "id": "confirmation",
+      "kind": "browser",
+      "method": "GET",
+      "path": "/tasting",
+      "expect": {
+        "status": 200
+      },
+      "timeoutMs": 15000,
+      "dependsOn": [],
+      "required": true,
+      "audit": true,
+      "steps": [
+        {
+          "action": "select",
+          "testId": "delivery",
+          "value": "email"
+        },
+        {
+          "action": "fill",
+          "testId": "email",
+          "value": "sam@example.test"
+        },
+        {
+          "action": "expectValidity",
+          "testId": "email",
+          "value": "valid"
+        },
+        {
+          "action": "click",
+          "testId": "next"
+        },
+        {
+          "action": "expectText",
+          "testId": "summary",
+          "value": "2 guests, email"
+        },
+        {
+          "action": "expectHidden",
+          "testId": "email"
+        },
+        {
+          "action": "click",
+          "testId": "back"
+        },
+        {
+          "action": "expectValue",
+          "testId": "email",
+          "value": "sam@example.test"
+        },
+        {
+          "action": "click",
+          "testId": "next"
+        },
+        {
+          "action": "submit",
+          "testId": "finish"
+        },
+        {
+          "action": "expectText",
+          "testId": "result",
+          "value": "Sample confirmed"
+        }
+      ]
+    }
+  ]
+}

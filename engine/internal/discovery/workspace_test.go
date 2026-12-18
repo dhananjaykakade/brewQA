@@ -1,5 +1,8 @@
 package discovery
 
+// Check the difference between a real workspace declaration and a folder that only looks like
+// an app.
+
 import (
 	"encoding/json"
 	"errors"
@@ -10,6 +13,8 @@ import (
 	"testing"
 )
 
+// addSource writes a small source example into the test project. A commented-out page can be
+// placed alongside a real one.
 func addSource(t *testing.T, root *os.Root, name, content string) {
 	t.Helper()
 	if err := root.MkdirAll(filepath.Dir(name), 0700); err != nil {
@@ -20,6 +25,8 @@ func addSource(t *testing.T, root *os.Root, name, content string) {
 	}
 }
 
+// TestWorkspaceCandidates checks the supported workspace layouts and makes sure script contents
+// stay private. A commented route must never become a proposed visit.
 func TestWorkspaceCandidates(t *testing.T) {
 	for _, manifest := range []string{`{"workspaces":["apps/*"]}`, `{"workspaces":{"packages":["apps/*","apps/api"]}}`, `{}`} {
 		root := fixture(t, manifest, "apps/site/index.html", "apps/next/src/app/(group)/blog/[...slug]/page.tsx", "other/app/page.js")
@@ -54,6 +61,8 @@ func TestWorkspaceCandidates(t *testing.T) {
 	}
 }
 
+// TestPnpmOnlyAndNode checks that a pnpm workspace can be recognized without a root package
+// description and that its server routes remain discoverable.
 func TestPnpmOnlyAndNode(t *testing.T) {
 	root := fixture(t, "")
 	addSource(t, root, "pnpm-workspace.yaml", "packages:\n  - apps/*\n")
@@ -65,6 +74,8 @@ func TestPnpmOnlyAndNode(t *testing.T) {
 	}
 }
 
+// TestUnsupportedWorkspaceScope proves that parent paths, installed libraries and recursive
+// wildcards cannot silently enlarge the search.
 func TestUnsupportedWorkspaceScope(t *testing.T) {
 	for _, pattern := range []string{"../apps/*", "/tmp", "apps/**", "node_modules/*", "apps/../secret", "!apps/private", "apps/*/site"} {
 		root := fixture(t, `{"workspaces":["apps/*","`+pattern+`"]}`)

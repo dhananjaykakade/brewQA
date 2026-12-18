@@ -7,7 +7,7 @@ This Next.js App Router site pre-renders seven pages at build time. It never sta
 | [Home](app/page.tsx)                            | Change a sample page check, replay the greeting fix and compare two receipts.           |
 | [Examples](app/examples/page.tsx)               | Copy a Node.js test, review a two-page plan, save a local report and retest a change.   |
 | [Packages](app/packages/page.tsx)               | Verify a trusted private archive and install the test package or the command-line tool. |
-| [Guides](app/docs/page.tsx)                     | Set up a checkout and work through HTTP, browser, API and visual checks.                |
+| [Guides](app/docs/page.tsx)                     | Set up a checkout and try page, form, browser, API and visual checks.                   |
 | [Report viewer](app/reports/page.tsx)           | Inspect a sample or open a summary on this device.                                      |
 | [Contributing](app/contributing/page.tsx)       | Follow the [repository workflow](../../CONTRIBUTING.md) or report a confusing step.     |
 | [Code of conduct](app/code-of-conduct/page.tsx) | Find the [community standards](../../CODE_OF_CONDUCT.md) and reporting options.         |
@@ -32,6 +32,8 @@ Next.js 16.5 generates unused route-handler imports in the development validator
 
 Import the Git repository and use **apps/web** as the project root. Enable source files outside the root so pnpm sees the workspace, shared TypeScript configuration, lockfile and plan fixtures. Use the Next.js preset, Node 24.x and the default output directory. [vercel.json](vercel.json) supplies a frozen install and the web-only build. Select `main` for production after review. The GitHub default branch may differ.
 
-No environment variables, API tokens, database, browser binaries or Go toolchain are needed. Keep the root workspace pinned to the reviewed pnpm version. Review [Vercel plan eligibility](https://vercel.com/docs/plans/hobby) and usage in the destination team before enabling production. Hobby is for personal non-commercial use. A commercial deployment needs an eligible plan. No hosting entitlement is assumed.
+No manual environment settings, API tokens, database, browser binaries or Go toolchain are needed. When Vercel supplies the [preview environment and Git commit ID](https://vercel.com/docs/environment-variables/system-environment-variables), [file links](app/components/links.ts) open that revision so reviewers can read a new guide before it merges. Production, local builds and previews without a valid ID link to `main`.
+
+Keep the root workspace pinned to the reviewed pnpm version. Review [Vercel plan eligibility](https://vercel.com/docs/plans/hobby) and usage in the destination team before enabling production. Hobby is for personal non-commercial use. A commercial deployment needs an eligible plan. No hosting entitlement is assumed.
 
 Before promoting a preview, check all seven routes on a phone and desktop. Try both expected responses in `/examples`, copy the code and check the matching assertion. Follow the package and community links. Open the sample report, then try a damaged copy. Inspect the network panel to confirm that selecting a file creates no request. Use only non-sensitive identifiers. Report bytes stay in memory until cleared or the page is closed. The checksum cannot authenticate a source.

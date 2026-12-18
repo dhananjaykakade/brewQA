@@ -1,3 +1,10 @@
+/**
+ * These tests imitate a local installation so a wrong package, changed file or missing
+ * permission can be caught before the runner launches.
+ *
+ * @see https://nodejs.org/api/
+ */
+
 import {
   copyFileSync,
   mkdirSync,
@@ -20,6 +27,10 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { tmpdir } from 'node:os';
 
+/**
+ * Try incomplete or unsafe arguments before a program is installed. The caller should see the
+ * option problem first.
+ */
 test('assertion inputs require explicit scope before trying to start any executable', async () => {
   const target = 'http://127.0.0.1:3000';
   for (const input of [
@@ -67,6 +78,10 @@ test('assertion inputs require explicit scope before trying to start any executa
     await assert.rejects(expectRetest({ ...retest, ...change }), TypeError);
 });
 
+/**
+ * Check the six supported combinations. For example, a Windows x64 computer needs the Windows
+ * x64 program.
+ */
 test('only six exact platform and architecture pairs select a binary', () => {
   assert.equal(targets.length, 6);
   for (const platform of ['linux', 'darwin', 'win32']) {
@@ -88,6 +103,10 @@ test('only six exact platform and architecture pairs select a binary', () => {
   }
 });
 
+/**
+ * Vary the installed package details and file contents to make sure only a matching, unchanged
+ * binary is selected.
+ */
 test('only the declared, matching platform package and reviewed bytes are eligible', async (t) => {
   const temp = realpathSync(mkdtempSync(join(tmpdir(), 'brewqa-private-fixture-')));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
@@ -106,6 +125,10 @@ test('only the declared, matching platform package and reviewed bytes are eligib
     brewqaChecksums: { [name]: digest },
   };
   const pkg = { name, version, os: [platform], cpu: [arch] };
+  /**
+   * Write a small test manifest in the temporary installation so each case can change a single
+   * detail.
+   */
   const write = (dir, data) => writeFileSync(join(dir, 'package.json'), JSON.stringify(data));
   mkdirSync(owner, { recursive: true });
   for (const file of ['launcher.mjs', 'binary.mjs', 'platforms.mjs']) {
@@ -166,6 +189,7 @@ test('only the declared, matching platform package and reviewed bytes are eligib
   assert.throws(verifiedBinary, /Missing or invalid executable/);
 });
 
+/** Check that a stop request reaches the child and its exit status reaches the caller. */
 test('forward signals while the child runs and preserve native exits', async () => {
   const parent = new EventEmitter();
   const child = new EventEmitter();

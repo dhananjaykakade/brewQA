@@ -1,5 +1,9 @@
 package browser
 
+// Performance tests take a single reading from the temporary browser. This lets the report
+// distinguish the browser’s own work from its helpers.
+// See https://chromedevtools.github.io/devtools-protocol/
+
 import (
 	"math"
 	"os"
@@ -8,6 +12,9 @@ import (
 )
 
 // Process is transient and only available while the owned browser is running.
+//
+// A process number is useful while measuring memory. It is not saved in the published timing
+// results.
 type Process struct {
 	PID int
 	CPU time.Duration
@@ -15,10 +22,17 @@ type Process struct {
 
 // Sampler receives a single snapshot after successful actions, before shutdown.
 // Only the measurement worker supplies this callback. Never persist process IDs.
+//
+// For example, the greeting benchmark can measure how much processor time the test browser
+// used.
 type Sampler func(product string, root Process, children []Process) error
 
+// productVersion accepts a short browser family and numeric version. Additional free-form
+// product text is refused.
 var productVersion = regexp.MustCompile(`^(Chrome|Chromium|HeadlessChrome|Edg)/[0-9]{1,6}(\.[0-9]{1,6}){3}$`)
 
+// sample checks the browser identity and separates the main process from its helpers. A
+// malformed list makes the measurement unavailable.
 func (c *client) sample(collect Sampler) error {
 	var version struct{ Product string }
 	var result struct {

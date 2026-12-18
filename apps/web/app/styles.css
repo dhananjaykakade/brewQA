@@ -6,7 +6,7 @@
 /* Hallmark · pre-emit critique: P5 H4 E5 S5 R4 V5 · weakest: H, give a visitor a real decision beside the first sample outcome before setup */
 /* Hallmark · waive 44c · Banner introductions on reading pages · The package setup, example and community guides continue straight into the next usable step. */
 /* Hallmark · waive 79 · The second article section and the report footer occupy the measured space · Keeping a compact guide introduction puts the first instructions on screen. */
-/* Hallmark · dismissed 77 · The indexed articles have four to nine named sections. The report viewer has a single file task. */
+/* Hallmark · dismissed 77 · The indexed articles have four to ten named sections. The report viewer has a single file task. */
 /* Hallmark · answered F20 · Both selectors and the sample result share a row on desktop. On phones the verdict takes its own line. */
 /* Hallmark · answered F15 · Controls, reading columns and the footer use different gaps to keep related actions together. */
 /* Hallmark · dropped /blob/8d198860c52206272c208e59701f445dae7a062c/ · The source links now follow the reviewed main branch, including the package guide. */
@@ -15,6 +15,14 @@
 @import './tokens.css';
 @import './content.css';
 @import './check.css';
+/*
+ * The main stylesheet sets the layout, controls and navigation. For example, the cup sits over
+ * a dotted background and the menu collapses on narrow screens. Reduced-motion and no-script
+ * rules appear near the end.
+ *
+ * @see https://ui.aceternity.com/components/grid-and-dot-backgrounds
+ */
+
 *,
 *::before,
 *::after {
