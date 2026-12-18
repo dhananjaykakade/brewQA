@@ -39,6 +39,34 @@ func TestAuditTransport(t *testing.T) {
 	}
 }
 
+func TestFormInventoryBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		forms string
+		ok    bool
+	}{
+		{`{"fields":[]}`, true},
+		{`{"fields":[{"form":1,"kind":"url","name":"private-input"}]}`, true},
+		{`null`, false},
+		{`{"fields":[{"kind":"private-input"}]}`, false},
+		{`{"fields":[{"kind":"text","inputMode":"private-input"}]}`, false},
+		{`{"fields":[{"form":2,"kind":"email"}]}`, false},
+		{`{"fields":[],"hidden":-1}`, false},
+		{`{"fields":[],"omitted":1}`, false},
+	} {
+		input := `{"id":1,"result":{"result":{"value":{"state":"ok","counts":[0,0,0,0,0,0],"forms":` + tc.forms + `}}}}` + "\x00"
+		p := newPage(newClient(t.Context(), &bytes.Buffer{}, strings.NewReader(input)), "http://localhost:3000", "/", nil)
+		o := Observation{Audit: true, CollectForms: true}
+		err := p.observePage(&o)
+		if (err == nil) != tc.ok || (o.Forms != nil) != tc.ok {
+			t.Fatal(tc, err)
+		}
+		raw, err := json.Marshal(o.Forms)
+		if err != nil || bytes.Contains(raw, []byte("private-input")) {
+			t.Fatal("arbitrary metadata escaped")
+		}
+	}
+}
+
 func TestLargeScreenshotReplyOnly(t *testing.T) {
 	raw := `{"id":1,"result":{"data":"` + strings.Repeat("a", 1<<20) + `"}}` + "\x00"
 	for _, method := range []string{"Page.enable", "Page.captureScreenshot"} {

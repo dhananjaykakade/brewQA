@@ -29,6 +29,8 @@ type Request struct {
 	Version                      string
 	RetestOf                     string
 	Only                         []string
+	// An explicit CLI request for transient metadata on already approved audits.
+	Forms map[string]browser.FormInventory `json:"-"`
 	// Set only by the local benchmark. Plans and MCP inputs cannot opt in.
 	SampleBrowser browser.Sampler `json:"-"`
 }
@@ -197,7 +199,11 @@ func (e execution) check(ctx context.Context, target string, t Task, passed map[
 func (e execution) browserCheck(ctx context.Context, target string, t Task, row *evidence.TaskResult) httpcheck.Result {
 	start := time.Now()
 	observe := browser.Observation{Audit: t.Audit, Capture: t.Visual != nil, Sample: e.sampleBrowser}
+	observe.CollectForms = t.Audit && e.forms != nil
 	result, step := browser.Observe(ctx, row.Browser, target, t.Path, t.Assets, t.Steps, &observe)
+	if observe.Forms != nil {
+		e.forms[t.ID] = *observe.Forms
+	}
 	row.FailedStep = step
 	row.Issues = observe.Issues
 	if t.Visual == nil || len(observe.PNG) == 0 || result.Outcome != "PASS" && result.Outcome != "FAIL" {
