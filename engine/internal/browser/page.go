@@ -96,8 +96,16 @@ func (p *page) handle(m message) error {
 	case "Page.loadEventFired":
 		p.loaded = p.status == 200
 	case "Page.navigatedWithinDocument":
-		var change struct{ FrameID, URL string }
-		if json.Unmarshal(m.Params, &change) != nil || p.pending == "" || p.pending != change.URL || p.frame != change.FrameID {
+		var change struct{ FrameID, URL, NavigationType string }
+		if json.Unmarshal(m.Params, &change) != nil || p.frame == "" || p.frame != change.FrameID {
+			return problem{"BLOCKED", "BROWSER_NAVIGATION_DENIED"}
+		}
+		// Routers can initialize history.state without changing the document.
+		// This event cannot complete a load or consume a follow grant.
+		if p.status == 200 && p.pending == "" && change.NavigationType == "historyApi" && change.URL == p.document {
+			return nil
+		}
+		if p.pending == "" || p.pending != change.URL {
 			return problem{"BLOCKED", "BROWSER_NAVIGATION_DENIED"}
 		}
 		p.document, p.pending, p.loaded = change.URL, "", true

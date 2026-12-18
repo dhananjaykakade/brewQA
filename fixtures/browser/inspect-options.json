@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "1.4",
+  "planId": "inspect-options",
+  "target": "http://127.0.0.1:4173",
+  "profile": "americano",
+  "tasks": [
+    {
+      "id": "options",
+      "kind": "browser",
+      "method": "GET",
+      "path": "/options",
+      "expect": { "status": 200 },
+      "timeoutMs": 15000,
+      "dependsOn": [],
+      "required": true,
+      "audit": true
+    }
+  ]
+}

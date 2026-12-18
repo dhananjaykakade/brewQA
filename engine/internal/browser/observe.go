@@ -10,7 +10,9 @@ import (
 // Observation is transient. Raw pixels never enter a report or MCP response.
 type Observation struct {
 	Audit, Capture bool
-	Sample         Sampler `json:"-"`
+	CollectForms   bool           `json:"-"`
+	Forms          *FormInventory `json:"-"`
+	Sample         Sampler        `json:"-"`
 	Issues         []visual.Issue
 	PNG            []byte `json:"-"`
 }
@@ -21,7 +23,7 @@ func (p *page) configureViewport() error {
 
 // Run only this fixed function in the isolated world after approved actions.
 // No selectors, expressions, findings text or pixels come from the plan.
-const examine = `async function(expected, audit, capture) {
+const examine = `async function(expected, audit, capture, collectForms) {
  if(location.href!==expected || window!==window.top)return {state:'navigation'};
  await document.fonts.ready;
  const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()));
@@ -32,18 +34,21 @@ const examine = `async function(expected, audit, capture) {
  const visible=el=>el.getClientRects().length && getComputedStyle(el).visibility==='visible';
  const named=el=>!!(el.getAttribute('aria-label')?.trim()||el.title?.trim()||
   el.getAttribute('aria-labelledby')?.trim().split(/\s+/).some(id=>document.getElementById(id)?.textContent?.trim()));
+ const labeled=el=>named(el)||Array.from(el.labels||[]).some(label=>label.textContent.trim());
+` + formDiscovery + `
  let nodes=0;
  for(let el=walker.nextNode();el;el=walker.nextNode()) {
   if(++nodes>5000)return {state:'limit'};
   if(capture && el.matches('input,textarea,select,[contenteditable]')) fields.push(el);
   if(!audit)continue;
+  if(collectForms)inspectField(el);
   if(el.id){if(ids.has(el.id))counts[0]++; ids.add(el.id);}
   if(el instanceof HTMLImageElement && visible(el)){
    if(!el.hasAttribute('alt')&&!named(el)&&!['presentation','none'].includes(el.getAttribute('role')))counts[1]++;
    if(el.complete && !el.naturalWidth && (el.hasAttribute('src')||el.hasAttribute('srcset')))counts[2]++;
   }
   if(el.matches('input:not([type=hidden],[type=button],[type=submit],[type=reset],[type=image]),textarea,select') &&
-     visible(el) && !named(el) && !Array.from(el.labels||[]).some(label=>label.textContent.trim()))counts[3]++;
+     visible(el) && !labeled(el))counts[3]++;
   if(el.matches('button,[role=button]') && visible(el) && !named(el) && !el.innerText?.trim() &&
      !Array.from(el.querySelectorAll('img[alt]')).some(img=>img.alt.trim())) counts[4]++;
  }
@@ -57,7 +62,7 @@ const examine = `async function(expected, audit, capture) {
   await frame();
   if(fields.some(el=>getComputedStyle(el).opacity!=='0'))return {state:'mask'};
  }
- return location.href===expected?{state:'ok',counts}:{state:'navigation'};
+ return location.href===expected?{state:'ok',counts,forms:collectForms?forms:undefined}:{state:'navigation'};
 }`
 
 var issueCodes = [...]string{"DUPLICATE_ID", "MISSING_IMAGE_ALT", "BROKEN_IMAGE", "UNLABELED_FIELD", "UNNAMED_BUTTON", "HORIZONTAL_OVERFLOW"}
@@ -68,11 +73,12 @@ func (p *page) observePage(o *Observation) error {
 			Value struct {
 				State  string
 				Counts []int
+				Forms  *FormInventory
 			}
 		}
 		ExceptionDetails json.RawMessage
 	}
-	args := []params{{"value": p.document}, {"value": o.Audit}, {"value": o.Capture}}
+	args := []params{{"value": p.document}, {"value": o.Audit}, {"value": o.Capture}, {"value": o.CollectForms}}
 	if err := p.call("Runtime.callFunctionOn", params{"executionContextId": p.world, "functionDeclaration": examine, "arguments": args, "awaitPromise": true, "returnByValue": true}, &reply); err != nil {
 		return err
 	}
@@ -101,6 +107,12 @@ func (p *page) observePage(o *Observation) error {
 		if n != 0 {
 			o.Issues = append(o.Issues, visual.Issue{Code: issueCodes[i], Count: n})
 		}
+	}
+	if o.CollectForms {
+		if !o.Audit || !value.Forms.valid() {
+			return errProtocol
+		}
+		o.Forms = value.Forms
 	}
 	if o.Capture {
 		var screen struct{ Data string }

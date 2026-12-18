@@ -138,6 +138,7 @@ func (p Permissions) Allows(request Permissions) bool {
 
 type execution struct {
 	sampleBrowser browser.Sampler
+	forms         map[string]browser.FormInventory
 	baselines     map[string]*image.RGBA
 	writer        *evidence.Writer
 	app           *lifecycle.Runner
@@ -147,6 +148,7 @@ type execution struct {
 
 func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, doc Document) (execution, error) {
 	var need Permissions
+	hasAudit := false
 	commands := map[string]lifecycle.Command{}
 	for _, id := range order {
 		t := tasks[id]
@@ -155,6 +157,7 @@ func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, 
 		}
 		switch t.Kind {
 		case "browser":
+			hasAudit = hasAudit || t.Audit
 			need.Screenshots = need.Screenshots || t.Visual != nil
 		case "build":
 			need.Build = true
@@ -165,6 +168,9 @@ func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, 
 		case "api":
 			need.Write = need.Write || t.Method != "GET"
 		}
+	}
+	if req.Forms != nil && !hasAudit {
+		return execution{}, errors.New("FORM_AUDIT_REQUIRED")
 	}
 	if !req.Permissions.Allows(need) {
 		return execution{}, errors.New("ACTION_APPROVAL_REQUIRED")
@@ -192,7 +198,7 @@ func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, 
 		return execution{}, err
 	}
 	return execution{
-		app: app, session: session, baselines: baselines, sampleBrowser: req.SampleBrowser,
+		app: app, session: session, baselines: baselines, sampleBrowser: req.SampleBrowser, forms: req.Forms,
 		suite: doc.SchemaVersion == "1.3" || doc.SchemaVersion == "1.4",
 	}, nil
 }

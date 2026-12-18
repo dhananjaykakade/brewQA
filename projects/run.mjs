@@ -1,0 +1,205 @@
+import { check, planFor, prepare } from './snapshots.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { execFile } from 'node:child_process';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { tmpdir } from 'node:os';
+
+const command = promisify(execFile);
+const limits = { encoding: 'utf8', windowsHide: true, timeout: 45000, maxBuffer: 1 << 20 };
+
+export async function previewServer(suite, run) {
+  const pages = new Map([
+    [suite.route, suite.page],
+    [suite.negative.path, suite.negative.page ?? suite.page],
+  ]);
+  const server = createServer({ requestTimeout: 5000, headersTimeout: 5000 }, (req, res) => {
+    const script = req.url === '/bundle.js' && suite.js;
+    if (
+      req.method !== 'GET' ||
+      req.headers.host !== '127.0.0.1:' + server.address().port ||
+      req.headers.origin ||
+      req.headers.cookie ||
+      req.headers.authorization ||
+      req.headers['user-agent'] !== 'BrewQA/0.1 (local check)' ||
+      (!script && !pages.has(req.url))
+    ) {
+      res.writeHead(403).end();
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': script ? 'text/javascript' : 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(
+      script || '<!doctype html><html lang="en"><body>' + pages.get(req.url) + '</body></html>',
+    );
+  });
+  server.maxConnections = 4;
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    return await run('http://127.0.0.1:' + server.address().port);
+  } finally {
+    const closed = once(server, 'close');
+    server.close();
+    server.closeAllConnections();
+    await closed;
+  }
+}
+
+export function verifyResults(suite, { report, forms }) {
+  check(report.results.length === suite.cases.length + 1, 'MISSING_CASE');
+  const counts = {};
+  for (const [index, expected] of suite.cases.entries()) {
+    const row = report.results[index];
+    check(
+      row.id === expected.id && row.actualStatus === 200 && row.outcome === 'PASS',
+      'BASELINE_FAILED_' + (row.code ?? 'STATUS'),
+    );
+    const inventory = forms?.[row.id];
+    check(
+      inventory &&
+        inventory.omitted === 0 &&
+        inventory.fields.length === expected.fields &&
+        (expected.hidden === undefined || inventory.hidden === expected.hidden) &&
+        inventory.fields.filter((f) => f.required).length === expected.required,
+      'FIELD_COUNT_CHANGED',
+    );
+    if (expected.fields > 1)
+      check(
+        inventory.fields.every((f) => f.form === 1 && f.labeled),
+        'FORM_STRUCTURE_CHANGED',
+      );
+    counts[row.id] = inventory.fields.length;
+  }
+  const control = report.results.at(-1);
+  check(
+    control.id === 'control' &&
+      control.actualStatus === 200 &&
+      control.outcome === 'FAIL' &&
+      control.code === suite.negative.code &&
+      report.verdict === 'NOT READY',
+    'WRONG_CONTROL_' + (control.code ?? control.outcome),
+  );
+  if (suite.negative.steps)
+    check(control.failedStep === suite.negative.steps.length, 'WRONG_FAILURE_STEP');
+  if (control.code === 'DOM_ISSUES') {
+    check(
+      control.issues?.length === 1 &&
+        control.issues[0].code === 'UNLABELED_FIELD' &&
+        control.issues[0].count === 1,
+      'WRONG_AUDIT_FAILURE',
+    );
+  }
+  return { counts, control: control.code };
+}
+
+async function runProfile({ dir, suite }, browser) {
+  const work = mkdtempSync(join(tmpdir(), 'brewqa-project-'));
+  try {
+    const cli = join(work, process.platform === 'win32' ? 'brewqa.exe' : 'brewqa');
+    await command('go', ['build', '-trimpath', '-o', cli, './cmd/brewqa'], {
+      ...limits,
+      cwd: fileURLToPath(new URL('../engine/', import.meta.url)),
+      timeout: 180000,
+    });
+    const invoke = async (args, expected = 0) => {
+      let result;
+      try {
+        result = await command(cli, [...args, '--json'], limits);
+      } catch (error) {
+        result = error;
+      }
+      check(!result.signal && !result.stderr && result.stdout, 'CLI_UNAVAILABLE');
+      const payload = JSON.parse(result.stdout);
+      if ((result.code ?? 0) !== expected) {
+        const reason =
+          payload.error ?? payload.report?.results.map((row) => row.code ?? row.outcome).join('_');
+        throw new Error('CLI_' + args[0].toUpperCase() + '_' + (reason ?? 'UNEXPECTED_EXIT'));
+      }
+      return payload;
+    };
+    const { project } = await invoke(['discover', '--root', dir]);
+    check(
+      project.framework === suite.framework &&
+        project.candidateRoutes.some(
+          (r) => !r.dynamic && r.kind === 'page' && r.path === suite.route,
+        ),
+      'PROJECT_MISMATCH',
+    );
+    return await previewServer(suite, async (target) => {
+      const args = ['--root', work, '--plan', 'checks.json'];
+      const plan = planFor(suite, target);
+      writeFileSync(join(work, 'checks.json'), JSON.stringify(plan), { flag: 'wx', mode: 0o600 });
+      const { review } = await invoke(['plan', ...args]);
+      check(isDeepStrictEqual(review.plan, JSON.parse(JSON.stringify(plan))), 'PLAN_CHANGED');
+      // The operator has approved these fixed cases and the immutable inputs.
+      // Only the ephemeral loopback port is chosen after that approval.
+      const result = await invoke(
+        [
+          'test',
+          ...args,
+          '--target',
+          target,
+          '--profile',
+          'americano',
+          '--browser',
+          browser,
+          '--approve',
+          review.sha256,
+          '--forms',
+        ],
+        1,
+      );
+      return verifyResults(suite, result);
+    });
+  } finally {
+    rmSync(work, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+export async function main(args) {
+  const options = Object.fromEntries(
+    ['profile', 'root', 'browser', 'source', 'fields', 'required', 'bundle', 'approve'].map(
+      (name) => [name, { type: 'string' }],
+    ),
+  );
+  const { values, tokens } = parseArgs({ args, options, tokens: true, allowPositionals: false });
+  check(Object.keys(values).length === tokens.length, 'DUPLICATE_ARGUMENT');
+  const snapshot = prepare(values);
+  const { suite, digest } = snapshot;
+  if (values.approve === undefined) {
+    console.info('Preview only. Review the local files and checks before using --approve.');
+    console.info(values.profile, values.browser, 'on an ephemeral loopback origin');
+    console.info(JSON.stringify(planFor(suite, 'loopback'), null, 2));
+    for (const { id, fields, required } of suite.cases)
+      console.info(id, 'expected fields', fields, 'required', required);
+    console.info('Expected control failure', suite.negative.code);
+    console.info('SHA-256', digest);
+    return;
+  }
+  check(values.approve === digest, 'APPROVAL_MISMATCH');
+  const result = await runProfile(snapshot, values.browser);
+  console.info(
+    'PASS',
+    values.profile,
+    'baseline and expected failure verified',
+    JSON.stringify(result),
+  );
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).catch((error) => {
+    // Filesystem and subprocess errors can include private paths or source.
+    const message = /^[A-Z_]+$/.test(error.message)
+      ? error.message
+      : 'CHECK_INPUTS_AND_LOCAL_TOOLS';
+    console.error('Local regression incomplete.', message);
+    process.exitCode = 1;
+  });
+}
