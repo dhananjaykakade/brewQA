@@ -56,7 +56,7 @@ Now consider an invoice. What should happen to the first description if someone 
 | Type a description and add another line | 32 visible controls and the same first description |
 | Remove that second line                 | 26 visible controls and the same first description |
 
-These counts belong to the [Get Invoice example](../projects/README.md). Your invoice may have different fields. In a second exercise, opening the branding and payment sections revealed eleven controls. Closing both brought the visible count back to 26. Each check starts with a fresh page. The version 1.4 example above describes one screen. Version 1.5 also tracks changes within a check.
+These counts belong to the [Get Invoice example](../projects/README.md). Your invoice may have different fields. In a second exercise, opening the branding and payment sections revealed eleven controls. Closing both brought the visible count back to 26. Each check starts with a fresh page. The version 1.4 example above describes one screen. Versions 1.5 and 1.6 also track changes within a check.
 
 If choosing “Business” reveals more questions, tell the reviewer what should appear, whether it is required and what should survive Back. [Try the coffee tasting](testing/form-journeys.md) to follow the same idea from an empty email field to a confirmation.
 
