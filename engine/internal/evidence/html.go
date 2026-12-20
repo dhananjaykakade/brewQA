@@ -21,20 +21,32 @@ main{max-width:64rem;margin:auto;padding:clamp(1rem,5vw,4.5rem)}header,footer{di
 header{border-bottom:1px solid #d8d3ca;padding-bottom:1.25rem}strong{color:#69371d}h1{font-size:clamp(1.75rem,5vw,3rem);line-height:1.1;margin:2.5rem 0 .75rem;letter-spacing:-.035em}
 p{margin:.5rem 0}section{overflow:auto;border:1px solid #d8d3ca;border-radius:.75rem;margin:2rem 0;background:white}
 table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}
-th,td{padding:.85rem 1rem}thead{background:#ebe7de;color:#51493e;font-size:.85rem}
-tbody tr{border-top:1px solid #eeeae3}td{white-space:nowrap}code{overflow-wrap:anywhere}
+th,td{padding:.85rem .75rem;vertical-align:top}thead{background:#ebe7de;color:#51493e;font-size:.85rem}
+thead th:last-child{width:13rem}
+tbody tr{border-top:1px solid #eeeae3}td[data-label=Time]{white-space:nowrap}code{overflow-wrap:anywhere}
 [data-outcome]{color:#794508;font-weight:650}[data-outcome=PASS]{color:#15603e}[data-outcome=FAIL],[data-outcome=ERROR]{color:#ab2621}
 footer{font-size:.875rem;margin-top:2rem}small{font-weight:400;color:#655c53}
+/* Keep both sides of a comparison in view on phones, even with scripts disabled. */
+@media(max-width:52rem){
+table,tbody,tr,tbody th{display:block}
+thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+tbody th{background:#ebe7de}tbody tr{padding-bottom:.5rem}
+td{display:grid;grid-template-columns:5.25rem minmax(0,1fr);gap:.5rem;padding:.4rem .75rem}
+td::before{content:attr(data-label);font-weight:500;color:#655c53}
+}
 </style></head>
 <body><main>
 <header><strong>BrewQA / {{if and .Report.Results (or (index .Report.Results 0).Kind (index .Report.Results 0).Browser)}}Americano{{else}}Espresso{{end}}</strong><time>{{.StartedAt.Format "2006-01-02 15:04:05 UTC"}}</time></header>
 {{with .Report}}
 <h1>{{.Verdict}}</h1>
 <p>Plan <code>{{.PlanID}}</code> · {{len .Results}} of {{.TotalTasks}} checks in scope</p>
+{{if and .Results (index .Results 0).Rule}}
+<p>An invalid example passes when the app rejects it as expected. “Not checked” means the comparison could not finish.</p>
+{{end}}
 {{if .RetestOf}}<p>Retest of <code>{{.RetestOf}}</code></p>
 <p>Selected {{range .Selected}}<code>{{.}}</code> {{end}} and their prerequisites. Other checks were not rerun.</p>{{end}}
 <section aria-label="Check results"><table>
-<thead><tr><th>Check</th><th>Outcome</th><th>Expected</th><th>Received</th><th>Time</th><th>Reason</th></tr></thead>
+<thead><tr><th>Check</th><th>Outcome</th><th>Expected</th><th>Actual</th><th>Time</th><th>Reason</th></tr></thead>
 <tbody>{{range .Results}}<tr>
 <th scope="row"><code>{{.ID}}</code><br><small>{{if .Required}}Required{{else}}Optional{{end}}{{if .Kind}} · {{.Kind}}{{end}}{{if .Browser}} · {{.Browser}}{{if .Steps}} · {{.Steps}} steps{{end}}{{if .Audit}} · Page checks{{end}}{{end}}</small>
 {{with .Rule}}<br><small>{{.Case}} case</small>{{end}}
@@ -44,8 +56,11 @@ footer{font-size:.875rem;margin-top:2rem}small{font-weight:400;color:#655c53}
 {{if .DiffSHA256}} · <a href="diff-{{.DiffSHA256}}.png">Difference map</a>{{end}}
 {{if .ChangedPixels}}<br><small>{{.ChangedPixels}} changed pixels · limit {{.MaxChangedPixels}}</small>{{end}}
 {{end}}</th>
-<td data-outcome="{{.Outcome}}">{{.Outcome}}</td><td>{{if .Rule}}{{.Rule.ExpectedLabel}}{{else if eq .Kind "build"}}Exit 0{{else}}{{.Expected}}{{end}}</td>
-<td>{{if .Rule}}{{.Rule.ObservedLabel}}{{if and .Actual (ne .Actual 200)}} · HTTP {{.Actual}}{{end}}{{else if .ExitCode}}Exit {{.ExitCode}}{{else if .Actual}}{{.Actual}}{{else}}—{{end}}</td><td>{{.DurationMS}} ms</td><td>{{if .FailedStep}}Step {{.FailedStep}} · {{end}}<code>{{if .Code}}{{.Code}}{{else}}—{{end}}</code></td>
+<td data-label="Outcome" data-outcome="{{.Outcome}}">{{.Outcome}}</td>
+<td data-label="Expected">{{if .Rule}}{{.Rule.ExpectedLabel}}{{else if eq .Kind "build"}}Exit 0{{else}}{{.Expected}}{{end}}</td>
+<td data-label="Actual">{{if .Rule}}{{.Rule.ObservedLabel}}{{if and .Actual (ne .Actual 200)}} · HTTP {{.Actual}}{{end}}{{else if .ExitCode}}Exit {{.ExitCode}}{{else if .Actual}}{{.Actual}}{{else}}—{{end}}</td>
+<td data-label="Time">{{.DurationMS}} ms</td>
+<td data-label="Reason"><span>{{if .FailedStep}}Step {{.FailedStep}}<br>{{end}}<code>{{if .Code}}{{.Code}}{{else}}—{{end}}</code></span></td>
 </tr>{{end}}</tbody></table></section>
 <p>Run <code>{{.RunID}}</code></p>
 <p>Plan SHA-256 <code>{{.Hash}}</code></p>

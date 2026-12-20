@@ -65,6 +65,24 @@ func TestRuleEvidence(t *testing.T) {
 	if _, err := Read(root, report.RunID); err != nil {
 		t.Fatal(err)
 	}
+	// A phone shows each case vertically. Keep the labels beside the values
+	// so a reader knows which side the app supplied without scrolling back.
+	html, err := root.ReadFile(filepath.Join(".brewqa", "runs", report.RunID, "report.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cell := range []string{
+		"An invalid example passes when the app rejects it as expected.",
+		`data-label="Outcome" data-outcome="PASS">PASS`,
+		`data-label="Expected">A field error`,
+		`data-label="Actual">App marked the field invalid`,
+		`data-label="Time">0 ms`,
+		`data-label="Reason"`,
+	} {
+		if !bytes.Contains(html, []byte(cell)) {
+			t.Fatal("missing offline result label", cell)
+		}
+	}
 	row.Outcome, row.Code = "FAIL", "CONSOLE_ERROR"
 	if !row.validRule() {
 		t.Fatal("lost the field comparison after an independent page error")
@@ -159,6 +177,9 @@ func TestSummaryAndEscapedReport(t *testing.T) {
 	html, err := root.ReadFile(filepath.Join(dir, "report.html"))
 	if err != nil || bytes.Contains(html, []byte("<script>")) || !bytes.Contains(html, []byte("&lt;script&gt;")) || !bytes.Contains(html, []byte("CANCELLED")) {
 		t.Fatal("missing or unescaped HTML", err)
+	}
+	if bytes.Contains(html, []byte("An invalid example")) {
+		t.Fatal("showed rule advice on a report without rules")
 	}
 	events, err := root.ReadFile(filepath.Join(dir, "events.jsonl"))
 	if err != nil || !bytes.Contains(events, []byte(`"type":"finished","verdict":"INCOMPLETE"`)) {
