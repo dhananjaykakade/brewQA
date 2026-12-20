@@ -92,6 +92,12 @@ For a saved run, [retesting](../engine/internal/plan/retest.go) repeats the chos
 
 The [coffee order](testing/rendered-workflows.md) checks the menu, the initial drink, the new blend and the milk choice. The [workflow code](../engine/internal/browser/workflow.go) records those four step numbers. The [browser](../engine/internal/browser/actions.go) checks for the chosen error panel before accepting the text. At the broken shop, the drink name still matches. The warning stops the visit at step 7. The [report reader](../apps/web/app/reports/summary.ts) checks that only the first three results counted.
 
+## How does BrewQA know what to replay?
+
+In the [practice order](testing/record-replay.md), you enter `2` before `1`. The [terminal](../engine/cmd/brewqa/record.go) shows the labels and reads the numbers. The [browser](../engine/internal/browser/record.go) compares each control before acting. For example, “Milk” becoming “Oat milk” changes its fingerprint even if its test ID stays the same.
+
+The [recording file](../engine/internal/evidence/recording.go) holds choice numbers and fingerprints. The [review](../engine/internal/plan/recording.go) gets actions and sample answers from the original approved menu. A recording cannot add a new instruction. The first and last checks stay in place even when you change the order in the middle.
+
 ## Where to read next
 
 | If you want to understand…                           | Start here                                                                                                                                                                                                    |

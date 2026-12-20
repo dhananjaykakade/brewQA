@@ -11,6 +11,7 @@ import {
   formPlanSchema,
   journeyPlanSchema,
   planSchema,
+  recordingPlanSchema,
   rulePlanSchema,
   suitePlanSchema,
   visualPlanSchema,
@@ -47,6 +48,9 @@ validateExamples(visualPlanSchema, 'americano-visual.v1.4', ['americano-visual.v
 validateExamples(formPlanSchema, 'americano-forms.v1.5', ['americano-forms.v1.5.json']);
 validateExamples(rulePlanSchema, 'americano-rules.v1.6', ['americano-rules.v1.6.json']);
 validateExamples(workflowPlanSchema, 'americano-workflow.v1.7', ['americano-workflow.v1.7.json']);
+validateExamples(recordingPlanSchema, 'americano-recording.v1.8', [
+  'americano-recording.v1.8.json',
+]);
 console.info(
-  'Validated Espresso HTTP, Americano browser, app, visual, form, rule and workflow plans.',
+  'Validated Espresso HTTP, Americano browser, app, visual, form, rule, workflow and recording plans.',
 );

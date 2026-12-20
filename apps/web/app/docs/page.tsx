@@ -17,6 +17,7 @@ import { Guide } from '../components/guide';
 import http from '../../../../packages/contracts/examples/espresso-dependencies.v1.json';
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import recording from '../../../../packages/contracts/examples/americano-recording.v1.8.json';
 import rulePlan from '../../../../packages/contracts/examples/americano-rules.v1.6.json';
 import tasting from '../../../../fixtures/browser/inspect-tasting.json';
 import visualPlan from '../../../../packages/contracts/examples/americano-visual.v1.4.json';
@@ -40,6 +41,7 @@ const examples = {
   tasting: { file: 'americano-forms.v1.5.json', plan: formJourney },
   rules: { file: 'americano-rules.v1.6.json', plan: rulePlan },
   workflow: { file: 'americano-workflow.v1.7.json', plan: workflow },
+  recording: { file: 'americano-recording.v1.8.json', plan: recording },
 };
 
 /**
@@ -81,6 +83,9 @@ const order =
   workflow.target +
   ' --profile americano --browser chrome --approve REVIEWED_SHA256 --save';
 
+/** Record and replay at the same coffee shop. Each visit needs its own reviewed fingerprint. */
+const practice = planArgs('recording') + ' --target ' + recording.target + ' --browser chrome';
+
 /** Use the same two-control sample for the preview and the approved local field listing. */
 const formArgs = ' --root .. --plan fixtures/browser/inspect-options.json';
 
@@ -102,6 +107,7 @@ export default function Docs() {
         ['browser', 'Browser checks'],
         ['reports', 'Retest a fix'],
         ['workflows', 'Visible results'],
+        ['recording', 'Record and replay'],
         ['forms', 'Form fields'],
         ['rules', 'Business rules'],
         ['app', 'Login and APIs'],
@@ -376,6 +382,80 @@ export default function Docs() {
             choose text that proves each step worked
           </a>{' '}
           and ask a developer to identify the error panel that should stop the check.
+        </p>
+      </section>
+
+      <section id="recording">
+        <h2>Record and replay an order</h2>
+        <p>
+          Add milk first, then switch to decaf. On the next visit, BrewQA checks each control before
+          repeating your choice.
+        </p>
+        <ol>
+          <li>Choose actions by number in the terminal. BrewQA runs them in a fresh browser.</li>
+          <li>Review the steps in order. The recording leaves out field values and page text.</li>
+          <li>Approve the replay only if the steps look right. Expect “Decaf with milk”.</li>
+        </ol>
+        <details>
+          <summary>Record a practice order</summary>
+          <p>
+            Use two terminals at the project root. Stop any earlier practice server first. The menu
+            uses sample data. No order leaves your computer.
+          </p>
+          <Code label="Start the shop in terminal 1" text="node fixtures/browser/serve.mjs clean" />
+          <Preview example="recording" />
+          <p>
+            In terminal 2, check the two choices and the expected drink. If you agree, replace{' '}
+            <code>MENU_SHA256</code> with the preview’s fingerprint.
+          </p>
+          <Code
+            label="Start recording in terminal 2"
+            text={cli + ' record ' + practice + ' --approve MENU_SHA256 --save'}
+          />
+          <p>
+            Enter <strong>2</strong> to add milk, <strong>1</strong> to change the blend and{' '}
+            <strong>0</strong> to finish. Press Enter after each number. Use <strong>q</strong> to
+            discard the visit. You have three minutes. Keep the recording ID.
+          </p>
+          <p>
+            Replace <code>RECORDING_ID</code> with that 32-character ID. This review stays offline.
+          </p>
+          <Code
+            label="Review the recording"
+            text={cli + ' plan ' + planArgs('recording') + ' --recording RECORDING_ID'}
+          />
+          <p>
+            Check that “Add milk” comes first. Use the same ID and replace{' '}
+            <code>REPLAY_SHA256</code> with the new fingerprint marked <strong>Replay</strong>.
+          </p>
+          <Code
+            label="Replay the reviewed steps"
+            text={
+              cli +
+              ' replay ' +
+              practice +
+              ' --recording RECORDING_ID --approve REPLAY_SHA256 --save'
+            }
+          />
+          <p>
+            Open the run’s <code>summary.json</code> in the{' '}
+            <Link href="/reports">report&nbsp;viewer</Link>. Look for{' '}
+            <strong>2 of 2 confirmed</strong>. Stop the shop with Ctrl+C.
+          </p>
+          <p>
+            Now try a shop that has replaced “Milk” with “Oat milk”. Start it in terminal 1 and
+            repeat the replay command in terminal 2.
+          </p>
+          <Code label="Start the changed shop" text="node fixtures/browser/serve.mjs changed" />
+          <p>
+            Expect <strong>Blocked at step 2 of 4</strong> in the new report. BrewQA left the
+            renamed checkbox alone. Stop the shop with Ctrl+C.
+          </p>
+        </details>
+        <p>
+          If a control changes, check its purpose with your developer. Follow the{' '}
+          <a href={source + 'docs/testing/record-replay.md'}>recording&nbsp;guide</a> to retest a
+          fix or record a new visit.
         </p>
       </section>
 

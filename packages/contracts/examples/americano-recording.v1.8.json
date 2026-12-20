@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "1.8",
+  "planId": "coffee-practice",
+  "target": "http://127.0.0.1:4173",
+  "profile": "americano",
+  "tasks": [
+    {
+      "id": "drink",
+      "kind": "browser",
+      "method": "GET",
+      "path": "/options",
+      "expect": { "status": 200 },
+      "timeoutMs": 15000,
+      "dependsOn": [],
+      "required": true,
+      "audit": true,
+      "errorTestId": "order-error",
+      "steps": [
+        { "action": "expectText", "testId": "summary", "value": "Regular" },
+        { "action": "expectText", "testId": "summary", "value": "Decaf with milk" }
+      ],
+      "choices": [
+        { "label": "Change the blend", "action": "select", "testId": "blend", "value": "decaf" },
+        { "label": "Add milk", "action": "click", "testId": "milk" }
+      ]
+    }
+  ]
+}

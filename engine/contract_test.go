@@ -13,6 +13,48 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
+// TestRecordingContract locks the menu and both expected results to one
+// fingerprint. Changing the safe sample or a label requires a new approval.
+func TestRecordingContract(t *testing.T) {
+	const name = "packages/contracts/examples/americano-recording.v1.8.json"
+	r, err := plan.Load("..", name)
+	if err != nil || r.Hash != "a84ab43addcbb859b07e7e1fb1b3d320e1324b065ccf850ff0dda268b40f6d75" ||
+		!slices.Equal(r.Order, []string{"drink"}) || len(r.Plan.Tasks[0].Choices) != 2 {
+		t.Fatal("review the recording contract", err, r.Hash)
+	}
+	data, err := os.ReadFile(filepath.Join("..", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		from, to string
+		ok       bool
+	}{
+		{`"1.8"`, `"1.7"`, false}, {`"click"`, `"submit"`, false},
+		{`"select"`, `"follow"`, false}, {`"choices"`, `"Choices"`, false},
+		{`"label": "Add milk"`, `"label":"X","label":"Y"`, false},
+		{`"Add milk"`, `"change the blend"`, false},
+		{`"Add milk"`, `"<unsafe>"`, false},
+		{`"milk"`, `"order-error"`, false}, {`"required": true`, `"required": false`, false},
+		{`"Regular"`, `" Regular"`, false}, {`"expectText"`, `"expectValue"`, false},
+		{`"decaf"`, `"house"`, true}, {`"Add milk"`, `"Extra milk"`, true},
+		{`"Decaf with milk"`, `"Decaf only"`, true},
+	} {
+		mod := bytes.Replace(data, []byte(tc.from), []byte(tc.to), 1)
+		if bytes.Equal(mod, data) {
+			t.Fatal("stale test", tc)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "check.json"), mod, 0600); err != nil {
+			t.Fatal(err)
+		}
+		next, err := plan.Load(dir, "check.json")
+		if (err == nil) != tc.ok || r.Hash == next.Hash {
+			t.Fatal(tc, err)
+		}
+	}
+}
+
 // TestAmericanoBrowserExample loads the greeting plan, checks its three steps and rejects
 // unsafe changes to the browser instructions.
 func TestAmericanoBrowserExample(t *testing.T) {

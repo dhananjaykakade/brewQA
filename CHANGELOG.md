@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Record and replay a local visit](docs/testing/record-replay.md) with an Americano 1.8 menu. Choose actions by number, review their order without field values and approve replay separately. A changed control stops the run before use. The local project checks cover Get Invoice and Evolve AI.
+
 - Check [visible workflow results](docs/testing/rendered-workflows.md) with Americano 1.7. A marked error can fail a page returning HTTP 200. The terminal and both report viewers show progress, including the last failed step. Local exercises cover a changing invoice total and the Evolve AI exam screens.
 
 - Compare valid, invalid and boundary examples with [Americano 1.6 rule checks](docs/testing/business-rules.md). The CLI, offline report and local viewer show the expected result and what happened. New [project checks](projects/README.md) cover invoice discounts and student name length.

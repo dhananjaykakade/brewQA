@@ -110,6 +110,8 @@ function verdict({ verdict, results, retestOf }: Report) {
 /** Connect known reason codes to explanations a reader can act on. */
 const reasons: Record<string, string> = {
   STATUS_MISMATCH: 'The server returned a different status than expected.',
+  REPLAY_TARGET_CHANGED:
+    'Replay stopped because a control changed. Check its label and purpose. If the change was intentional, record a new visit and review it before replaying.',
   SCREEN_ERROR:
     'The page opened, but the app showed the error marked in your plan. Check this step before trying again.',
   SCREEN_UNSETTLED: 'The page stayed busy or the expected text did not stay visible long enough.',

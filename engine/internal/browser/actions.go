@@ -18,7 +18,7 @@ import (
 // and https://developer.mozilla.org/en-US/docs/Web/API/ValidityState
 // Workflow checks also use https://developer.mozilla.org/en-US/docs/Web/API/Element/checkVisibility
 // and https://developer.mozilla.org/en-US/docs/Web/API/Document/elementFromPoint
-const inspectElement = `function (id, action, value, phase, approvedURL, journey, errorID) {
+const inspectElement = `async function (id, action, value, phase, approvedURL, journey, errorID, guard) {
 ` + privateControl + `
   if (location.href !== approvedURL) return {state: 'navigation'};
   // Look up only a reviewed name, such as order-error. Never accept a selector.
@@ -34,6 +34,8 @@ const inspectElement = `function (id, action, value, phase, approvedURL, journey
     if (errors.length && !notDrawn(errors[0])) return {state:'screenError'};
   }
   const matches = find(id);
+  // A disappearing control after input is a failed verification, not a prevented action.
+  if (guard && phase!=='verify' && matches.length!==1) return {state:'changed'};
   if (matches.length > 1) return {state: 'ambiguous'};
   const el = matches[0];
   if (!(el instanceof HTMLElement)) return {state: 'missing'};
@@ -41,7 +43,7 @@ const inspectElement = `function (id, action, value, phase, approvedURL, journey
   const hidden=notDrawn(el) || el.closest('[hidden],[inert],[aria-hidden="true"]');
   if (action === 'expectHidden') return {state:hidden?'ready':'visible'};
   if (hidden) return {state:'hidden'};
-  el.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
+  if (phase!=='offer') el.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
   const rect = el.getBoundingClientRect();
   if (!rect.width || !rect.height) return {state:'hidden'};
   const x = rect.left + rect.width/2, y = rect.top + rect.height/2;
@@ -79,7 +81,8 @@ const inspectElement = `function (id, action, value, phase, approvedURL, journey
   if (action === 'expectText') return el.innerText.trim()===value ?
     {state:'ready',observed:'approvedText'} : {state:'text',observed:'differentText'};
   if (el.matches(':disabled') || el.closest('[aria-disabled="true"]')) return {state:'disabled'};
-  if (!el.contains(document.elementFromPoint(x,y))) return {state:'covered'};
+  if (phase!=='offer' && !el.contains(document.elementFromPoint(x,y))) return {state:'covered'};
+` + recordingGuard + `
   if (action === 'toggle') {
     if (el.localName!=='summary' || el.parentElement?.localName!=='details' ||
         el.parentElement.querySelector(':scope > summary')!==el ||
@@ -136,6 +139,8 @@ const inspectElement = `function (id, action, value, phase, approvedURL, journey
 // another element covering its center.
 type point struct {
 	State string
+	// Stamp identifies a menu control without returning its label or current answer.
+	Stamp string
 	// Observed is a fixed comparison label. It never contains an answer from the page.
 	Observed string
 	X, Y     float64
@@ -148,10 +153,10 @@ func (p *page) inspect(step Step, phase string) (point, error) {
 		Result           struct{ Value point }
 		ExceptionDetails json.RawMessage
 	}
-	args := []params{{"value": step.TestID}, {"value": step.Action}, {"value": step.Value}, {"value": phase}, {"value": p.document}, {"value": p.journey}, {"value": p.errorTestID}}
+	args := []params{{"value": step.TestID}, {"value": step.Action}, {"value": step.Value}, {"value": phase}, {"value": p.document}, {"value": p.journey}, {"value": p.errorTestID}, {"value": p.guard}}
 	if err := p.call("Runtime.callFunctionOn", params{
 		"executionContextId": p.world, "functionDeclaration": inspectElement,
-		"arguments": args, "returnByValue": true,
+		"arguments": args, "returnByValue": true, "awaitPromise": true,
 	}, &reply); err != nil {
 		return point{}, err
 	}
@@ -197,6 +202,8 @@ func (p *page) wait(step Step, phase string) (point, error) {
 			return point{}, problem{"FAIL", "ELEMENT_AMBIGUOUS"}
 		case "screenError":
 			return point{}, problem{"FAIL", "SCREEN_ERROR"}
+		case "changed":
+			return point{}, problem{"BLOCKED", "REPLAY_TARGET_CHANGED"}
 		case "invalidForm":
 			return point{}, problem{"FAIL", "FORM_INVALID"}
 		}
@@ -222,6 +229,14 @@ func (p *page) wait(step Step, phase string) (point, error) {
 func (p *page) perform(step Step) error {
 	pos, err := p.wait(step, "locate")
 	if err != nil {
+		return err
+	}
+	// A guarded action already used the exact node that passed the comparison.
+	// Never follow it with a second click or type into a newly focused field.
+	if p.guard != "" {
+		if step.Action == "fill" || step.Action == "select" {
+			_, err = p.wait(step, "verify")
+		}
 		return err
 	}
 	switch step.Action {

@@ -1,5 +1,5 @@
-// Package evidence stores local run records. Only the fields in Report may
-// cross this boundary. In particular a request URL, plan or response cannot.
+// Package evidence stores local reports and redacted recordings.
+// A request URL, plan or response must stay outside this boundary.
 package evidence
 
 // Keep a local record only when saving was approved. Progress is recorded as the checks finish.
@@ -80,8 +80,9 @@ func (t TaskResult) auditedVisit() bool {
 func (t TaskResult) validWorkflow() bool {
 	w := t.Workflow
 	screenFailure := t.Code == "SCREEN_ERROR" || t.Code == "SCREEN_UNSETTLED"
+	changed := t.Code == "REPLAY_TARGET_CHANGED"
 	if w == nil {
-		return !screenFailure
+		return !screenFailure && !changed
 	}
 	if t.Rule != nil || !t.auditedVisit() || w.Matched > 0 && t.Actual == 0 || len(w.Checkpoints) == 0 || w.Checkpoints[0] != 1 ||
 		w.Checkpoints[len(w.Checkpoints)-1] != t.Steps || w.Matched < 0 || w.Matched > len(w.Checkpoints) {
@@ -95,6 +96,12 @@ func (t TaskResult) validWorkflow() bool {
 		if step < t.FailedStep {
 			before++
 		}
+	}
+	// A changed control blocks only an intervening action. The opening check
+	// passed and the closing check cannot have run.
+	if changed {
+		return t.Required && t.Outcome == "BLOCKED" && t.Actual == 200 && len(w.Checkpoints) == 2 &&
+			t.FailedStep > 1 && t.FailedStep < t.Steps && w.Matched == 1 && len(t.Issues) == 0
 	}
 	if t.Outcome == "PASS" {
 		return t.Actual == 200 && t.FailedStep == 0 && w.Matched == len(w.Checkpoints) && len(t.Issues) == 0
@@ -168,6 +175,9 @@ type Report struct {
 func (r Report) validComparisons() bool {
 	rules, workflows := 0, 0
 	for _, row := range r.Results {
+		if row.Code == "REPLAY_TARGET_CHANGED" && r.TotalTasks != 1 {
+			return false
+		}
 		if !row.validRule() || !row.validWorkflow() {
 			return false
 		}
@@ -239,11 +249,17 @@ func child(parent *os.Root, name string, create, exclusive bool) (*os.Root, erro
 // runDir opens or creates the folder for one validated run identifier. A pasted path cannot
 // select an arbitrary destination.
 func runDir(root *os.Root, id string, create bool) (*os.Root, error) {
+	return privateDir(root, "runs", id, create)
+}
+
+// privateDir pins each level of a fixed evidence area. For example, a link
+// named recordings cannot direct a new file into another project.
+func privateDir(root *os.Root, area, id string, create bool) (*os.Root, error) {
 	if !runID.MatchString(id) {
 		return nil, ErrRead
 	}
 	dir := root
-	for _, name := range []string{".brewqa", "runs", id} {
+	for _, name := range []string{".brewqa", area, id} {
 		next, err := child(dir, name, create, name == id)
 		if dir != root {
 			err = errors.Join(err, dir.Close())
@@ -269,7 +285,7 @@ func Read(root *os.Root, id string) (Report, error) {
 	if err != nil {
 		return Report{}, ErrRead
 	}
-	data, err := readSummary(dir)
+	data, err := readEvidence(dir, "summary.json")
 	if closeErr := dir.Close(); err != nil || closeErr != nil {
 		return Report{}, ErrRead
 	}
@@ -287,10 +303,9 @@ func Read(root *os.Root, id string) (Report, error) {
 	return s.Report, nil
 }
 
-// readSummary loads only the expected summary file within its size limit. A similarly named
-// temporary file is ignored.
-func readSummary(dir *os.Root) ([]byte, error) {
-	const name = "summary.json"
+// readEvidence loads only the final file within its size limit. For example,
+// a temporary recording left by an interruption cannot be reviewed.
+func readEvidence(dir *os.Root, name string) ([]byte, error) {
 	info, err := dir.Lstat(name)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSummaryBytes {
 		return nil, ErrRead

@@ -77,6 +77,39 @@ test('workflow progress follows the approved steps and keeps private text out', 
   await assert.rejects(load(sign({ ...report, totalTasks: 2, results: [row, plain] })));
 });
 
+/** An altered milk checkbox can block step 2, never the opening or final text check. */
+test('a changed replay control can only block an action between two text checks', async () => {
+  const row = {
+    id: 'drink',
+    required: true,
+    kind: 'browser',
+    browser: 'chrome',
+    steps: 4,
+    failedStep: 2,
+    audit: true,
+    workflow: { checkpoints: [1, 4], matched: 1 },
+    outcome: 'BLOCKED',
+    code: 'REPLAY_TARGET_CHANGED',
+    expectedStatus: 200,
+    actualStatus: 200,
+    durationMs: 90,
+  };
+  const report = { ...sample.report, totalTasks: 1, verdict: 'INCOMPLETE', results: [row] };
+  assert.deepEqual((await load(sign(report))).report, report);
+  for (const fields of [
+    { workflow: undefined },
+    { workflow: { checkpoints: [1, 3, 4], matched: 1 } },
+    { workflow: { checkpoints: [1, 4], matched: 2 } },
+    { failedStep: 1 },
+    { failedStep: 4 },
+    { outcome: 'ERROR' },
+    { actualStatus: 403 },
+    { choice: 1 },
+    { targetSHA256: 'secret' },
+  ])
+    await assert.rejects(load(sign({ ...report, results: [{ ...row, ...fields }] })));
+});
+
 /** Check that an expected 404 is shown as a success in the original summary. */
 test('opens the exact v1 summary, including an expected 404', async () => {
   const result = await load(JSON.stringify(sample));

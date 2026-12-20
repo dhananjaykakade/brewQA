@@ -36,6 +36,8 @@ type page struct {
 	journey                                  bool
 	// errorTestID guards every step, including the first click after a page change.
 	errorTestID string
+	// guard holds the expected fingerprint for one action, such as Add milk.
+	guard string
 }
 
 // newPage turns the reviewed file list into exact addresses. Permission for a menu script does
