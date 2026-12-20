@@ -76,6 +76,20 @@ func TestProposals(t *testing.T) {
 	if draft, err := Draft(t.Context(), root, opts); err != nil || draft.Plan.SchemaVersion != "1.5" || !draft.Plan.Tasks[0].Audit {
 		t.Fatal("wrong form proposal", err)
 	}
+	rules, ok := Proposals([]byte(`[{"path":"/","status":200,"audit":true,"ruleCase":"boundary","steps":[{"action":"expectText","testId":"total","value":"USD 0.00"}]},
+	{"path":"/","status":200,"audit":true,"ruleCase":"invalid","steps":[{"action":"expectValidity","testId":"discount","value":"invalid"}]}]`))
+	if !ok {
+		t.Fatal("rejected rule proposal")
+	}
+	opts.Checks = rules
+	if draft, err := Draft(t.Context(), root, opts); err != nil || draft.Plan.SchemaVersion != "1.6" || draft.Plan.Tasks[0].RuleCase != "boundary" {
+		t.Fatal("lost case or changed version", err)
+	}
+	opts.Checks[1].RuleCase = ""
+	if _, err := Draft(t.Context(), root, opts); err == nil {
+		t.Fatal("unlabelled task accepted")
+	}
+	opts.Checks = form
 	opts.Target = "http://example.invalid:1234"
 	if _, err := Draft(t.Context(), root, opts); err == nil {
 		t.Fatal("public target accepted")

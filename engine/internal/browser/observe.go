@@ -22,8 +22,10 @@ type Observation struct {
 	CollectForms bool `json:"-"`
 	// Suggest requests invented examples, such as a .test email address, without typing.
 	Suggest bool `json:"-"`
-	// Journey enables only the version 1.5 form actions. For example, a required-field check.
+	// Journey enables the audited form actions, for example a required-field check.
 	Journey bool `json:"-"`
+	// Rule records the final comparison only. A missing first step leaves it unchecked.
+	Rule *Rule `json:"-"`
 	// AllowSubmit is a separate operator grant to rehearse the approved local submit event.
 	AllowSubmit bool `json:"-"`
 	// Forms holds the last screen and any step history for immediate display in the terminal.

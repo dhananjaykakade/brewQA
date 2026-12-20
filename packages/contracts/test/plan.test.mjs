@@ -12,6 +12,7 @@ import {
   formPlanSchema,
   journeyPlanSchema,
   planSchema,
+  rulePlanSchema,
   suitePlanSchema,
   visualPlanSchema,
 } from '../dist/plan.js';
@@ -280,4 +281,29 @@ test('1.4 visual checks pin an existing baseline and an explicit bounded toleran
   verifyVisual(plan, true);
   delete t.audit;
   verifyVisual(plan, false);
+});
+
+/** Only the owner can label an example. Even a boundary case still needs an audited visit. */
+test('1.6 requires a known case on every form task and preserves 1.5', () => {
+  const plan = JSON.parse(readFileSync('examples/americano-rules.v1.6.json', 'utf8'));
+  const validate = new Ajv({ strict: true }).compile(
+    z.toJSONSchema(rulePlanSchema, { target: 'draft-7' }),
+  );
+  assert.ok(validate(plan) && rulePlanSchema.safeParse(plan).success);
+  assert.equal(formPlanSchema.safeParse({ ...plan, schemaVersion: '1.5' }).success, false);
+  for (const change of [
+    { ruleCase: undefined },
+    { ruleCase: '' },
+    { ruleCase: 'guess' },
+    { ruleCase: ['valid'] },
+    { audit: undefined },
+    { visual: { mode: 'capture' } },
+    { steps: [] },
+    { steps: [{ action: 'expectValidity', testId: 'guests', value: 'unknown' }] },
+  ]) {
+    const invalid = structuredClone(plan);
+    Object.assign(invalid.tasks[1], change);
+    assert.equal(validate(invalid), false);
+    assert.equal(rulePlanSchema.safeParse(invalid).success, false);
+  }
 });

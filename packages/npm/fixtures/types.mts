@@ -6,7 +6,7 @@
  */
 
 import { BrewQAError, expectPlan, expectRetest, expectStatus } from '@brewqa/test';
-import type { PlanOptions, Report } from '@brewqa/test';
+import type { PlanOptions, Report, RuleResult } from '@brewqa/test';
 
 /** Use an explicit local address in every example. */
 const target = 'http://127.0.0.1:3000';
@@ -19,6 +19,14 @@ const status: number = (await expectStatus({ target })).actualStatus;
 const options: PlanOptions = { root: '.', plan: 'checks.json', target, approve: 'a'.repeat(64) };
 /** Ask to save the result so the compiler knows a run ID will be available. */
 const report = await expectPlan({ ...options, save: true });
+/** A valid report may include a rejected example such as a one-letter name. */
+const rule: RuleResult | undefined = report.results[0]?.rule;
+if (rule) {
+  // @ts-expect-error A raw field answer cannot stand in for a result label.
+  rule.observed = 'someone@example.test';
+  // @ts-expect-error An unchecked comparison is never an expected result.
+  rule.expected = 'notChecked';
+}
 /** Use that ID to repeat the home check. The new run is unsaved, so its own ID is optional. */
 const retest: Report = await expectRetest({ ...options, run: report.runId, only: ['home'] });
 // @ts-expect-error An unsaved run has no guaranteed ID.

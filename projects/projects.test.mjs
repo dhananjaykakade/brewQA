@@ -159,6 +159,66 @@ test('student validation needs its own consent and never fills the password', as
 });
 
 /**
+ * Review exact examples offline. Neither the uploaded component nor its form
+ * handler may run while the owner is still deciding what to approve.
+ */
+test('rule profiles bind amount, rejection reason, limits and separate submission permission', async (t) => {
+  const root = workspace(t);
+  const config = { root, bundle: root, browser: 'chrome' };
+  for (const file of ['invoice-editor.js', 'evolve-student.js'])
+    writeFileSync(join(root, file), 'throw new Error("preview must stay offline")');
+  const invoice = prepare({ ...config, profile: 'discount' });
+  const name = prepare({ ...config, profile: 'name' });
+  for (const { suite } of [invoice, name]) {
+    const plan = planFor(suite, 'loopback');
+    assert.equal(plan.schemaVersion, '1.6');
+    assert.deepEqual(
+      plan.tasks.map((row) => row.ruleCase),
+      ['valid', 'invalid', 'boundary', 'valid'],
+    );
+    assert.ok(plan.tasks.every((row) => row.audit && row.steps.length <= 12));
+  }
+  const amounts = planFor(invoice.suite, 'loopback').tasks.map((row) => row.steps);
+  assert.deepEqual(
+    amounts.map((steps) => steps.at(-2).value),
+    ['10', '100.01', '100', '10'],
+  );
+  assert.deepEqual(
+    amounts.map((steps) => steps.at(-1).value),
+    ['USD 36.00', 'Enter a percentage from 0 to 100.', 'USD 0.00', 'USD 35.99'],
+  );
+  assert.ok(amounts.every((steps) => steps.every((s) => s.action !== 'submit')));
+  const names = planFor(name.suite, 'loopback').tasks.map((row) => row.steps);
+  assert.deepEqual(
+    names.map((steps) => steps[0].value),
+    ['Sam', 'J', 'Jo', 'J'],
+  );
+  for (const steps of names) {
+    assert.equal(steps.filter((s) => s.action === 'submit').length, 1);
+    assert.deepEqual(
+      steps.filter((s) => s.testId === 'password'),
+      [{ action: 'expectValidity', testId: 'password', value: 'invalid' }],
+    );
+    assert.equal(steps.at(-1).testId, 'name');
+  }
+  const args = [
+    '--profile',
+    'name',
+    '--root',
+    root,
+    '--bundle',
+    root,
+    '--browser',
+    'chrome',
+    '--approve',
+  ];
+  await assert.rejects(main([...args, name.digest]), /SUBMIT_APPROVAL_REQUIRED/);
+  await assert.rejects(main([...args, invoice.digest, '--allow-submit']), /APPROVAL_MISMATCH/);
+  writeFileSync(join(root, 'invoice-editor.js'), 'changed()');
+  assert.notEqual(prepare({ ...config, profile: 'discount' }).digest, invoice.digest);
+});
+
+/**
  * A correct last screen cannot cover a missed change. A file picker that appeared briefly
  * must get a question even if the final screen contains only a description.
  */
@@ -411,4 +471,35 @@ test('a failed case counts only for the expected failure reason', () => {
     change(next);
     assert.throws(() => verifyResults(suite, next));
   }
+});
+
+/** A passing result for the wrong reason must never satisfy a project regression check. */
+test('requires the selected rule signal for both normal checks and the deliberate mistake', () => {
+  const rule = { case: 'invalid', expected: 'invalid', observed: 'ariaInvalid' };
+  const wrong = { case: 'valid', expected: 'valid', observed: 'ariaInvalid' };
+  const suite = {
+    cases: [{ id: 'short', fields: 1, required: 0, rule }],
+    negative: { code: 'VALIDITY_MISMATCH', rule: wrong },
+  };
+  const result = {
+    report: {
+      verdict: 'NOT READY',
+      results: [
+        { id: 'short', actualStatus: 200, outcome: 'PASS', rule },
+        {
+          id: 'control',
+          actualStatus: 200,
+          outcome: 'FAIL',
+          code: 'VALIDITY_MISMATCH',
+          rule: wrong,
+        },
+      ],
+    },
+    forms: { short: { fields: [{ required: false }], omitted: 0 } },
+  };
+  assert.deepEqual(verifyResults(suite, result).rules, [rule, wrong]);
+  result.report.results[1].rule = { ...wrong, observed: 'valueMissing' };
+  assert.throws(() => verifyResults(suite, result), /WRONG_CONTROL_RULE/);
+  delete result.report.results[0].rule;
+  assert.throws(() => verifyResults(suite, result), /RULE_RESULT_CHANGED/);
 });

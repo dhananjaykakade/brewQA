@@ -17,7 +17,7 @@ type FormInventory struct {
 	Hidden int `json:"hidden"`
 	// Omitted counts visible controls beyond the limit. Any positive value means a gap.
 	Omitted int `json:"omitted"`
-	// Changes compares screens in a single 1.5 visit, for example before and after Next.
+	// Changes compares screens in a guided visit, for example before and after Next.
 	Changes []FormChange `json:"changes,omitempty"`
 }
 

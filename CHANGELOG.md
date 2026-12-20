@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compare valid, invalid and boundary examples with [Americano 1.6 rule checks](docs/testing/business-rules.md). The CLI, offline report and local viewer show the expected result and what happened. New [project checks](projects/README.md) cover invoice discounts and student name length.
+
 - Suggest invented answers with reasons, ask before uncertain choices and track conditional fields with [guided form checks](docs/testing/form-journeys.md). Version 1.5 can rehearse the local submit handler with a separate grant. [Local project examples](projects/README.md) exercise Get Invoice’s optional sections and Evolve AI’s student validation.
 
 - Add plain-language source comments, [worked examples](docs/code-guide.md) and [third-party sources](docs/engineering/third-party-sources.md). The [menu example](docs/testing/app-checks.md) has new script fingerprints because comments change the approved bytes. Review it again before a fresh run.

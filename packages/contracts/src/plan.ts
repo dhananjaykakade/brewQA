@@ -353,3 +353,23 @@ export const formPlanSchema = journeyPlanSchema.extend({
 
 /** Use the same plan shape in editor hints and in the published JSON Schema example. */
 export type AmericanoFormPlan = z.infer<typeof formPlanSchema>;
+
+/**
+ * Name the example the owner approved. For instance, a boundary case might try
+ * exactly two guests. The runner checks that the last step compares the field's
+ * validity, its value or the displayed business result against the plan.
+ */
+export const rulePlanSchema = formPlanSchema.extend({
+  schemaVersion: z.literal('1.6'),
+  tasks: z
+    .array(
+      formPlanSchema.shape.tasks.element.extend({
+        ruleCase: z.enum(['valid', 'invalid', 'boundary']),
+      }),
+    )
+    .min(1)
+    .max(4),
+});
+
+/** A checklist for one rule, such as testing the permitted sizes of a booking. */
+export type AmericanoRulePlan = z.infer<typeof rulePlanSchema>;

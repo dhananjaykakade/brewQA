@@ -119,6 +119,51 @@ func TestVisualContract(t *testing.T) {
 	}
 }
 
+// TestRuleContract locks the reviewed sequence and the four outcomes. An edit
+// to a case label alone must invalidate the old approval.
+func TestRuleContract(t *testing.T) {
+	const name = "packages/contracts/examples/americano-rules.v1.6.json"
+	review, err := plan.Load("..", name)
+	if err != nil || review.Hash != "d131dd98bbd96aa651a909c7901ee2c1d52f9396bfcfc25c315096429e7db133" ||
+		!slices.Equal(review.Order, []string{"regular-group", "odd-group", "minimum-group", "maximum-group"}) {
+		t.Fatal("review rule contract and migration notes", review.Hash, err)
+	}
+	raw, err := os.ReadFile(filepath.Join("..", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	for _, change := range []struct {
+		from, to string
+		allowed  bool
+	}{
+		{`"1.6"`, `"1.5"`, false},
+		{`"ruleCase": "valid",`, "", false},
+		{`"ruleCase": "valid"`, `"ruleCase": "guess"`, false},
+		{`"ruleCase": "valid"`, `"ruleCase": ""`, false},
+		{`"ruleCase": "valid"`, `"ruleCase":"valid","ruleCase":"invalid"`, false},
+		{`"ruleCase": "valid"`, `"ruleCase": "boundary"`, true},
+		{`"audit": true`, `"audit": false`, false},
+		{`"audit": true`, `"audit": true,"visual":{"mode":"capture"}`, false},
+		{`"expectText"`, `"expectRequired"`, false},
+		{`"stepMismatch"`, `"valid"`, false},
+		{`"stepMismatch"`, `"invalid"`, true},
+		{`"4 guests, pickup"`, `"4 tickets"`, true},
+	} {
+		input := bytes.Replace(raw, []byte(change.from), []byte(change.to), 1)
+		if bytes.Equal(input, raw) {
+			t.Fatal("stale mutation", change)
+		}
+		if err := os.WriteFile(filepath.Join(root, "case.json"), input, 0600); err != nil {
+			t.Fatal(err)
+		}
+		updated, err := plan.Load(root, "case.json")
+		if (err == nil) != change.allowed || updated.Hash == review.Hash {
+			t.Fatal(change, err)
+		}
+	}
+}
+
 // TestFormContract pins both halves of the rehearsal. Removing its audit, changing the
 // rule or adding a destination to submit must not quietly reuse this approval.
 func TestFormContract(t *testing.T) {

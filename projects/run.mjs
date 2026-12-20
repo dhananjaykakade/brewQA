@@ -152,6 +152,7 @@ export function verifyResults(suite, { report, forms }) {
         'FORM_STRUCTURE_CHANGED',
       );
     counts[row.id] = inventory.fields.length;
+    check(isDeepStrictEqual(row.rule, expected.rule), 'RULE_RESULT_CHANGED');
     if (suite.guided) screens += verifyScreens(expected, inventory, suite.examples);
   }
   const control = report.results.at(-1);
@@ -165,6 +166,7 @@ export function verifyResults(suite, { report, forms }) {
   );
   if (suite.negative.steps)
     check(control.failedStep === suite.negative.steps.length, 'WRONG_FAILURE_STEP');
+  check(isDeepStrictEqual(control.rule, suite.negative.rule), 'WRONG_CONTROL_RULE');
   if (control.code === 'DOM_ISSUES') {
     check(
       control.issues?.length === 1 &&
@@ -173,7 +175,13 @@ export function verifyResults(suite, { report, forms }) {
       'WRONG_AUDIT_FAILURE',
     );
   }
-  return { counts, control: control.code, ...(suite.guided ? { screens } : {}) };
+  const rules = control.rule ? report.results.map((row) => row.rule) : undefined;
+  return {
+    counts,
+    control: control.code,
+    ...(suite.guided ? { screens } : {}),
+    ...(rules ? { rules } : {}),
+  };
 }
 
 /**

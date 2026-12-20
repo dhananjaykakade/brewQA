@@ -60,6 +60,8 @@ These counts belong to the [Get Invoice example](../projects/README.md). Your in
 
 If choosing “Business” reveals more questions, tell the reviewer what should appear, whether it is required and what should survive Back. [Try the coffee tasting](testing/form-journeys.md) to follow the same idea from an empty email field to a confirmation.
 
+For a [rule you can describe](testing/business-rules.md), give one example that should work, one that should fail and one at the limit. If two letters are enough for a student name, try Sam, J and Jo. The [comparison code](../engine/internal/browser/rules.go) records whether the error matched your expectation. Your examples stay in the local plan.
+
 1. [Propose an answer](../engine/internal/browser/suggestions.go). The browser tries invented values on a separate control. A minimum of two guests rules out one. A list of delivery choices needs your decision.
 2. [Follow the same field](../engine/internal/browser/journey.go). A box that moves down the page keeps its number. A new box gets a new number. The typed answer never goes into this history.
 3. [Check the result](../engine/internal/browser/actions.go). In the [student exercise](../projects/evolve-student.mjs), fixing the email should clear that error and leave the password error in place. The practice Submit event requires separate permission. No account is created.

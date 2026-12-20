@@ -483,7 +483,13 @@ kbd {
   width: 25%;
 }
 .result thead th:nth-child(2) {
-  width: 38%;
+  width: 31%;
+}
+@media (min-width: 721px) {
+  .result thead th,
+  .result td:last-child {
+    white-space: nowrap;
+  }
 }
 .result small {
   display: block;

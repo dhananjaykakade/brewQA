@@ -162,6 +162,7 @@ func (e execution) execute(parent context.Context, req Request, tasks map[string
 			row.Browser = req.Browser
 			row.Audit = task.Audit
 			row.Capture = task.Visual != nil
+			row.Rule = browser.NewRule(task.RuleCase, task.Steps)
 		}
 		if e.suite {
 			row.Kind = task.Kind
@@ -232,12 +233,18 @@ func (e execution) browserCheck(ctx context.Context, target string, t Task, row 
 	observe.CollectForms = t.Audit && e.forms != nil
 	observe.Suggest = observe.CollectForms && e.suggest
 	observe.Journey = e.journey
+	observe.Rule = row.Rule
 	observe.AllowSubmit = e.allowSubmit
 	result, step := browser.Observe(ctx, row.Browser, target, t.Path, t.Assets, t.Steps, &observe)
 	if observe.Forms != nil {
 		e.forms[t.ID] = *observe.Forms
 	}
 	row.FailedStep = step
+	// A deadline can interrupt the very last comparison. Never count a partial
+	// reading as evidence that the app rejected the answer.
+	if row.Rule != nil && step != 0 && result.Outcome != "FAIL" {
+		row.Rule.Observed = "notChecked"
+	}
 	row.Issues = observe.Issues
 	if t.Visual == nil || len(observe.PNG) == 0 || result.Outcome != "PASS" && result.Outcome != "FAIL" {
 		return result

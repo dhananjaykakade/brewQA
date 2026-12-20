@@ -37,14 +37,15 @@ footer{font-size:.875rem;margin-top:2rem}small{font-weight:400;color:#655c53}
 <thead><tr><th>Check</th><th>Outcome</th><th>Expected</th><th>Received</th><th>Time</th><th>Reason</th></tr></thead>
 <tbody>{{range .Results}}<tr>
 <th scope="row"><code>{{.ID}}</code><br><small>{{if .Required}}Required{{else}}Optional{{end}}{{if .Kind}} · {{.Kind}}{{end}}{{if .Browser}} · {{.Browser}}{{if .Steps}} · {{.Steps}} steps{{end}}{{if .Audit}} · Page checks{{end}}{{end}}</small>
+{{with .Rule}}<br><small>{{.Case}} case</small>{{end}}
 {{range .Issues}}<br><code>{{.Code}}</code> × {{.Count}}{{end}}
 {{if and .Capture (not .Visual)}}<br><small>Screenshot unavailable</small>{{end}}
 {{with .Visual}}<br><a href="shot-{{.SHA256}}.png">Screenshot</a>
 {{if .DiffSHA256}} · <a href="diff-{{.DiffSHA256}}.png">Difference map</a>{{end}}
 {{if .ChangedPixels}}<br><small>{{.ChangedPixels}} changed pixels · limit {{.MaxChangedPixels}}</small>{{end}}
 {{end}}</th>
-<td data-outcome="{{.Outcome}}">{{.Outcome}}</td><td>{{if eq .Kind "build"}}Exit 0{{else}}{{.Expected}}{{end}}</td>
-<td>{{if .ExitCode}}Exit {{.ExitCode}}{{else if .Actual}}{{.Actual}}{{else}}—{{end}}</td><td>{{.DurationMS}} ms</td><td>{{if .FailedStep}}Step {{.FailedStep}} · {{end}}<code>{{if .Code}}{{.Code}}{{else}}—{{end}}</code></td>
+<td data-outcome="{{.Outcome}}">{{.Outcome}}</td><td>{{if .Rule}}{{.Rule.ExpectedLabel}}{{else if eq .Kind "build"}}Exit 0{{else}}{{.Expected}}{{end}}</td>
+<td>{{if .Rule}}{{.Rule.ObservedLabel}}{{if and .Actual (ne .Actual 200)}} · HTTP {{.Actual}}{{end}}{{else if .ExitCode}}Exit {{.ExitCode}}{{else if .Actual}}{{.Actual}}{{else}}—{{end}}</td><td>{{.DurationMS}} ms</td><td>{{if .FailedStep}}Step {{.FailedStep}} · {{end}}<code>{{if .Code}}{{.Code}}{{else}}—{{end}}</code></td>
 </tr>{{end}}</tbody></table></section>
 <p>Run <code>{{.RunID}}</code></p>
 <p>Plan SHA-256 <code>{{.Hash}}</code></p>

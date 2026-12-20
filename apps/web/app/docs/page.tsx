@@ -17,6 +17,7 @@ import { Guide } from '../components/guide';
 import http from '../../../../packages/contracts/examples/espresso-dependencies.v1.json';
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import rulePlan from '../../../../packages/contracts/examples/americano-rules.v1.6.json';
 import tasting from '../../../../fixtures/browser/inspect-tasting.json';
 import visualPlan from '../../../../packages/contracts/examples/americano-visual.v1.4.json';
 
@@ -36,6 +37,7 @@ const examples = {
   app: { file: 'americano-app.v1.3.json', plan: appPlan },
   visual: { file: 'americano-visual.v1.4.json', plan: visualPlan },
   tasting: { file: 'americano-forms.v1.5.json', plan: formJourney },
+  rules: { file: 'americano-rules.v1.6.json', plan: rulePlan },
 };
 
 /**
@@ -91,6 +93,7 @@ export default function Docs() {
         ['browser', 'Browser checks'],
         ['reports', 'Retest a fix'],
         ['forms', 'Form fields'],
+        ['rules', 'Business rules'],
         ['app', 'Login and APIs'],
         ['visual', 'Visual checks'],
         ['assistants', 'AI assistants'],
@@ -403,6 +406,59 @@ export default function Docs() {
         </p>
       </section>
 
+      <section id="rules">
+        <h2>Should a group of three get through?</h2>
+        <p>
+          The tasting accepts groups of 2, 4 or 6. Tell BrewQA which examples should work, which
+          should fail and what to check at each limit.
+        </p>
+        <ul>
+          <li>
+            <strong>Valid.</strong> Choose 4 guests. The review should say “4 guests, pickup”.
+          </li>
+          <li>
+            <strong>Invalid.</strong> Try 3. The field should flag a number between allowed values.
+            That rejection counts as a pass.
+          </li>
+          <li>
+            <strong>Boundary.</strong> Try 2 and 6 separately. Neither should show a field error.
+          </li>
+        </ul>
+        <details>
+          <summary>Try all four cases locally</summary>
+          <p>
+            Start the practice page in one terminal, then preview the plan in another. Each case
+            starts fresh. No booking is sent.
+          </p>
+          <Code label="Start the practice page" text="node fixtures/browser/serve.mjs clean" />
+          <Preview example="rules" />
+          <p>
+            Check the answers and expected results. If you agree, replace{' '}
+            <code>REVIEWED_SHA256</code> with the fingerprint from this preview.
+          </p>
+          <Code
+            label="Check group sizes in Chrome"
+            text={
+              cli +
+              ' test ' +
+              planArgs('rules') +
+              ' --target ' +
+              rulePlan.target +
+              ' --profile americano --browser chrome --approve REVIEWED_SHA256 --save'
+            }
+          />
+          <p>
+            Open the saved <code>summary.json</code> in the{' '}
+            <Link href="/reports">report&nbsp;viewer</Link>. Compare Expected and Actual. “Not
+            checked” means the comparison never finished. Stop the practice page with Ctrl+C.
+          </p>
+        </details>
+        <p>
+          <a href={source + 'docs/testing/business-rules.md'}>Write your own examples</a> for a
+          discount limit, a minimum name length or another rule you know.
+        </p>
+      </section>
+
       <section id="app">
         <h2>Check login and API access</h2>
         <p>
@@ -452,8 +508,8 @@ export default function Docs() {
           Open the screenshot in the saved HTML report. The{' '}
           <a href={source + 'docs/testing/visual-checks.md'}>comparison walkthrough</a> uses its
           image hash and run ID to catch a color change. The{' '}
-          <Link href="/reports">report viewer</Link> checks each PNG you choose against the summary.
-          Stop the example with Ctrl+C when you finish.
+          <Link href="/reports">report&nbsp;viewer</Link> checks each PNG you choose against the
+          summary. Stop the example with Ctrl+C when you finish.
         </p>
       </section>
 

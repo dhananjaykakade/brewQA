@@ -18,6 +18,40 @@ import Link from 'next/link';
 type Report = Summary['report'];
 /** Read one row at a time so each explanation stays with the correct task. */
 type Check = Report['results'][number];
+/** Describe one owner-approved example, such as a group at the upper limit. */
+type Rule = NonNullable<Check['rule']>;
+
+/** Keep the scenario separate from its result. An invalid example can pass. */
+const caseLabels = { valid: 'Valid case', invalid: 'Invalid case', boundary: 'Boundary case' };
+
+/** Give every allowed signal a short explanation. The original answers stay in the plan. */
+const ruleLabels: Record<Rule['expected'] | Rule['observed'], string> = {
+  valid: 'No field error',
+  invalid: 'A field error',
+  valueMissing: 'Required answer missing',
+  typeMismatch: 'Wrong answer type',
+  patternMismatch: 'Wrong format',
+  tooShort: 'Too short',
+  tooLong: 'Too long',
+  rangeUnderflow: 'Below the minimum',
+  rangeOverflow: 'Above the maximum',
+  stepMismatch: 'Between allowed values',
+  badInput: 'Unreadable answer',
+  customError: 'Custom validation error',
+  ariaInvalid: 'App marked the field invalid',
+  approvedText: 'Text from the plan',
+  differentText: 'Different text',
+  approvedValue: 'Value from the plan',
+  differentValue: 'Different value',
+  notChecked: 'Not checked',
+};
+
+/** Describe the comparison without printing a name, message or amount from the page. */
+function observedLabel(rule: Rule) {
+  if (rule.observed === 'approvedText') return 'Text matched';
+  if (rule.observed === 'approvedValue') return 'Value matched';
+  return ruleLabels[rule.observed];
+}
 
 /** Translate short outcomes such as BLOCKED into readable labels. */
 const outcomes = { PASS: 'Passed', FAIL: 'Failed', BLOCKED: 'Blocked', ERROR: 'Error' };
@@ -96,6 +130,15 @@ const reasons: Record<string, string> = {
 
 /** Choose the explanation for one result, including a fallback for an unfamiliar code. */
 function explain(row: Check) {
+  if (row.rule?.observed === 'notChecked') {
+    const reason = reasons[row.code ?? ''] ?? 'Review the failed step or prerequisite.';
+    return 'The rule could not be checked. ' + reason;
+  }
+  if (row.rule && row.code === 'VALIDITY_MISMATCH') {
+    if (row.rule.observed === 'valid') return 'The field showed no error when one was expected.';
+    if (row.rule.expected === 'valid') return 'The field flagged an answer that should work.';
+    return 'The field showed a different error than expected.';
+  }
   if (row.outcome === 'PASS') {
     if (row.actualStatus === 404) return 'The plan expected “Not found” (404) for this address.';
     if (row.actualStatus === 401) return 'The plan expected a sign-in requirement (401).';
@@ -153,8 +196,15 @@ function Results({ data, sample, close }: { data: Summary; sample: boolean; clos
             : 'All checks in this run were optional. Decide whether the results are enough.'}
         </p>
       )}
+      {results[0]?.rule && (
+        <p className="result-note">
+          An invalid example passes when the app rejects it as expected. Check the original plan for
+          the exact answers and wording. The report keeps those private.
+        </p>
+      )}
       {results.some(
-        (row) => row.failedStep && row.expectedStatus === 200 && row.actualStatus === 200,
+        (row) =>
+          !row.rule && row.failedStep && row.expectedStatus === 200 && row.actualStatus === 200,
       ) && (
         <p className="result-note">
           A 200 in both columns means the page opened as expected. The failed step tells you what
@@ -184,6 +234,7 @@ function Results({ data, sample, close }: { data: Summary; sample: boolean; clos
                 <tr key={row.id} data-outcome={row.outcome}>
                   <th scope="row" data-label="Check">
                     {row.id}
+                    {row.rule && <small>{caseLabels[row.rule.case]}</small>}
                     <small>
                       {type}, {row.required ? 'required' : 'optional'}
                       {row.audit && ', page checks'}
@@ -208,12 +259,21 @@ function Results({ data, sample, close }: { data: Summary; sample: boolean; clos
                     )}
                   </td>
                   <td data-label="Expected">
-                    {row.kind === 'build' ? 'Exit 0' : row.expectedStatus}
+                    {row.rule
+                      ? ruleLabels[row.rule.expected]
+                      : row.kind === 'build'
+                        ? 'Exit 0'
+                        : row.expectedStatus}
                   </td>
                   <td data-label="Actual">
-                    {row.exitCode !== undefined
-                      ? 'Exit ' + row.exitCode
-                      : (row.actualStatus ?? '—')}
+                    {row.rule
+                      ? observedLabel(row.rule)
+                      : row.exitCode !== undefined
+                        ? 'Exit ' + row.exitCode
+                        : (row.actualStatus ?? '—')}
+                    {row.rule && row.actualStatus !== undefined && row.actualStatus !== 200 && (
+                      <small>HTTP {row.actualStatus}</small>
+                    )}
                   </td>
                   <td data-label="Time">{row.durationMs} ms</td>
                 </tr>
@@ -372,7 +432,7 @@ export function Viewer() {
             >
               View a sample report <Chevron />
             </button>
-            <Link className="text-link" href="/docs#reports">
+            <Link className="text-link" href="/docs#reports" prefetch={false}>
               Where to find your file <Chevron />
             </Link>
           </div>

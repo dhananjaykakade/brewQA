@@ -78,6 +78,9 @@ func (o output) planText() string {
 		fmt.Fprintf(&b, "Preview only | %s | %s | %s\n", r.Plan.ID, r.Plan.Target, r.Plan.Profile)
 		for _, t := range r.Plan.Tasks {
 			if r.Plan.Suite() {
+				if rule := browser.NewRule(t.RuleCase, t.Steps); rule != nil {
+					fmt.Fprintf(&b, "%s | %s case | Expected %s\n", t.ID, rule.Case, rule.ExpectedLabel())
+				}
 				if browser.Submits(t.Steps) {
 					fmt.Fprintf(&b, "%s needs --allow-submit to rehearse the local submit event. No form request will be sent.\n", t.ID)
 				}
@@ -160,6 +163,9 @@ func (o output) planText() string {
 			case "ELEMENT_VISIBLE":
 				b.WriteString("\n  The page opened. The control was still visible when it should have been hidden.")
 			}
+		}
+		if t.Rule != nil {
+			fmt.Fprintf(&b, "\n  %s case | Expected %s | Observed %s", t.Rule.Case, t.Rule.ExpectedLabel(), t.Rule.ObservedLabel())
 		}
 		if fields, ok := o.Forms[t.ID]; ok {
 			describeFields(&b, fields)

@@ -80,6 +80,47 @@ func TestToolValidation(t *testing.T) {
 	}
 }
 
+// TestRuleDraft lets an assistant propose the minimum group size without
+// contacting the page. It cannot turn that suggestion into an approved run.
+func TestRuleDraft(t *testing.T) {
+	s, scope := session(t, func(http.ResponseWriter, *http.Request) {
+		t.Error("draft contacted the app")
+	})
+	if err := s.root.WriteFile("package.json", []byte(`{"dependencies":{"vite":"1"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.root.WriteFile("index.html", []byte("<title>Practice</title>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	target, err := json.Marshal(scope.Target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const check = `[{"path":"/","status":200,"audit":true,"ruleCase":"boundary","steps":[{"action":"fill","testId":"guests","value":"2"},{"action":"expectValidity","testId":"guests","value":"valid"}]}]`
+	values := fields{"target": target, "checks": json.RawMessage(check)}
+	req, ok := arguments("brewqa_draft", values)
+	if !ok {
+		t.Fatal("rule example rejected")
+	}
+	result, err := s.call(t.Context(), "brewqa_draft", req)
+	draft, typed := result.(plan.Review)
+	if err != nil || !typed || draft.Plan.SchemaVersion != "1.6" || draft.Plan.Tasks[0].RuleCase != "boundary" {
+		t.Fatal("lost rule example", err)
+	}
+	req.Approved = draft.Hash
+	if _, err := s.call(t.Context(), "brewqa_run", req); err == nil || err.Error() != "OPERATOR_APPROVAL_REQUIRED" {
+		t.Fatal("draft became a grant", err)
+	}
+	for _, bad := range []string{strings.Replace(check, "boundary", "invalid", 1), strings.Replace(check, `"audit":true,`, "", 1)} {
+		values["checks"] = json.RawMessage(bad)
+		if candidate, ok := arguments("brewqa_draft", values); ok {
+			if _, err := s.call(t.Context(), "brewqa_draft", candidate); err == nil {
+				t.Fatal("invalid draft accepted")
+			}
+		}
+	}
+}
+
 // session prepares one approved local plan and test server so each test can vary just one
 // permission or result.
 func session(t *testing.T, handler http.HandlerFunc) (*server, request) {

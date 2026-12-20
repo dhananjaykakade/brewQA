@@ -29,6 +29,8 @@ Use `expectPlan` to check a reviewed plan and `expectRetest` to repeat selected 
 
 [Try a changing form](docs/testing/form-journeys.md) with the coffee tasting example. Ask for invented answers with `--suggest`, choose a delivery method and check what happens when the visitor goes Back. Rehearsing the local Submit event requires separate permission.
 
+Check [validation and business rules](docs/testing/business-rules.md) with a group of 4, a rejected group of 3 and both size limits. The local report explains what you expected and what the app showed without recording the answers.
+
 ## Check a page visually
 
 [Capture a receipt and reproduce a visual regression](docs/testing/visual-checks.md) with an approved local browser. Compare a pinned reference, inspect changed pixels and check for six common image, layout and labeling problems. Images stay in the run directory. Ask your existing assistant to draft page checks with `brewqa_draft`, or use `brewqa draft` for an offline starting point.
