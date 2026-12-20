@@ -1,9 +1,22 @@
+/**
+ * The commit check looks at Go formatting. The full verification also tests and builds the
+ * engine, then exercises discovery, plan review and assistant connections.
+ *
+ * @see https://go.dev/doc/
+ * @see https://nodejs.org/api/
+ */
+
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
+/** Recognize the formatting-only mode used before a commit. */
 const staged = process.argv[2] === '--format';
+/**
+ * Use the selected file paths for a commit or collect all Go source files for full
+ * verification.
+ */
 const files = staged
   ? process.argv.slice(3)
   : readdirSync('engine', { recursive: true })
@@ -18,6 +31,10 @@ for (const file of files) {
 
 if (!staged) {
   if (process.env.GITHUB_ACTIONS === 'true') process.env.BREWQA_TEST_BROWSER = 'chrome';
+  /**
+   * Run Go commands inside the engine module and pass errors back to the caller. For example, a
+   * failed test stops the build.
+   */
   const go = (...args) => execFileSync('go', args, { cwd: 'engine', stdio: 'inherit' });
   go('vet', './...');
   // Both the CLI and browser packages launch Chromium. Avoid simultaneous

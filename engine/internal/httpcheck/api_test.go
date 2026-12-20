@@ -1,5 +1,8 @@
 package httpcheck
 
+// These tests use a temporary local server with known answers so a failure points to the
+// comparison or the session rules.
+
 import (
 	"context"
 	"crypto/rand"
@@ -14,6 +17,8 @@ import (
 	"time"
 )
 
+// TestAPIResponseChecks tries replies with the right status but a wrong type, duplicate field
+// or oversized body. Each must report the specific problem.
 func TestAPIResponseChecks(t *testing.T) {
 	var followed atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -88,6 +93,8 @@ func TestAPIResponseChecks(t *testing.T) {
 	}
 }
 
+// TestSessionIsolation checks that a sign-in cookie follows only linked requests. Even the next
+// anonymous call to the same server must arrive without it.
 func TestSessionIsolation(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

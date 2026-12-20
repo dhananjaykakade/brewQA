@@ -1,5 +1,8 @@
 package main
 
+// Exercise screenshot permissions and compare a deliberately changed receipt with the
+// reference.
+
 import (
 	"bytes"
 	"encoding/json"
@@ -15,6 +18,8 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/visual"
 )
 
+// TestDraftAndCaptureApproval checks that a draft stays offline and a screenshot requires both
+// capture permission and saving. Neither option is enough alone.
 func TestDraftAndCaptureApproval(t *testing.T) {
 	dir := t.TempDir()
 	for name, data := range map[string]string{"package.json": `{"dependencies":{"vite":"1"}}`, "index.html": "<title>private-input</title>"} {
@@ -49,6 +54,8 @@ func TestDraftAndCaptureApproval(t *testing.T) {
 	}
 }
 
+// TestLiveVisualRegression uses a real browser to catch a changed color and page issues. A
+// clean reference gives a known starting point for the comparison.
 func TestLiveVisualRegression(t *testing.T) {
 	name := os.Getenv("BREWQA_TEST_BROWSER")
 	if name == "" {
@@ -81,6 +88,7 @@ func TestLiveVisualRegression(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc.Target = srv.URL
+	// Save the current picture rules and preview them again to obtain the matching approval.
 	prepare := func() []string {
 		t.Helper()
 		data, err := json.Marshal(doc)

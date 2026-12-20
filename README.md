@@ -6,6 +6,8 @@ BrewQA is a local-first testing toolkit in development. An AI assistant can prop
 
 **Current stage** The native CLI inspects web projects and workspace packages and runs reviewed Espresso HTTP plans against one loopback test server. A plan can check up to 16 routes in dependency order. [Americano application plans](docs/testing/app-checks.md) verify Node builds, start local apps, test cookie login and logout, and check protected JSON APIs. The [Next.js site](apps/web/README.md) includes a replayable greeting test, CLI documentation and a local report viewer. The [Chromium runner](engine/README.md#test-a-chromium-interaction) can fill fields, follow reviewed links, select options and verify text and control state. The [local MCP server](docs/integrations/mcp.md) shares the same test engine. [Private native builds and an npm launcher](packages/npm/README.md) are available for local testing. Nothing has been published.
 
+**New to testing?** [Follow one check from start to finish](docs/code-guide.md). See why a greeting fails, how to check a changing form and which files explain each result. The [source guide](docs/engineering/third-party-sources.md) lists the libraries, design elements and development tools used by BrewQA.
+
 ## Add a check to a JavaScript project
 
 Build the private [`@brewqa/test` dev dependency](packages/npm/TESTING.md) with `pnpm package:native`. Install the resulting `brewqa-test-0.1.0-dev.tgz` from disk. You can use Node's test runner, Vitest or Jest. A test against a site you already run locally can be as small as this.
@@ -24,6 +26,10 @@ Use `expectPlan` to check a reviewed plan and `expectRetest` to repeat selected 
 ## Check a form
 
 [Try the field inventory](docs/testing/form-discovery.md) on a local example. Add `--forms` to an approved browser audit to list visible controls, required fields and missing labels without printing their values. See the [real-project checks](projects/README.md) for repeatable Get Invoice, Evolve AI and private form examples.
+
+[Try a changing form](docs/testing/form-journeys.md) with the coffee tasting example. Ask for invented answers with `--suggest`, choose a delivery method and check what happens when the visitor goes Back. Rehearsing the local Submit event requires separate permission.
+
+Check [validation and business rules](docs/testing/business-rules.md) with a group of 4, a rejected group of 3 and both size limits. The local report explains what you expected and what the app showed without recording the answers.
 
 ## Check a page visually
 

@@ -1,5 +1,8 @@
 package lifecycle
 
+// This test uses a temporary Node script that deliberately keeps running, allowing cleanup and
+// timeout behavior to be checked safely.
+
 import (
 	"context"
 	"crypto/sha256"
@@ -11,6 +14,8 @@ import (
 	"time"
 )
 
+// TestBoundedProcess changes the file after preparation and verifies the original program still
+// times out. It also checks that cancellation leaves no tracked app.
 func TestBoundedProcess(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {

@@ -1,6 +1,17 @@
+/**
+ * This sample build turns a small coffee menu into a file the local server can import. It
+ * writes only to the sample app’s .brewqa folder. Editing this file changes the fingerprint in
+ * the 1.3 example.
+ *
+ * @see https://nodejs.org/api/
+ */
+
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
-// Compile a data file into the module the app loads in production.
+/**
+ * Read the blend names and require a nonempty list of short lowercase words. For example, decaf
+ * passes and an empty name stops the build.
+ */
 const { blends } = JSON.parse(await readFile('menu.json', 'utf8'));
 if (
   !Array.isArray(blends) ||

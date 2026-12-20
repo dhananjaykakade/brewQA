@@ -1,5 +1,9 @@
 package mcp
 
+// These tools let an assistant propose checks, request an already approved run and follow its
+// progress. A job ID is a receipt for that conversation.
+// See https://modelcontextprotocol.io/specification/2025-06-18
+
 import (
 	"context"
 	"crypto/rand"
@@ -17,18 +21,26 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
+// tool describes one named operation and the information it accepts. For example, a status
+// request needs a job ID.
 type tool struct {
 	name, help         string
 	required, optional []string
 }
 
 var (
-	runFields        = []string{"file", "target", "approve", "profile"}
-	executionOptions = []string{"save", "browser", "build", "start", "auth", "write", "screenshots"}
-	jobField         = []string{"jobId"}
-	idPattern        = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	taskPattern      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
-	tools            = []tool{
+	// runFields lists the basic details needed to request an approved plan.
+	runFields = []string{"file", "target", "approve", "profile"}
+	// executionOptions lists extra choices, such as saving results, that need permission.
+	executionOptions = []string{"save", "browser", "build", "start", "auth", "write", "screenshots", "submit"}
+	// jobField identifies a session job when requesting progress or cancellation.
+	jobField = []string{"jobId"}
+	// idPattern recognizes a saved run or job by its 32 hexadecimal characters.
+	idPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	// taskPattern limits retest selections to short task names.
+	taskPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+	// tools describes the operations available to the connected assistant.
+	tools = []tool{
 		{"brewqa_doctor", "Inspect local capabilities and whether this session permits execution.", nil, nil},
 		{"brewqa_discover", "List untested route candidates, packages and coverage gaps in the pinned root.", nil, nil},
 		{"brewqa_draft", "Turn the user’s goal into proposed checks for exact static pages from brewqa_discover. Supply grounded expected statuses, test IDs and assertions. Propose audit or capture only when requested. Returns a validated plan without file writes, network or execution.", []string{"target", "checks"}, []string{"package"}},
@@ -42,21 +54,26 @@ var (
 	}
 )
 
+// proposalSchema describes which details belong in a suggested page check, such as the path and
+// expected response status.
 func proposalSchema() object {
 	path := object{"type": "string", "minLength": 1, "maxLength": 2048}
 	step := object{"type": "object", "additionalProperties": false, "required": []string{"action", "testId"}, "properties": object{
-		"action": object{"type": "string", "enum": []string{"click", "fill", "follow", "select", "expectText", "expectValue", "expectVisible", "expectChecked"}},
+		"action": object{"type": "string", "enum": []string{"click", "fill", "follow", "select", "expectText", "expectValue", "expectVisible", "expectChecked", "expectHidden", "expectRequired", "expectValidity", "toggle", "submit"}},
 		"testId": object{"type": "string", "pattern": taskPattern.String()}, "value": path,
 	}}
 	page := object{"type": "object", "additionalProperties": false, "required": []string{"path", "status"}, "properties": object{
 		"path": path, "status": object{"type": "integer", "minimum": 200, "maximum": 599, "description": "Expected non-redirect response. Browser checks require 200."},
-		"steps":  object{"type": "array", "minItems": 1, "maxItems": 12, "items": step, "description": "End with an assertion. Use synthetic literals only."},
+		"steps":  object{"type": "array", "minItems": 1, "maxItems": 12, "items": step, "description": "End with an assertion. Use synthetic literals only. Form actions require audit on every task. Submit rehearses only the local event and needs separate approval."},
 		"assets": object{"type": "array", "minItems": 1, "maxItems": 16, "items": path},
 		"audit":  object{"type": "boolean", "const": true}, "capture": object{"type": "boolean", "const": true},
+		"ruleCase": object{"type": "string", "enum": []string{"valid", "invalid", "boundary"}, "description": "Use the owner's examples only. Label and audit every task. End with expectValidity, expectText or expectValue. For example, test the minimum group size."},
 	}}
 	return object{"type": "array", "minItems": 1, "maxItems": 16, "items": page}
 }
 
+// catalog builds the tool list shown to a connected assistant, including which inputs are
+// required.
 func catalog() []object {
 	list := make([]object, 0, len(tools))
 	for _, t := range tools {
@@ -76,6 +93,8 @@ func catalog() []object {
 				schema = object{"type": "string", "pattern": hashPattern.String(), "description": "SHA-256 reviewed and pinned by the operator"}
 			case "build", "start", "auth", "write", "screenshots":
 				schema = object{"type": "boolean", "description": "Opt in to a separately granted " + key + " action."}
+			case "submit":
+				schema = object{"type": "boolean", "description": "Request an explicitly granted local submit event on the approved form. No form data is sent."}
 			case "save":
 				schema = object{"type": "boolean", "description": "Opt in to local reports. Defaults to false."}
 			case "profile":
@@ -98,6 +117,8 @@ func catalog() []object {
 	return list
 }
 
+// request collects the validated details for one call. A saved run ID identifies earlier
+// evidence while a job ID identifies current work.
 type request struct {
 	plan.Request
 	jobID     string
@@ -105,6 +126,8 @@ type request struct {
 	proposals []plan.Proposal
 }
 
+// arguments checks the submitted fields against the selected tool. An unexpected or incorrectly
+// typed field invalidates the request.
 func arguments(name string, values fields) (request, bool) {
 	var req request
 	idx := slices.IndexFunc(tools, func(t tool) bool { return t.name == name })
@@ -149,11 +172,11 @@ func arguments(name string, values fields) (request, bool) {
 				return req, false
 			}
 			req.Approved = x
-		case "save", "build", "start", "auth", "write", "screenshots":
+		case "save", "build", "start", "auth", "write", "screenshots", "submit":
 			if string(v) != "false" && string(v) != "true" {
 				return req, false
 			}
-			dest := map[string]*bool{"save": &req.Save, "build": &req.Build, "start": &req.Start, "auth": &req.Auth, "write": &req.Write, "screenshots": &req.Screenshots}
+			dest := map[string]*bool{"save": &req.Save, "build": &req.Build, "start": &req.Start, "auth": &req.Auth, "write": &req.Write, "screenshots": &req.Screenshots, "submit": &req.Submit}
 			*dest[k] = string(v) == "true"
 		case "profile":
 			if x != "espresso" && x != "americano" {
@@ -190,10 +213,12 @@ func arguments(name string, values fields) (request, bool) {
 	return req, true
 }
 
+// call matches each request to the permissions set by the person who opened the session. A
+// different target blocks execution.
 func (s *server) call(ctx context.Context, name string, r request) (any, error) {
 	switch name {
 	case "brewqa_doctor":
-		return object{"capabilities": doctor.Check(), "executionEnabled": s.approved != "", "saveEnabled": s.allowSave, "browserGrant": s.browser, "buildEnabled": s.grants.Build, "startEnabled": s.grants.Start, "authEnabled": s.grants.Auth, "writeEnabled": s.grants.Write, "screenshotsEnabled": s.grants.Screenshots}, nil
+		return object{"capabilities": doctor.Check(), "executionEnabled": s.approved != "", "saveEnabled": s.allowSave, "browserGrant": s.browser, "buildEnabled": s.grants.Build, "startEnabled": s.grants.Start, "authEnabled": s.grants.Auth, "writeEnabled": s.grants.Write, "screenshotsEnabled": s.grants.Screenshots, "submitEnabled": s.grants.Submit}, nil
 	case "brewqa_discover":
 		limited, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
@@ -223,6 +248,8 @@ func (s *server) call(ctx context.Context, name string, r request) (any, error) 
 	return nil, errors.New("JOB_UNKNOWN")
 }
 
+// job tracks one run while the assistant continues to ask questions. Progress is a count until
+// the final report is ready.
 // A single worker may run at once. The event loop owns the job list.
 // The worker publishes the final immutable report by closing done.
 type job struct {
@@ -234,6 +261,8 @@ type job struct {
 	err       error
 }
 
+// finished checks for the completion signal without making a status request wait for a slow
+// test.
 func (j *job) finished() bool {
 	select {
 	case <-j.done:
@@ -242,6 +271,9 @@ func (j *job) finished() bool {
 		return false
 	}
 }
+
+// start assigns an ID and starts one worker. A second run is refused while that worker is still
+// active.
 func (s *server) start(parent context.Context, r plan.Request) (object, error) {
 	if n := len(s.jobs); n > 0 && !s.jobs[n-1].finished() {
 		return nil, errors.New("RUN_BUSY")
@@ -263,12 +295,18 @@ func (s *server) start(parent context.Context, r plan.Request) (object, error) {
 	}()
 	return object{"jobId": j.id, "state": "started"}, nil
 }
+
+// stop cancels outstanding work and waits for cleanup before the connection releases the
+// project folder.
 func (s *server) stop() {
 	for _, j := range s.jobs {
 		j.cancel()
 		<-j.done
 	}
 }
+
+// query returns progress or the finished report. Asking only for issues leaves out passed
+// checks and keeps blocked ones.
 func (j *job) query(name string) (any, error) {
 	if !j.finished() {
 		if name == "brewqa_cancel" {

@@ -1,5 +1,7 @@
 package main
 
+// Drafting gives a reviewer something concrete to inspect before any network request.
+
 import (
 	"context"
 	"flag"
@@ -9,6 +11,8 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
+// draftCommand turns selected project pages into a proposal. For example, a request for the
+// menu can include a page audit without opening the menu or creating a report.
 func draftCommand(ctx context.Context, args []string, jsonMode *bool) output {
 	out := output{Version: version, Command: "draft"}
 	flags := flag.NewFlagSet("draft", flag.ContinueOnError)

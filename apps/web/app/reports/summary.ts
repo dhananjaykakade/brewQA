@@ -1,12 +1,32 @@
+/**
+ * The viewer checks a local file before showing any results. A checksum can catch a damaged
+ * copy. It cannot tell you who created the report.
+ *
+ * @see https://github.com/colinhacks/zod
+ * @see https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API
+ */
+
 import { z } from 'zod';
 
+/**
+ * Reject empty or oversized summaries before reading the contents. The upper limit is 64 KiB.
+ */
 export const maxBytes = 64 * 1024;
+/** Allow short plan and task names that can be displayed as plain text, such as home-200. */
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/);
+/** Recognize a 64-character SHA-256 fingerprint for a report, plan or screenshot. */
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
+/** Recognize the shorter identifier that links a saved run to its retest. */
 const runId = z.string().regex(/^[a-f0-9]{32}$/);
+/** Bound the size of a checklist to between one and sixteen tasks. */
 const count = z.int().min(1).max(16);
+/** Number browser steps from one, with at most twelve in a task. */
 const step = z.int().min(1).max(12);
 
+/**
+ * Pair a known audit problem with its count. For example, three unnamed buttons can appear as
+ * one finding.
+ */
 const issue = z.strictObject({
   code: z.enum([
     'DUPLICATE_ID',
@@ -18,6 +38,10 @@ const issue = z.strictObject({
   ]),
   count: z.int().min(1).max(5000),
 });
+/**
+ * Keep image evidence consistent. If pixels changed, the report must also identify the
+ * difference map.
+ */
 const visual = z
   .strictObject({
     sha256: digest,
@@ -31,87 +55,176 @@ const visual = z
       !!row.diffSha256 === !!row.changedPixels,
   );
 
+/**
+ * Only known error categories can leave a tested page. A control may be above
+ * its maximum without sharing either the entered number or the limit.
+ * @see https://developer.mozilla.org/en-US/docs/Web/API/ValidityState
+ */
+const fieldErrors = [
+  'valueMissing',
+  'typeMismatch',
+  'patternMismatch',
+  'tooShort',
+  'tooLong',
+  'rangeUnderflow',
+  'rangeOverflow',
+  'stepMismatch',
+  'badInput',
+  'customError',
+] as const;
+
+/** A rule contains no selector, proposed answer, page message or other free text. */
+const rule = z.strictObject({
+  case: z.enum(['valid', 'invalid', 'boundary']),
+  expected: z.enum(['valid', 'invalid', ...fieldErrors, 'approvedText', 'approvedValue']),
+  observed: z.enum([
+    'notChecked',
+    'valid',
+    ...fieldErrors,
+    'ariaInvalid',
+    'approvedText',
+    'approvedValue',
+    'differentText',
+    'differentValue',
+  ]),
+});
+
 // Field order matches engine/internal/evidence. Re-encoding below rejects
 // duplicate keys and alternate encodings, just like the CLI's summary reader.
-const task = z
-  .strictObject({
-    id,
-    required: z.boolean(),
-    kind: z.enum(['build', 'start', 'api', 'login', 'logout', 'browser']).optional(),
-    browser: z.enum(['chrome', 'chromium', 'edge']).optional(),
-    steps: step.optional(),
-    failedStep: step.optional(),
-    audit: z.literal(true).optional(),
-    capture: z.literal(true).optional(),
-    issues: z.array(issue).min(1).max(6).optional(),
-    visual: visual.optional(),
-    outcome: z.enum(['PASS', 'FAIL', 'BLOCKED', 'ERROR']),
-    code: z
-      .string()
-      .regex(/^[A-Z][A-Z0-9_]{0,63}$/)
-      .optional(),
-    expectedStatus: z.int().min(200).max(599).optional(),
-    actualStatus: z.int().min(100).max(999).optional(),
-    exitCode: z.int().nonnegative().optional(),
-    durationMs: z.int().nonnegative(),
-  })
-  .refine((row) => {
-    if ((row.audit || row.capture || row.visual || row.issues) && row.kind !== 'browser')
-      return false;
-    if (
-      row.issues &&
-      (!row.audit ||
-        row.outcome === 'PASS' ||
-        new Set(row.issues.map((i) => i.code)).size !== row.issues.length)
-    )
-      return false;
-    if (row.visual && (!row.capture || !['PASS', 'FAIL'].includes(row.outcome))) return false;
-    if (row.capture && row.outcome === 'PASS' && !row.visual) return false;
-    const mismatch = (row.visual?.changedPixels ?? 0) > (row.visual?.maxChangedPixels ?? 0);
-    if (mismatch && row.outcome !== 'FAIL') return false;
-    if (row.code === 'DOM_ISSUES' && (!row.issues || row.outcome !== 'FAIL')) return false;
-    if (row.code === 'VISUAL_MISMATCH' && !mismatch) return false;
-    if (row.kind === 'build') {
-      if (
-        !row.required ||
-        row.browser ||
-        row.steps ||
-        row.failedStep ||
-        row.expectedStatus ||
-        row.actualStatus
-      )
-        return false;
-      if (row.outcome === 'PASS') return row.exitCode === 0 && !row.code;
-      if (row.outcome === 'FAIL') return !!row.exitCode && row.code === 'BUILD_FAILED';
-      return !!row.code;
-    }
-    if (!row.expectedStatus || row.exitCode !== undefined) return false;
-    if (row.kind && (row.kind === 'browser') !== !!row.browser) return false;
-    if (row.kind === 'start' && (!row.required || row.expectedStatus !== 200)) return false;
-    if (
-      (row.kind === 'login' || row.kind === 'logout') &&
-      (!row.required || row.expectedStatus >= 300)
-    )
-      return false;
-    if (row.kind === 'api' && row.expectedStatus >= 300 && row.expectedStatus < 400) return false;
-    if (
-      row.browser
-        ? (!row.steps && !row.audit && !row.capture) || row.expectedStatus !== 200
-        : row.steps
-    )
-      return false;
-    if (row.failedStep && (!row.steps || row.failedStep > row.steps)) return false;
-    if (row.outcome === 'PASS')
-      return row.expectedStatus === row.actualStatus && !row.code && !row.failedStep;
-    if (
-      row.code === 'STATUS_MISMATCH' &&
-      (!row.actualStatus || row.actualStatus === row.expectedStatus)
-    )
-      return false;
-    return !!row.code;
-  });
+/**
+ * Check the fields in a single result together. A build has a process exit code while a page
+ * request has an HTTP status.
+ */
+const taskFields = z.strictObject({
+  id,
+  required: z.boolean(),
+  kind: z.enum(['build', 'start', 'api', 'login', 'logout', 'browser']).optional(),
+  browser: z.enum(['chrome', 'chromium', 'edge']).optional(),
+  steps: step.optional(),
+  failedStep: step.optional(),
+  audit: z.literal(true).optional(),
+  capture: z.literal(true).optional(),
+  issues: z.array(issue).min(1).max(6).optional(),
+  visual: visual.optional(),
+  rule: rule.optional(),
+  outcome: z.enum(['PASS', 'FAIL', 'BLOCKED', 'ERROR']),
+  code: z
+    .string()
+    .regex(/^[A-Z][A-Z0-9_]{0,63}$/)
+    .optional(),
+  expectedStatus: z.int().min(200).max(599).optional(),
+  actualStatus: z.int().min(100).max(999).optional(),
+  exitCode: z.int().nonnegative().optional(),
+  durationMs: z.int().nonnegative(),
+});
 
+/**
+ * A correct rejection can be a pass. For instance, an app marking a one-letter
+ * name invalid satisfies a general error check. A missing control proves nothing.
+ */
+function consistentRule(row: z.infer<typeof taskFields>) {
+  if (!row.rule) return true;
+  if (row.kind !== 'browser' || !row.audit || row.capture || !row.steps) return false;
+  const { case: kind, expected, observed } = row.rule;
+  const text = expected === 'approvedText';
+  const value = expected === 'approvedValue';
+  if (
+    !text &&
+    !value &&
+    ((kind === 'valid' && expected !== 'valid') || (kind === 'invalid' && expected === 'valid'))
+  )
+    return false;
+  if (observed === 'notChecked')
+    return (
+      row.outcome !== 'PASS' &&
+      !(
+        row.failedStep === row.steps &&
+        ['TEXT_MISMATCH', 'INPUT_MISMATCH', 'VALIDITY_MISMATCH'].includes(row.code ?? '')
+      )
+    );
+  if (
+    row.actualStatus !== 200 ||
+    text !== (observed === 'approvedText' || observed === 'differentText') ||
+    value !== (observed === 'approvedValue' || observed === 'differentValue')
+  )
+    return false;
+  const matches = observed === expected || (expected === 'invalid' && observed !== 'valid');
+  // A late page error can fail the visit even when the comparison matched.
+  if (matches)
+    return (
+      !row.failedStep &&
+      (row.outcome !== 'FAIL' ||
+        ['DOM_ISSUES', 'PAGE_EXCEPTION', 'CONSOLE_ERROR', 'ASSET_UNAVAILABLE'].includes(
+          row.code ?? '',
+        ))
+    );
+  const code = text ? 'TEXT_MISMATCH' : value ? 'INPUT_MISMATCH' : 'VALIDITY_MISMATCH';
+  return row.failedStep === row.steps && row.outcome === 'FAIL' && row.code === code;
+}
+
+/** Check the relationship between result fields before displaying a verdict. */
+const task = taskFields.refine(consistentRule).refine((row) => {
+  if ((row.audit || row.capture || row.visual || row.issues) && row.kind !== 'browser')
+    return false;
+  if (
+    row.issues &&
+    (!row.audit ||
+      row.outcome === 'PASS' ||
+      new Set(row.issues.map((i) => i.code)).size !== row.issues.length)
+  )
+    return false;
+  if (row.visual && (!row.capture || !['PASS', 'FAIL'].includes(row.outcome))) return false;
+  if (row.capture && row.outcome === 'PASS' && !row.visual) return false;
+  const mismatch = (row.visual?.changedPixels ?? 0) > (row.visual?.maxChangedPixels ?? 0);
+  if (mismatch && row.outcome !== 'FAIL') return false;
+  if (row.code === 'DOM_ISSUES' && (!row.issues || row.outcome !== 'FAIL')) return false;
+  if (row.code === 'VISUAL_MISMATCH' && !mismatch) return false;
+  if (row.kind === 'build') {
+    if (
+      !row.required ||
+      row.browser ||
+      row.steps ||
+      row.failedStep ||
+      row.expectedStatus ||
+      row.actualStatus
+    )
+      return false;
+    if (row.outcome === 'PASS') return row.exitCode === 0 && !row.code;
+    if (row.outcome === 'FAIL') return !!row.exitCode && row.code === 'BUILD_FAILED';
+    return !!row.code;
+  }
+  if (!row.expectedStatus || row.exitCode !== undefined) return false;
+  if (row.kind && (row.kind === 'browser') !== !!row.browser) return false;
+  if (row.kind === 'start' && (!row.required || row.expectedStatus !== 200)) return false;
+  if (
+    (row.kind === 'login' || row.kind === 'logout') &&
+    (!row.required || row.expectedStatus >= 300)
+  )
+    return false;
+  if (row.kind === 'api' && row.expectedStatus >= 300 && row.expectedStatus < 400) return false;
+  if (
+    row.browser
+      ? (!row.steps && !row.audit && !row.capture) || row.expectedStatus !== 200
+      : row.steps
+  )
+    return false;
+  if (row.failedStep && (!row.steps || row.failedStep > row.steps)) return false;
+  if (row.outcome === 'PASS')
+    return row.expectedStatus === row.actualStatus && !row.code && !row.failedStep;
+  if (
+    row.code === 'STATUS_MISMATCH' &&
+    (!row.actualStatus || row.actualStatus === row.expectedStatus)
+  )
+    return false;
+  return !!row.code;
+});
+
+/** Give the viewer the shape of a task after those checks succeed. */
 type Task = z.infer<typeof task>;
+/**
+ * Recompute the decision from individual results so a failed required task cannot be shown as
+ * an overall pass.
+ */
 function outcome(rows: Task[]) {
   if (rows.some((row) => row.required && row.outcome === 'FAIL')) return 'NOT READY';
   if (
@@ -127,6 +240,10 @@ function outcome(rows: Task[]) {
     return 'REVIEW';
   return 'PASSED CHECKED SCOPE';
 }
+/**
+ * Check that task names, counts, browser choices and retest details agree. A repeated task name
+ * is a problem.
+ */
 const report = z
   .strictObject({
     runId,
@@ -141,6 +258,11 @@ const report = z
   .refine((data) => {
     const ids = new Set(data.results.map((row) => row.id));
     const browser = data.results[0]?.browser;
+    if (
+      data.results.some((row) => row.rule) &&
+      (data.totalTasks > 4 || data.results.some((row) => !row.rule))
+    )
+      return false;
     if (
       ids.size !== data.results.length ||
       ids.size > data.totalTasks ||
@@ -169,6 +291,7 @@ const report = z
     );
   });
 
+/** Check the file version, timing and report together. A run cannot finish before it starts. */
 const summary = z
   .strictObject({
     schemaVersion: z.literal(1),
@@ -180,8 +303,13 @@ const summary = z
   })
   .refine((data) => Date.parse(data.finishedAt) >= Date.parse(data.startedAt));
 
+/** Describe the complete verified file used by the display components. */
 export type Summary = z.infer<typeof summary>;
 
+/**
+ * Read and validate the original bytes locally. Reformatting the JSON can change the encoding,
+ * so use the file saved by BrewQA.
+ */
 export async function readSummary(file: Blob): Promise<Summary> {
   if (!file.size || file.size > maxBytes) throw new Error('size');
   const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
@@ -204,6 +332,10 @@ export async function readSummary(file: Blob): Promise<Summary> {
 
 // Only user-selected PNG bytes matching both the report and capture geometry
 // can become a local object URL. Never dereference a path from a report.
+/**
+ * Check the selected image's size, PNG header, 1280 by 900 dimensions and fingerprint before
+ * passing it to the viewer.
+ */
 export async function readScreenshot(file: Blob, expected: string): Promise<Blob> {
   if (file.size < 33 || file.size > 5 * 1024 * 1024 || !digest.safeParse(expected).success)
     throw new Error('size');

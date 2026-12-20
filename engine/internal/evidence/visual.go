@@ -1,5 +1,8 @@
 package evidence
 
+// A comparison needs the exact approved image from an earlier passing task. A similar-looking
+// image from another run is not sufficient.
+
 import (
 	"errors"
 	"image"
@@ -9,8 +12,12 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/visual"
 )
 
+// errBaseline means the selected reference could not be trusted. The reviewer should check the
+// earlier run and image fingerprint.
 var errBaseline = errors.New("BASELINE_INVALID")
 
+// Baseline matches the earlier plan, task, browser and file fingerprint before decoding the
+// image. A failed task cannot establish the reference.
 // Baselines are immutable inputs identified by run, task and exact PNG digest.
 // No caller can provide a local image path. Only an earlier passing task is eligible.
 func Baseline(root *os.Root, planID, taskID, browser string, s visual.Spec) (*image.RGBA, error) {
@@ -49,6 +56,8 @@ func Baseline(root *os.Root, planID, taskID, browser string, s visual.Spec) (*im
 	return img, nil
 }
 
+// readPNG reads an image file with a strict size limit. Linked files cannot be used in place of
+// a saved screenshot.
 func readPNG(dir *os.Root, name string) ([]byte, error) {
 	info, err := dir.Lstat(name)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > visual.MaxBytes {
@@ -69,6 +78,8 @@ func readPNG(dir *os.Root, name string) ([]byte, error) {
 	return data, nil
 }
 
+// Images saves the current screenshot and any difference image under names derived from their
+// contents. A capture without a comparison needs only one file.
 func (w *Writer) Images(shot, diff []byte) error {
 	if w == nil || len(shot) == 0 || len(shot) > visual.MaxBytes || len(diff) > visual.MaxBytes {
 		return ErrWrite

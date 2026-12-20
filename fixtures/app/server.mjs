@@ -1,16 +1,41 @@
+/**
+ * This local menu service demonstrates a complete sign-in and sign-out check. Moving decaf to
+ * the top changes the in-memory menu until the sample stops. Editing this file changes the
+ * fingerprint in the 1.3 example.
+ *
+ * @see https://nodejs.org/api/
+ */
+
 import { createHash, randomBytes } from 'node:crypto';
 import blends from './.brewqa/menu.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
+/**
+ * Use only the loopback address and port chosen for this run. Refuse a public listening
+ * address.
+ */
 const { HOST, PORT } = process.env;
 if (!['127.0.0.1', '::1'].includes(HOST) || !Number.isInteger(Number(PORT)) || Number(PORT) < 1)
   throw new Error('Loopback required');
 if (process.env.BREWQA_TEST_USER || process.env.BREWQA_TEST_PASSWORD || process.env.NODE_OPTIONS)
   throw new Error('Unexpected environment');
+/**
+ * Read the fingerprint written by identity.mjs. The server refuses to start with the original
+ * test credentials in its environment.
+ */
 const identity = await readFile('.brewqa/identity', 'utf8');
+/**
+ * Hold one temporary session ID. Signing out discards it so the next menu request must sign in
+ * again.
+ */
 let sid;
+/**
+ * Answer readiness, sign-in, menu and sign-out requests. For example, an anonymous GET /menu
+ * returns 401.
+ */
 const server = createServer(async (req, res) => {
+  /** Send the requested status and JSON body with a known header so the plan can verify both. */
   function reply(status, body) {
     res.writeHead(status, {
       'Content-Type': 'application/json; charset=utf-8',

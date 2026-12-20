@@ -1,5 +1,8 @@
 package plan
 
+// The test project has a known set of pages. These examples distinguish safe suggestions from
+// changes that require fresh review.
+
 import (
 	"encoding/json"
 	"os"
@@ -9,6 +12,8 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/visual"
 )
 
+// TestProposals checks the proposal format and rejects made-up routes, unknown packages and
+// public targets.
 func TestProposals(t *testing.T) {
 	for _, raw := range []string{
 		`[{"path":"/","path":"/","status":200}]`,
@@ -58,12 +63,41 @@ func TestProposals(t *testing.T) {
 		t.Fatal("invented route")
 	}
 	opts.Checks[0].Path = "/"
+	// A proposed requirement belongs in a form visit. A host cannot add the audit itself.
+	form, ok := Proposals([]byte(`[{"path":"/","status":200,"steps":[{"action":"expectRequired","testId":"email","value":"true"}]}]`))
+	if !ok {
+		t.Fatal("invalid form proposal")
+	}
+	opts.Checks = form
+	if _, err := Draft(t.Context(), root, opts); err == nil {
+		t.Fatal("missing audit accepted")
+	}
+	opts.Checks[0].Audit = true
+	if draft, err := Draft(t.Context(), root, opts); err != nil || draft.Plan.SchemaVersion != "1.5" || !draft.Plan.Tasks[0].Audit {
+		t.Fatal("wrong form proposal", err)
+	}
+	rules, ok := Proposals([]byte(`[{"path":"/","status":200,"audit":true,"ruleCase":"boundary","steps":[{"action":"expectText","testId":"total","value":"USD 0.00"}]},
+	{"path":"/","status":200,"audit":true,"ruleCase":"invalid","steps":[{"action":"expectValidity","testId":"discount","value":"invalid"}]}]`))
+	if !ok {
+		t.Fatal("rejected rule proposal")
+	}
+	opts.Checks = rules
+	if draft, err := Draft(t.Context(), root, opts); err != nil || draft.Plan.SchemaVersion != "1.6" || draft.Plan.Tasks[0].RuleCase != "boundary" {
+		t.Fatal("lost case or changed version", err)
+	}
+	opts.Checks[1].RuleCase = ""
+	if _, err := Draft(t.Context(), root, opts); err == nil {
+		t.Fatal("unlabelled task accepted")
+	}
+	opts.Checks = form
 	opts.Target = "http://example.invalid:1234"
 	if _, err := Draft(t.Context(), root, opts); err == nil {
 		t.Fatal("public target accepted")
 	}
 }
 
+// TestVisualScope proves that only supported plan versions can request images. Changing the
+// pixel allowance from one to two must change the approval fingerprint.
 func TestVisualScope(t *testing.T) {
 	raw, err := os.ReadFile("../../../packages/contracts/examples/americano-visual.v1.4.json")
 	if err != nil {

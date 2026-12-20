@@ -1,5 +1,8 @@
 package visual
 
+// The picture in this test is made in memory, so the exact number of changes is known without
+// using a real customer screenshot.
+
 import (
 	"bytes"
 	"context"
@@ -11,6 +14,8 @@ import (
 	"testing"
 )
 
+// TestPixelOracle changes zero, one and then two pixels with a limit of one. Only the final
+// case should fail the comparison.
 func TestPixelOracle(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, Width, Height))
 	draw.Draw(img, img.Bounds(), image.White, image.Point{}, draw.Src)

@@ -1,5 +1,9 @@
 package browser
 
+// The browser asks BrewQA for each page and image. BrewQA checks the destination before
+// supplying any bytes, including during navigation.
+// See https://chromedevtools.github.io/devtools-protocol/
+
 import (
 	"encoding/base64"
 	"encoding/json"
@@ -12,11 +16,16 @@ import (
 )
 
 const (
+	// maxResource caps a single file, such as a script, at two mebibytes.
 	maxResource = 2 << 20
-	maxPage     = 8 << 20
-	pagePolicy  = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts allow-same-origin"
+	// maxPage caps the combined bytes allowed for a page at eight mebibytes.
+	maxPage = 8 << 20
+	// pagePolicy restricts the page itself. For example, a form cannot submit data.
+	pagePolicy = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts allow-same-origin"
 )
 
+// page tracks one document, its approved resources and how much has loaded. An extra image
+// consumes part of the page allowance.
 type page struct {
 	*client
 	target, origin, document, pending, frame string
@@ -24,8 +33,11 @@ type page struct {
 	status, world, requests, bytes           int
 	loaded                                   bool
 	observe                                  bool
+	journey                                  bool
 }
 
+// newPage turns the reviewed file list into exact addresses. Permission for a menu script does
+// not cover a similarly named folder.
 func newPage(c *client, target, route string, assets []string) *page {
 	// Chromium serializes the default HTTP port without :80. Keep the
 	// original reviewed origin (including its port) for the Go transport.
@@ -38,6 +50,8 @@ func newPage(c *client, target, route string, assets []string) *page {
 	return p
 }
 
+// open creates a tab under BrewQA’s control and begins watching requests before opening the
+// page.
 func (p *page) open() error {
 	var target struct{ TargetID string }
 	if err := p.call("Target.createTarget", params{"url": "about:blank"}, &target); err != nil {
@@ -72,6 +86,8 @@ func (p *page) open() error {
 	return p.awaitDocument()
 }
 
+// awaitDocument waits for the expected page to finish loading and creates a separate space for
+// inspections. A partially loaded screen is not ready.
 func (p *page) awaitDocument() error {
 	for !p.loaded || p.pending != "" {
 		if _, err := p.next(); err != nil {
@@ -89,6 +105,8 @@ func (p *page) awaitDocument() error {
 	return nil
 }
 
+// handle responds to browser events. A router may set up history at the same URL, but a new
+// address needs its own approval.
 func (p *page) handle(m message) error {
 	switch m.Method {
 	case "Fetch.requestPaused":
@@ -137,6 +155,8 @@ func (p *page) handle(m message) error {
 	return nil
 }
 
+// request decides whether a requested document, script, stylesheet or image can be served. A
+// redirect stops the check before another address is contacted.
 // Chromium never continues a request on the wire. Fulfill only exact reviewed
 // paths with fresh, credential-free responses from the shared Go transport.
 func (p *page) request(raw json.RawMessage) error {
@@ -205,6 +225,8 @@ func (p *page) request(raw json.RawMessage) error {
 	return p.send("Fetch.fulfillRequest", params{"requestId": req.RequestID, "responseCode": 200, "responseHeaders": headers, "body": base64.StdEncoding.EncodeToString(body)})
 }
 
+// allowedType matches the type of file requested to the type returned. For example, an HTML
+// error page cannot be used as a JavaScript file.
 func allowedType(resource, kind string) bool {
 	switch resource {
 	case "Document":

@@ -1,3 +1,12 @@
+/**
+ * An optional smoke test checks whether a locally installed assistant can find the intended
+ * BrewQA server. A successful process exit alone cannot prove the connection works.
+ *
+ * @see https://code.claude.com/docs/en/mcp
+ * @see https://cursor.com/docs/context/mcp
+ * @see https://geminicli.com/docs/tools/mcp-server/
+ */
+
 // Optional native MCP checks. Never grant trust in a caller-supplied project.
 import { delimiter, dirname, join } from 'node:path';
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -6,6 +15,10 @@ import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 
+/**
+ * Give the client a temporary home and a narrow set of environment settings so the user's usual
+ * configuration stays separate.
+ */
 function environment(home) {
   const paths = [dirname(process.execPath)];
   const env = {
@@ -39,6 +52,10 @@ function environment(home) {
 }
 
 // Both text clients can exit successfully when their MCP server is offline.
+/**
+ * Look for the chosen program and project in the client's status reply. A connected server for
+ * a different folder cannot pass.
+ */
 export function matchesStatus(host, phase, output, bin, root) {
   const args = 'mcp --root ' + root;
   const lines = output.split(/\r?\n/).map((line) => line.trim());
@@ -94,6 +111,10 @@ export function matchesStatus(host, phase, output, bin, root) {
   );
 }
 
+/**
+ * Require exactly the expected tool names. For example, two copies of one tool cannot make up
+ * for a missing retest tool.
+ */
 export function matchesTools(output) {
   const names = Array.from(output.matchAll(/^- (\S+) \(/gm), (match) => match[1]).sort();
   const expected = [
@@ -113,6 +134,10 @@ export function matchesTools(output) {
   );
 }
 
+/**
+ * Prepare temporary settings for the specified client, check its connection and clean up the
+ * test directory.
+ */
 function smoke([host, client, executable, ...extra]) {
   if (!['claude', 'gemini', 'cursor'].includes(host) || !client || !executable || extra.length) {
     throw new Error(
@@ -130,6 +155,10 @@ function smoke([host, client, executable, ...extra]) {
   let stage = 'setup';
   try {
     const env = environment(home);
+    /**
+     * Run a specific client command under a deadline and verify its exit code before examining
+     * its output.
+     */
     function invoke(args, status = 0) {
       const result = spawnSync(
         bundle ? process.execPath : program,

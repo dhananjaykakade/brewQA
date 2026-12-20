@@ -1,3 +1,12 @@
+/**
+ * Run a small rehearsal against a local project. First inspect the proposed actions and their
+ * fingerprint. Only a matching approval can start the browser. For example, the invoice check
+ * compares the line count before and after adding an item.
+ *
+ * @see https://nodejs.org/api/http.html
+ * @see https://nodejs.org/api/child_process.html
+ */
+
 import { check, planFor, prepare } from './snapshots.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
@@ -8,9 +17,21 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 
+/**
+ * Wait for a tool to finish without building a shell command. A folder with spaces remains one
+ * argument.
+ */
 const command = promisify(execFile);
+/**
+ * Keep a stalled tool or an oversized response from tying up the machine. A normal CLI call
+ * gets 45 seconds and at most one megabyte of output.
+ */
 const limits = { encoding: 'utf8', windowsHide: true, timeout: 45000, maxBuffer: 1 << 20 };
 
+/**
+ * Open a temporary server on this computer for just the reviewed pages and optional script. A
+ * request for a different file is denied. Always close the server, even after a failed check.
+ */
 export async function previewServer(suite, run) {
   const pages = new Map([
     [suite.route, suite.page],
@@ -52,9 +73,64 @@ export async function previewServer(suite, run) {
   }
 }
 
+/**
+ * Check every screen, including controls that disappear before the end. For example, a logo
+ * upload needs a question, never a proposed file, even if its section is later closed.
+ */
+function verifyScreens(expected, inventory, examples) {
+  const { changes, fields } = inventory;
+  check(
+    changes?.length === expected.steps.length + 1 &&
+      changes.every(
+        (change, index) =>
+          change.step === index &&
+          change.action === expected.steps[index - 1]?.action &&
+          !change.partial &&
+          change.omitted === 0,
+      ),
+    'INCOMPLETE_HISTORY',
+  );
+  for (const [step, visible, hidden] of expected.checkpoints) {
+    check(changes[step]?.visible === visible && changes[step].hidden === hidden, 'SCREEN_CHANGED');
+  }
+  if (expected.invalid !== undefined)
+    check(fields.filter((f) => f.invalid).length === expected.invalid, 'VALIDATION_CHANGED');
+  const observed = [
+    ...fields,
+    ...changes.flatMap((c) => [...(c.added ?? []), ...(c.changed ?? [])]),
+  ];
+  check(
+    observed.every(
+      (f) =>
+        f.suggestion?.reason &&
+        (!f.sensitive ||
+          (!f.suggestion.value && (f.disabled || f.readOnly || f.suggestion.question))),
+    ),
+    'UNSAFE_GUIDANCE',
+  );
+  if (expected.sensitiveKind)
+    check(
+      observed.some(
+        (f) => f.kind === expected.sensitiveKind && f.sensitive && f.suggestion.question,
+      ),
+      'MISSING_QUESTION',
+    );
+  check(
+    examples.every((value) => fields.some((f) => f.suggestion.value === value)),
+    'MISSING_EXAMPLE',
+  );
+  return changes.length;
+}
+
+/**
+ * Compare the observed results to both sides of the test. If adding an invoice line gives 32
+ * fields, the correct check should pass and a deliberately wrong line count must fail at the
+ * expected step.
+ */
 export function verifyResults(suite, { report, forms }) {
   check(report.results.length === suite.cases.length + 1, 'MISSING_CASE');
   const counts = {};
+  let screens = 0;
   for (const [index, expected] of suite.cases.entries()) {
     const row = report.results[index];
     check(
@@ -76,6 +152,8 @@ export function verifyResults(suite, { report, forms }) {
         'FORM_STRUCTURE_CHANGED',
       );
     counts[row.id] = inventory.fields.length;
+    check(isDeepStrictEqual(row.rule, expected.rule), 'RULE_RESULT_CHANGED');
+    if (suite.guided) screens += verifyScreens(expected, inventory, suite.examples);
   }
   const control = report.results.at(-1);
   check(
@@ -88,6 +166,7 @@ export function verifyResults(suite, { report, forms }) {
   );
   if (suite.negative.steps)
     check(control.failedStep === suite.negative.steps.length, 'WRONG_FAILURE_STEP');
+  check(isDeepStrictEqual(control.rule, suite.negative.rule), 'WRONG_CONTROL_RULE');
   if (control.code === 'DOM_ISSUES') {
     check(
       control.issues?.length === 1 &&
@@ -96,10 +175,21 @@ export function verifyResults(suite, { report, forms }) {
       'WRONG_AUDIT_FAILURE',
     );
   }
-  return { counts, control: control.code };
+  const rules = control.rule ? report.results.map((row) => row.rule) : undefined;
+  return {
+    counts,
+    control: control.code,
+    ...(suite.guided ? { screens } : {}),
+    ...(rules ? { rules } : {}),
+  };
 }
 
-async function runProfile({ dir, suite }, browser) {
+/**
+ * Build BrewQA in a temporary folder and verify that the selected app matches the expected
+ * project. For example, the exam check needs a discoverable error page before a browser can
+ * open it.
+ */
+async function runProfile({ dir, suite }, browser, allowSubmit) {
   const work = mkdtempSync(join(tmpdir(), 'brewqa-project-'));
   try {
     const cli = join(work, process.platform === 'win32' ? 'brewqa.exe' : 'brewqa');
@@ -108,6 +198,10 @@ async function runProfile({ dir, suite }, browser) {
       cwd: fileURLToPath(new URL('../engine/', import.meta.url)),
       timeout: 180000,
     });
+    /**
+     * Run the local checker and read its structured answer. The deliberate failure should
+     * return exit code 1. A startup error is a different outcome.
+     */
     const invoke = async (args, expected = 0) => {
       let result;
       try {
@@ -152,7 +246,8 @@ async function runProfile({ dir, suite }, browser) {
           browser,
           '--approve',
           review.sha256,
-          '--forms',
+          suite.guided ? '--suggest' : '--forms',
+          ...(allowSubmit ? ['--allow-submit'] : []),
         ],
         1,
       );
@@ -163,28 +258,46 @@ async function runProfile({ dir, suite }, browser) {
   }
 }
 
+/**
+ * Read one set of options and show a preview unless permission matches it. Changing the
+ * selected browser after preview requires another review.
+ */
 export async function main(args) {
   const options = Object.fromEntries(
     ['profile', 'root', 'browser', 'source', 'fields', 'required', 'bundle', 'approve'].map(
       (name) => [name, { type: 'string' }],
     ),
   );
+  options['allow-submit'] = { type: 'boolean' };
   const { values, tokens } = parseArgs({ args, options, tokens: true, allowPositionals: false });
   check(Object.keys(values).length === tokens.length, 'DUPLICATE_ARGUMENT');
   const snapshot = prepare(values);
   const { suite, digest } = snapshot;
+  const plan = planFor(suite, 'loopback');
+  const needsSubmit = plan.tasks.some((t) => t.steps?.some((s) => s.action === 'submit'));
   if (values.approve === undefined) {
     console.info('Preview only. Review the local files and checks before using --approve.');
     console.info(values.profile, values.browser, 'on an ephemeral loopback origin');
-    console.info(JSON.stringify(planFor(suite, 'loopback'), null, 2));
-    for (const { id, fields, required } of suite.cases)
+    console.info(JSON.stringify(plan, null, 2));
+    if (needsSubmit)
+      console.info('Also requires --allow-submit to rehearse the local form handler.');
+    if (suite.guided) console.info('Review suggestions for', suite.examples.join(', '));
+    for (const { id, fields, required, checkpoints, sensitiveKind, invalid } of suite.cases) {
       console.info(id, 'expected fields', fields, 'required', required);
+      if (invalid !== undefined) console.info('Expected fields with errors', invalid);
+      if (checkpoints) console.info('Step, visible, hidden', JSON.stringify(checkpoints));
+      if (sensitiveKind) console.info('Ask before using', sensitiveKind);
+    }
     console.info('Expected control failure', suite.negative.code);
     console.info('SHA-256', digest);
     return;
   }
   check(values.approve === digest, 'APPROVAL_MISMATCH');
-  const result = await runProfile(snapshot, values.browser);
+  check(
+    Boolean(values['allow-submit']) === needsSubmit,
+    needsSubmit ? 'SUBMIT_APPROVAL_REQUIRED' : 'UNUSED_OPTIONS',
+  );
+  const result = await runProfile(snapshot, values.browser, values['allow-submit']);
   console.info(
     'PASS',
     values.profile,

@@ -1,3 +1,7 @@
+# Before committing, check the branch, staged secrets and whitespace, then check the selected
+# files. An error stops the commit so the files can be corrected.
+# See https://typicode.github.io/husky/
+# See https://github.com/lint-staged/lint-staged
 set -eu
 node scripts/policy.mjs branch
 node scripts/secrets.mjs --staged

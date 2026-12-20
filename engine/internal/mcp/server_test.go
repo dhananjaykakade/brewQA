@@ -1,5 +1,8 @@
 package mcp
 
+// These tests imitate the messages a desktop assistant sends. A temporary local server counts
+// which requests actually reach it.
+
 import (
 	"bytes"
 	"context"
@@ -16,9 +19,14 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
+// initMessage opens the conversation with a proposed protocol version and request ID.
 const initMessage = `{"jsonrpc":"2.0","id":"c1","method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"test","version":"1"},"capabilities":{}}}`
+
+// initialized signals that the client is ready to use tools after the initial reply.
 const initialized = `{"jsonrpc":"2.0","method":"notifications/initialized"}`
 
+// TestTransport checks the handshake, available tools and errors for malformed messages. A
+// notification should produce no extra reply.
 func TestTransport(t *testing.T) {
 	const list = `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`
 	const call = `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"brewqa_doctor","arguments":{}}}`
@@ -53,6 +61,8 @@ func TestTransport(t *testing.T) {
 	}
 }
 
+// TestToolValidation tries missing or unexpected tool arguments and verifies they cannot start
+// a check.
 func TestToolValidation(t *testing.T) {
 	for _, raw := range []string{
 		`{"file":"a","target":"x","approve":"bad","profile":"espresso"}`,
@@ -70,6 +80,49 @@ func TestToolValidation(t *testing.T) {
 	}
 }
 
+// TestRuleDraft lets an assistant propose the minimum group size without
+// contacting the page. It cannot turn that suggestion into an approved run.
+func TestRuleDraft(t *testing.T) {
+	s, scope := session(t, func(http.ResponseWriter, *http.Request) {
+		t.Error("draft contacted the app")
+	})
+	if err := s.root.WriteFile("package.json", []byte(`{"dependencies":{"vite":"1"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.root.WriteFile("index.html", []byte("<title>Practice</title>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	target, err := json.Marshal(scope.Target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const check = `[{"path":"/","status":200,"audit":true,"ruleCase":"boundary","steps":[{"action":"fill","testId":"guests","value":"2"},{"action":"expectValidity","testId":"guests","value":"valid"}]}]`
+	values := fields{"target": target, "checks": json.RawMessage(check)}
+	req, ok := arguments("brewqa_draft", values)
+	if !ok {
+		t.Fatal("rule example rejected")
+	}
+	result, err := s.call(t.Context(), "brewqa_draft", req)
+	draft, typed := result.(plan.Review)
+	if err != nil || !typed || draft.Plan.SchemaVersion != "1.6" || draft.Plan.Tasks[0].RuleCase != "boundary" {
+		t.Fatal("lost rule example", err)
+	}
+	req.Approved = draft.Hash
+	if _, err := s.call(t.Context(), "brewqa_run", req); err == nil || err.Error() != "OPERATOR_APPROVAL_REQUIRED" {
+		t.Fatal("draft became a grant", err)
+	}
+	for _, bad := range []string{strings.Replace(check, "boundary", "invalid", 1), strings.Replace(check, `"audit":true,`, "", 1)} {
+		values["checks"] = json.RawMessage(bad)
+		if candidate, ok := arguments("brewqa_draft", values); ok {
+			if _, err := s.call(t.Context(), "brewqa_draft", candidate); err == nil {
+				t.Fatal("invalid draft accepted")
+			}
+		}
+	}
+}
+
+// session prepares one approved local plan and test server so each test can vary just one
+// permission or result.
 func session(t *testing.T, handler http.HandlerFunc) (*server, request) {
 	t.Helper()
 	srv := httptest.NewServer(handler)
@@ -99,6 +152,7 @@ func session(t *testing.T, handler http.HandlerFunc) (*server, request) {
 	return s, req
 }
 
+// waitJob gives a job a fixed time to finish. A stuck worker makes the test fail on timeout.
 func waitJob(t *testing.T, j *job) {
 	t.Helper()
 	select {
@@ -107,6 +161,9 @@ func waitJob(t *testing.T, j *job) {
 		t.Fatal("worker leaked")
 	}
 }
+
+// TestOperatorScopeAndRetest checks that a retest stays within the approved plan and cannot
+// replace its target or fingerprint.
 func TestOperatorScopeAndRetest(t *testing.T) {
 	var hits atomic.Int32
 	s, req := session(t, func(w http.ResponseWriter, r *http.Request) {
@@ -171,6 +228,8 @@ func TestOperatorScopeAndRetest(t *testing.T) {
 	}
 }
 
+// TestBusyCancelAndDisconnect starts a slow request, tries a competing run and checks cleanup
+// on both cancellation and disconnection.
 func TestBusyCancelAndDisconnect(t *testing.T) {
 	for _, disconnect := range []bool{true, false} {
 		started := make(chan struct{})
@@ -202,6 +261,8 @@ func TestBusyCancelAndDisconnect(t *testing.T) {
 	}
 }
 
+// TestAppActionGrants exercises individual permissions for actions such as starting an app. A
+// request cannot grant itself a missing permission.
 func TestAppActionGrants(t *testing.T) {
 	var calls atomic.Int32
 	s, req := session(t, func(w http.ResponseWriter, r *http.Request) {
@@ -264,6 +325,43 @@ func TestAppActionGrants(t *testing.T) {
 	}
 }
 
+// TestSubmitGrant requires a selected browser, an operator grant and a separate request.
+// For example, permission to write through an API cannot enable a local form rehearsal.
+func TestSubmitGrant(t *testing.T) {
+	hash := strings.Repeat("b", 64)
+	args := []string{"--root", t.TempDir(), "--target", "http://localhost:4173", "--approve", hash, "--allow-submit"}
+	if err := Serve(t.Context(), args, "dev", io.NopCloser(strings.NewReader("")), io.Discard); err != invalid {
+		t.Fatal("accepted without a browser", err)
+	}
+	if err := Serve(t.Context(), append(args, "--browser", "chrome"), "dev", io.NopCloser(strings.NewReader("")), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	values := fields{"file": json.RawMessage(`"test.json"`), "profile": json.RawMessage(`"americano"`), "target": json.RawMessage(`"http://localhost:4173"`), "approve": json.RawMessage(`"` + hash + `"`), "browser": json.RawMessage(`"chrome"`)}
+	r, ok := arguments("brewqa_run", values)
+	if !ok || r.Submit {
+		t.Fatal("submit must be opt-in")
+	}
+	values["submit"] = json.RawMessage(`"yes"`)
+	if _, ok := arguments("brewqa_run", values); ok {
+		t.Fatal("string permission accepted")
+	}
+	values["submit"] = json.RawMessage("true")
+	r, ok = arguments("brewqa_run", values)
+	if !ok || !r.Submit {
+		t.Fatal("missing tool opt-in")
+	}
+	s := server{approved: hash, target: r.Target, browser: r.Browser, grants: plan.Permissions{Write: true}}
+	if _, err := s.call(t.Context(), "brewqa_run", r); err == nil || err.Error() != "SESSION_SCOPE_DENIED" {
+		t.Fatal(err)
+	}
+	s.grants.Submit = true
+	if !s.grants.Allows(r.Permissions) {
+		t.Fatal("matching grant denied")
+	}
+}
+
+// TestAssistantPromptAndScreenPermissions checks the planning prompt and verifies that
+// screenshot access depends on the operator's startup choices.
 func TestAssistantPromptAndScreenPermissions(t *testing.T) {
 	for _, test := range []struct {
 		args string

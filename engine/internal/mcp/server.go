@@ -2,6 +2,11 @@
 // Only this package knows about JSON-RPC. All checks use the CLI plan engine.
 package mcp
 
+// This is the local conversation between an assistant and BrewQA. Each line carries a single
+// message, such as a question about which checks are available.
+// See https://modelcontextprotocol.io/specification/2025-11-25
+// See https://www.jsonrpc.org/specification
+
 import (
 	"bufio"
 	"bytes"
@@ -21,17 +26,28 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
+// object holds a reply whose shape depends on the question. A list of tools looks different
+// from a test report.
 // Object is used only at the JSON-RPC boundary for heterogeneous schemas/results.
 type object map[string]any
+
+// fields keeps each incoming value intact until its expected type is known. This prevents a
+// number from being mistaken for text.
 type fields map[string]json.RawMessage
 
 var (
-	invalid     = errors.New("INVALID_ARGUMENTS")
-	transport   = errors.New("TRANSPORT_ERROR")
+	// invalid signals an unsupported argument or combination of startup choices.
+	invalid = errors.New("INVALID_ARGUMENTS")
+	// transport signals a failure reading or writing the assistant connection.
+	transport = errors.New("TRANSPORT_ERROR")
+	// hashPattern checks the shape of an approval fingerprint supplied at startup.
 	hashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	integerID   = regexp.MustCompile(`^-?(0|[1-9][0-9]{0,15})$`)
+	// integerID keeps numeric request IDs short enough to match replies reliably.
+	integerID = regexp.MustCompile(`^-?(0|[1-9][0-9]{0,15})$`)
 )
 
+// server remembers the folder and permissions chosen at startup, along with recent jobs for
+// this connection.
 type server struct {
 	grants                             plan.Permissions
 	node                               string
@@ -42,6 +58,8 @@ type server struct {
 	jobs                               []*job
 }
 
+// Serve opens the selected folder and handles messages until the connection ends. Saving
+// screenshots needs both a chosen browser and save permission.
 func Serve(ctx context.Context, args []string, version string, input io.ReadCloser, output io.Writer) (err error) {
 	s := &server{version: version}
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
@@ -55,7 +73,7 @@ func Serve(ctx context.Context, args []string, version string, input io.ReadClos
 	if flags.Parse(args) != nil || flags.NArg() != 0 || *dir == "" {
 		return invalid
 	}
-	if s.grants.Screenshots && (!s.allowSave || s.browser == "") {
+	if s.grants.Screenshots && (!s.allowSave || s.browser == "") || s.grants.Submit && s.browser == "" {
 		return invalid
 	}
 	if s.target != "" || s.approved != "" || s.browser != "" || s.allowSave || s.grants != (plan.Permissions{}) || s.node != "" {
@@ -105,6 +123,8 @@ func Serve(ctx context.Context, args []string, version string, input io.ReadClos
 	return nil
 }
 
+// unique rejects repeated field names and excessively nested data. Two target addresses in the
+// same message could make the request ambiguous.
 // Reject duplicate keys (including escaped aliases) before decoding the request.
 // RawMessage maps also avoid encoding/json's case-insensitive struct matching.
 func unique(d *json.Decoder, depth int) bool {
@@ -138,6 +158,8 @@ func unique(d *json.Decoder, depth int) bool {
 	_, err = d.Token()
 	return err == nil
 }
+
+// str extracts a text value. A number where a tool name belongs cannot select a tool.
 func str(v json.RawMessage) string {
 	var s string
 	if json.Unmarshal(v, &s) != nil {
@@ -145,9 +167,14 @@ func str(v json.RawMessage) string {
 	}
 	return s
 }
+
+// rpcError ties an error to its request ID so the assistant knows which question failed.
 func rpcError(id json.RawMessage, code int, message string) object {
 	return object{"id": id, "jsonrpc": "2.0", "error": object{"code": code, "message": message}}
 }
+
+// dispatch routes one message to the appropriate handler. A client must finish the initial
+// handshake before listing or using tools.
 func (s *server) dispatch(ctx context.Context, line []byte) object {
 	if !utf8.Valid(line) || !json.Valid(line) {
 		return rpcError(nil, -32700, "Parse error")

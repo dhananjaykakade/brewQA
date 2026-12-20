@@ -45,6 +45,8 @@ The [application example](../../packages/contracts/examples/americano-app.v1.3.j
 
 Versions 1.0 through 1.2 keep their original normalized field order and approval hashes. To migrate an HTTP task, change its kind to `api`, use profile `americano` and set version `1.3`. Replace any redirect expectation with a direct endpoint check. Browser tasks retain version 1.2 actions. Explicitly add any approved lifecycle and session prerequisites. Review and authorize the new plan and perform a fresh full run. Changing a script means reviewing the script, replacing its entry hash, previewing again and approving the changed plan.
 
+The documented 1.3 menu example has new fingerprints for its build and server files. Comments count toward the file fingerprint. If you used an earlier copy, review the two files and the matching example together, preview again and approve a fresh full run. The schema and the eight expected results are unchanged. Other plans that use unchanged files keep their existing fingerprints.
+
 Version 1.3 plans extend summary schema 1 with `kind` on each result. For builds the expected exit is always zero. Build rows omit HTTP statuses and include `exitCode` when the process exited. All other rows retain `expectedStatus`. Old readers that require an HTTP status for every task must be upgraded to open these summaries. The new viewer and CLI retain the previous summary encoding for older plans. Retests include dependencies and reauthenticate from scratch. No credential, cookie, response body, command arguments or child output is part of the evidence.
 
 ## Visual browser tasks in 1.4
@@ -54,6 +56,32 @@ The [reference plan](../../packages/contracts/examples/americano-visual.v1.4.jso
 To migrate, keep every existing assertion, set the schema version to 1.4, opt into the intended checks and run a fresh preview. Review the new digest and obtain separate screenshot and save grants for any images. Capture a trusted reference, then make a second reviewed comparison plan. Prior approval hashes and readers for 1.0 through 1.3 are preserved. Retests must use the exact comparison plan and the same baseline. See the [walkthrough](../testing/visual-checks.md).
 
 Summary schema 1 adds optional `audit` and `capture` flags, `issues` with fixed codes and counts, and `visual` with a PNG digest. Comparison metadata includes `changedPixels`, `maxChangedPixels` and a `diffSha256` when pixels differ. Missing capture evidence never produces a successful capture result. New fields are omitted for earlier plans. Upgrade old viewers before reading summaries that include these fields. PNGs live only in the run directory.
+
+## Guided form visits in 1.5
+
+The [tasting example](../../packages/contracts/examples/americano-forms.v1.5.json) uses `formPlanSchema`, `AmericanoFormPlan` and `dist/americano-forms.v1.5.schema.json`. Its normalized Go SHA-256 is `ebe2731480f698bbeb1b36884f6f3d567f81488cb50d71a8297d95fa7e6a44d7`. The [compatibility test](../../engine/contract_test.go) pins this example. Preview the actual file before granting any run.
+
+Version 1.5 is a browser-only contract for one to four Americano tasks. Each task requires `audit: true`, HTTP GET with expected status 200, one to twelve steps and at most sixteen named local assets. The Go runner also enforces a final assertion, exact routes, unique identifiers, dependency order, a 15-second task limit and the existing 64 KiB plan limit. Schema validation alone never grants permission.
+
+- Retain the 1.2 actions. `fill` and `expectValue` also support eligible email, URL and number inputs. Known private inputs are excluded. `toggle` names a native details summary. `expectHidden` requires an existing, hidden element. `expectRequired` accepts the strings `"true"` or `"false"`.
+- `expectValidity` takes `valid` or `invalid` for the combined browser and page marker, or a specific [ValidityState](https://developer.mozilla.org/en-US/docs/Web/API/ValidityState) flag. Supported flags are `valueMissing`, `typeMismatch`, `patternMismatch`, `tooShort`, `tooLong`, `rangeUnderflow`, `rangeOverflow`, `stepMismatch`, `badInput` and `customError`. Review app-only checks separately.
+- `submit` takes only a test ID for a submit control. A selected rehearsal needs separate permission on every run, including retests and dependencies. The browser checks native validity and delivers a local event. The plan cannot specify a submission destination or payload. See the [walkthrough](../testing/form-journeys.md).
+
+To migrate a compatible browser visit, keep all assertions, opt in to each page audit, set version 1.5 and preview the edited plan again. Keep load-only visits, images and application tasks on 1.4. If those tasks are prerequisites, keep the original plan and design a separate disposable form exercise. Versions 1.0 through 1.4 keep their readers, action sets and approval hashes. Updating the CLI and contract reader is required before opening a 1.5 plan.
+
+The CLI options `--forms` and `--suggest` are outside the plan. In 1.4 they describe the last inspected screen. In 1.5, `forms[taskId].changes` also records step zero and the inspected steps, using page-local `fieldId` values and optional `added`, `removed` and `changed` lists. `partial` marks an incomplete comparison and `newPage` resets identity. These fields and `suggestion` are absent from saved summary schema 1 and MCP results.
+
+## Validation and business rules in 1.6
+
+The [group size example](../../packages/contracts/examples/americano-rules.v1.6.json) uses `rulePlanSchema`, `AmericanoRulePlan` and `dist/americano-rules.v1.6.schema.json`. Its normalized Go SHA-256 is `d131dd98bbd96aa651a909c7901ee2c1d52f9396bfcfc25c315096429e7db133`. The [compatibility test](../../engine/contract_test.go) pins it. Preview each actual file to obtain its approval fingerprint.
+
+Version 1.6 keeps the 1.5 task, origin, action, permission, audit and size limits. Zod and the generated schema require `ruleCase` on every task. The owner chooses `valid`, `invalid` or `boundary`. The Go policy additionally checks the last step and its relationship to the case. Earlier assertions stay mandatory.
+
+- `expectValidity` compares the field with `valid`, `invalid` or a specific [ValidityState flag](https://developer.mozilla.org/en-US/docs/Web/API/ValidityState). A valid example must expect `valid`. An invalid example must expect a rejection. A boundary may expect either. For a general rejection, `aria-invalid="true"` counts too. A named flag must itself be true, including when multiple flags apply.
+- `expectText` or `expectValue` checks the approved literal. An error message can be the intended outcome of an invalid example. The case label alone never inverts a comparison.
+- To migrate a 1.5 plan, retain its assertions, set `schemaVersion` to `"1.6"`, label each example and finish each task with one of the three comparisons. Add an explicit comparison after a visibility check if needed. Review the edited file again. Keep earlier plans on 1.0 through 1.5 to retain their existing readers and fingerprints. Earlier versions reject `ruleCase`.
+
+Saved summary format 1 gains a `rule` object on every 1.6 task, including blocked tasks. Its fields are `case`, `expected` and `observed`. Observed validation reports a native reason, `valid` or `ariaInvalid`. Text and value comparisons record `approvedText` or `approvedValue` on a match and `differentText` or `differentValue` otherwise. An incomplete comparison records `notChecked`. The HTTP status stays separate. The CLI and viewer must support these new fields before opening a 1.6 run. Retests require the original case and expectation and repeat the comparison on a fresh page. See the [worked examples](../testing/business-rules.md).
 
 ## Local run records
 

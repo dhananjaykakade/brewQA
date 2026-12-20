@@ -1,5 +1,9 @@
 package main
 
+// Windows reports how much processor time the worker has used and how much memory is currently
+// held for one process.
+// See https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessmemoryinfo
+
 import (
 	"errors"
 	"os"
@@ -7,6 +11,8 @@ import (
 	"unsafe"
 )
 
+// runnerCPU adds the time spent running this program and the operating system work charged to
+// it, then converts the total to nanoseconds.
 func runnerCPU() (int64, error) {
 	// The current-process pseudo-handle is borrowed and must not be closed.
 	self, err := syscall.GetCurrentProcess()
@@ -18,14 +24,19 @@ func runnerCPU() (int64, error) {
 		return 0, os.NewSyscallError("GetProcessTimes", err)
 	}
 	// CPU times are durations in 100 ns units. Filetime.Nanoseconds converts dates.
+	// Combine both halves of a Windows duration before converting it to nanoseconds.
 	ticks := func(t syscall.Filetime) int64 {
 		return int64(t.HighDateTime)<<32 | int64(t.LowDateTime)
 	}
 	return (ticks(kernel) + ticks(user)) * 100, nil
 }
 
+// getProcessMemoryInfo identifies the Windows function that reads memory counters for one open
+// process.
 var getProcessMemoryInfo = kernel32.NewProc("K32GetProcessMemoryInfo")
 
+// readResidentBytes opens the selected process for a measurement, reads its working set in
+// bytes and releases the handle afterward.
 func readResidentBytes(pid int) (n int64, err error) {
 	if err := getProcessMemoryInfo.Find(); err != nil {
 		return 0, err

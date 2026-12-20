@@ -1,5 +1,9 @@
 package discovery
 
+// Derive possible Next.js routes from filenames. A file can suggest a page even when the
+// running app needs a login or a record number.
+// See https://nextjs.org/docs/app
+
 import (
 	"context"
 	"errors"
@@ -18,12 +22,19 @@ const (
 	maxDepth   = 32
 )
 
+// Route identifies a possible page or API and whether it needs a value. For example, an order
+// page with a variable number needs a concrete example before testing.
 type Route struct {
-	Path    string `json:"path"`
-	Kind    string `json:"kind"`
-	Dynamic bool   `json:"dynamic"`
+	// Path is a candidate address within the app, such as /help.
+	Path string `json:"path"`
+	// Kind distinguishes a page for a visitor from a service that returns data.
+	Kind string `json:"kind"`
+	// Dynamic marks a path that needs a specific value such as a sample order number.
+	Dynamic bool `json:"dynamic"`
 }
 
+// nextRoutes looks in the supported app and pages locations. A project can place those folders
+// directly in the root or under src.
 func (p *Project) nextRoutes(ctx context.Context, root *os.Root, remaining *int) error {
 	for _, kind := range []string{"app", "pages"} {
 		for _, base := range []string{kind, "src/" + kind} {
@@ -50,6 +61,8 @@ func (p *Project) nextRoutes(ctx context.Context, root *os.Root, remaining *int)
 	return nil
 }
 
+// sortRoutes puts candidates in a predictable order and removes repeats. A duplicate still
+// produces a coverage warning.
 func (p *Project) sortRoutes() {
 	slices.SortFunc(p.Routes, func(a, b Route) int {
 		if a.Path == b.Path {
@@ -65,6 +78,8 @@ func (p *Project) sortRoutes() {
 	slices.Sort(p.Gaps)
 }
 
+// scan walks a bounded part of the page tree and skips unsupported structures. A linked
+// directory must not expand the approved search.
 func (p *Project) scan(ctx context.Context, root *os.Root, router, base, rel string, depth int, remaining *int) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -120,6 +135,8 @@ func (p *Project) scan(ctx context.Context, root *os.Root, router, base, rel str
 	return nil
 }
 
+// candidate translates a recognized route file into the path a visitor would use. For example,
+// app/menu/page.tsx suggests /menu.
 func candidate(router, folder, name string) (Route, bool) {
 	ext := path.Ext(name)
 	switch ext {

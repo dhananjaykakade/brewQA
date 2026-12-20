@@ -1,23 +1,42 @@
+/**
+ * These tests try both original and deliberately changed report files. For example, a passing
+ * summary that contains a required failure should be rejected even if its checksum was
+ * recalculated.
+ *
+ * @see https://nodejs.org/api/test.html
+ */
+
 import { maxBytes, readScreenshot, readSummary } from '../app/reports/summary.ts';
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+/** Start with the same saved report that visitors can open on the website. */
 const sample = JSON.parse(
   readFileSync(new URL('../app/reports/sample.json', import.meta.url), 'utf8'),
 );
+/** Present text as a local file so the test uses the same reader as the file picker. */
 const load = (text) => readSummary(new Blob([text]));
+/**
+ * Recalculate a test checksum after an edit. This lets a test reach the rules beyond a simple
+ * byte comparison.
+ */
 function sign(report) {
   const body = { ...sample, report };
   delete body.checksum;
   const checksum = createHash('sha256').update(JSON.stringify(body)).digest('hex');
   return JSON.stringify({ ...body, checksum });
 }
+/** Check that an expected 404 is shown as a success in the original summary. */
 test('opens the exact v1 summary, including an expected 404', async () => {
   const result = await load(JSON.stringify(sample));
   assert.deepEqual(result, sample);
 });
+/**
+ * Read a Go-generated retest with a prerequisite, then change field order and verify the reader
+ * rejects it.
+ */
 test('reads canonical Go retest bytes with a prerequisite and rejects reordered fields', async () => {
   // Encoded by engine/internal/evidence.summary.encode for the two-check Espresso example.
   // Keep the original bytes and checksum independent of the viewer's serialization.
@@ -47,6 +66,7 @@ test('reads canonical Go retest bytes with a prerequisite and rejects reordered 
     await assert.rejects(load(sign({ ...report, ...change })));
   }
 });
+/** Keep a failed browser step attached to the correct task and retest selection. */
 test('opens a failed browser retest with precise scope and failing step', async () => {
   const report = {
     runId: '1'.repeat(32),
@@ -75,6 +95,107 @@ test('opens a failed browser retest with precise scope and failing step', async 
   report.results[0].failedStep = 5;
   await assert.rejects(load(sign(report)));
 });
+/**
+ * An invalid answer can be a successful test. Recalculate the checksum on each
+ * mutation to prove the viewer also checks the meaning of the observed result.
+ */
+test('keeps rule outcomes private and rejects impossible or unverified passes', async () => {
+  const result = {
+    id: 'one-letter',
+    required: true,
+    kind: 'browser',
+    browser: 'chrome',
+    steps: 2,
+    audit: true,
+    rule: { case: 'invalid', expected: 'invalid', observed: 'ariaInvalid' },
+    outcome: 'PASS',
+    expectedStatus: 200,
+    actualStatus: 200,
+    durationMs: 43,
+  };
+  const report = { ...sample.report, totalTasks: 1, results: [result] };
+  assert.deepEqual((await load(sign(report))).report, report);
+  for (const rule of [
+    { case: 'valid', expected: 'valid', observed: 'valid' },
+    { case: 'boundary', expected: 'rangeOverflow', observed: 'rangeOverflow' },
+    { case: 'invalid', expected: 'approvedText', observed: 'approvedText' },
+    { case: 'valid', expected: 'approvedValue', observed: 'approvedValue' },
+  ]) {
+    const data = await load(sign({ ...report, results: [{ ...result, rule }] }));
+    assert.deepEqual(data.report.results[0].rule, rule);
+  }
+  for (const change of [
+    { audit: undefined },
+    { steps: undefined },
+    { rule: { ...result.rule, case: 'valid' } },
+    { rule: { ...result.rule, case: 'unspecified' } },
+    { rule: { ...result.rule, value: 'private' } },
+    { rule: { ...result.rule, observed: 'private' } },
+    { rule: { ...result.rule, observed: 'notChecked' } },
+    { rule: { ...result.rule, observed: 'valid' } },
+    { rule: { ...result.rule, observed: 'differentText' } },
+    { rule: { ...result.rule, expected: 'typeMismatch' } },
+  ]) {
+    await assert.rejects(load(sign({ ...report, results: [{ ...result, ...change }] })));
+  }
+  const other = { ...result, id: 'second', rule: undefined };
+  await assert.rejects(load(sign({ ...report, totalTasks: 2, results: [result, other] })));
+});
+
+/** A final assertion that disagrees and an unreachable assertion need different explanations. */
+test('distinguishes a rule mismatch from an incomplete comparison and a failed page audit', async () => {
+  const row = {
+    id: 'group',
+    required: true,
+    kind: 'browser',
+    browser: 'chrome',
+    steps: 2,
+    failedStep: 2,
+    audit: true,
+    issues: undefined,
+    rule: { case: 'invalid', expected: 'rangeOverflow', observed: 'stepMismatch' },
+    outcome: 'FAIL',
+    code: 'VALIDITY_MISMATCH',
+    expectedStatus: 200,
+    actualStatus: 200,
+    durationMs: 2112,
+  };
+  /** Replace one part of a verified failure, for example the reported step. */
+  const read = (change) =>
+    load(
+      sign({
+        ...sample.report,
+        totalTasks: 1,
+        verdict: 'NOT READY',
+        results: [{ ...row, ...change }],
+      }),
+    );
+  await read({});
+  const unchecked = { ...row.rule, observed: 'notChecked' };
+  await read({ rule: unchecked, code: 'ELEMENT_MISSING' });
+  await read({ rule: unchecked, failedStep: 1 });
+  await read({
+    rule: { ...row.rule, observed: 'rangeOverflow' },
+    failedStep: undefined,
+    code: 'DOM_ISSUES',
+    issues: [{ code: 'UNLABELED_FIELD', count: 1 }],
+  });
+  await read({
+    rule: { ...row.rule, observed: 'rangeOverflow' },
+    failedStep: undefined,
+    code: 'CONSOLE_ERROR',
+  });
+  await read({
+    rule: { case: 'boundary', expected: 'approvedText', observed: 'differentText' },
+    code: 'TEXT_MISMATCH',
+  });
+  await assert.rejects(read({ rule: unchecked }));
+  await assert.rejects(read({ failedStep: 1 }));
+  await assert.rejects(read({ code: 'INPUT_MISMATCH' }));
+  await assert.rejects(read({ rule: { ...row.rule, observed: 'rangeOverflow' } }));
+});
+
+/** Reject damaged, unsupported or oversized files before their contents are shown. */
 test('rejects corrupt, re-encoded, unsupported or oversized input before display', async () => {
   const input = JSON.stringify(sample);
   for (const invalid of [
@@ -91,6 +212,7 @@ test('rejects corrupt, re-encoded, unsupported or oversized input before display
   await assert.rejects(
     readSummary({
       size: maxBytes + 1,
+      /** Make the test fail if the viewer tries to read an oversized file into memory. */
       arrayBuffer() {
         read = true;
       },
@@ -98,6 +220,7 @@ test('rejects corrupt, re-encoded, unsupported or oversized input before display
   );
   assert.equal(read, false);
 });
+/** Try unsafe names, unknown fields and inconsistent outcomes with valid checksums. */
 test('a valid checksum cannot authorize unknown fields, unsafe labels or contradictory results', async () => {
   const source = sample.report;
   for (const change of [
@@ -113,6 +236,10 @@ test('a valid checksum cannot authorize unknown fields, unsafe labels or contrad
   }
 });
 
+/**
+ * Confirm that a suite can contain both a build exit code and page statuses without confusing
+ * them.
+ */
 test('mixes build exits and HTTP results only for application plans', async () => {
   const build = {
     id: 'compile',
@@ -145,6 +272,7 @@ test('mixes build exits and HTTP results only for application plans', async () =
   }
 });
 
+/** Check that image fingerprints, changed pixel counts and comparison outcomes agree. */
 test('reports keep screenshot hashes, diagnostics and threshold outcomes consistent', async () => {
   const image = {
     sha256: 'b'.repeat(64),
@@ -196,6 +324,10 @@ test('reports keep screenshot hashes, diagnostics and threshold outcomes consist
   await assert.rejects(load(sign({ ...report, results: [audit] })));
 });
 
+/**
+ * Try a different picture, invalid format and oversized file to ensure they cannot be displayed
+ * as the approved screenshot.
+ */
 test('rejects a different image, non-PNG or oversized image before display', async () => {
   const data = Buffer.alloc(40);
   Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').copy(data);

@@ -1,5 +1,7 @@
 package main
 
+// Exercise the path from a reported problem to a new run showing whether the fix worked.
+
 import (
 	"bytes"
 	"encoding/json"
@@ -17,6 +19,8 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
+// saveFixture creates a checklist with dependencies. Rechecking a later page can require an
+// earlier page to open first.
 func saveFixture(t *testing.T, target string) (string, plan.Review) {
 	t.Helper()
 	dir := t.TempDir()
@@ -36,6 +40,8 @@ func saveFixture(t *testing.T, target string) (string, plan.Review) {
 	return dir, review
 }
 
+// readArtifact reads one named piece of evidence from the selected run. The test can compare a
+// saved summary before and after a retest.
 func readArtifact(t *testing.T, dir, id, file string) []byte {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(dir, ".brewqa", "runs", id, file))
@@ -45,6 +51,8 @@ func readArtifact(t *testing.T, dir, id, file string) []byte {
 	return data
 }
 
+// TestRunFixRetest checks that a repair gets a new result and keeps the previous evidence. The
+// new record points back to its original run.
 func TestRunFixRetest(t *testing.T) {
 	var fixed atomic.Bool
 	var mu sync.Mutex
@@ -112,6 +120,8 @@ func TestRunFixRetest(t *testing.T) {
 	}
 }
 
+// TestRetestPreflight blocks an unsuitable retest before sending a request. A changed plan
+// cannot reuse an earlier approval.
 func TestRetestPreflight(t *testing.T) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
@@ -122,6 +132,7 @@ func TestRetestPreflight(t *testing.T) {
 	first := invokeJSON(t, 0, append(append([]string{"test"}, base...), approved...)...)
 	id := first.Report.RunID
 	before := calls.Load()
+	// Try a retest with one changed option and expect a refusal before any request.
 	run := func(flags ...string) output {
 		t.Helper()
 		return invokeJSON(t, 2, append(append([]string{"retest"}, base...), flags...)...)

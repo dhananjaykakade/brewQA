@@ -1,5 +1,8 @@
 package httpcheck
 
+// The tests draw a boundary around one local server. A second address in a reply cannot extend
+// that boundary.
+
 import (
 	"context"
 	"net/http"
@@ -10,6 +13,8 @@ import (
 	"time"
 )
 
+// TestApprovedOrigins checks how localhost, IPv4 and IPv6 addresses are mapped to the requested
+// host and port.
 func TestApprovedOrigins(t *testing.T) {
 	for _, tc := range []struct{ target, host, address string }{
 		{"http://localhost:3100/", "localhost:3100", "http://127.0.0.1:3100/health"},
@@ -23,6 +28,7 @@ func TestApprovedOrigins(t *testing.T) {
 	}
 }
 
+// TestDeniedScope rejects invalid hosts and unsafe routes before a request can go out.
 func TestDeniedScope(t *testing.T) {
 	for _, target := range []string{
 		"", "http://example.invalid:8080", "https://localhost:443", "file:///local", "http://127.0.0.2:80", "http://localhost", "http://localhost:0",
@@ -46,6 +52,8 @@ func TestDeniedScope(t *testing.T) {
 	}
 }
 
+// TestStatusAndNoRedirect counts requests to prove that a redirect produces just one visit,
+// even if another page is available.
 func TestStatusAndNoRedirect(t *testing.T) {
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +90,8 @@ func TestStatusAndNoRedirect(t *testing.T) {
 	}
 }
 
+// TestTransportFailures distinguishes a closed server from a cancelled request so the report
+// can explain which happened.
 func TestTransportFailures(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	srv.Close()

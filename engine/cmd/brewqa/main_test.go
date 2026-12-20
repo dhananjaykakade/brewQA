@@ -1,5 +1,7 @@
 package main
 
+// Run small commands inside a test so their messages and exit codes can be checked together.
+
 import (
 	"bytes"
 	"encoding/json"
@@ -11,6 +13,8 @@ import (
 	"testing"
 )
 
+// invokeJSON asks for a machine-readable answer and checks its version, exit code and privacy.
+// A private test string in the reply fails the test.
 func invokeJSON(t *testing.T, want int, args ...string) output {
 	t.Helper()
 	var out, stderr bytes.Buffer
@@ -25,6 +29,8 @@ func invokeJSON(t *testing.T, want int, args ...string) output {
 	return decoded
 }
 
+// TestLocalInspection checks how an empty folder differs from a project with a package file.
+// The names of scripts can appear, their contents stay private.
 func TestLocalInspection(t *testing.T) {
 	dir := t.TempDir()
 	if r := invokeJSON(t, 0, "doctor", "--root", dir); r.Capabilities == nil || r.Capabilities.OS == "" {
@@ -44,6 +50,8 @@ func TestLocalInspection(t *testing.T) {
 	}
 }
 
+// TestStatusExitCodes shows that a 404 is a success when the test expected 404. An invalid
+// address is a separate kind of error.
 func TestStatusExitCodes(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("X-Private", "private-input")
@@ -67,6 +75,8 @@ func TestStatusExitCodes(t *testing.T) {
 	}
 }
 
+// TestTextOutput checks the human-readable messages. For example, requesting help should show
+// how to run the environment check.
 func TestTextOutput(t *testing.T) {
 	for _, tc := range []struct {
 		args []string

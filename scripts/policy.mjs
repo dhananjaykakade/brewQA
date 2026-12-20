@@ -1,16 +1,32 @@
+/**
+ * Git and the pull request workflow use these rules to catch a wrong branch or title early. For
+ * example, a branch named docs/menu-guide still needs a properly worded title.
+ *
+ * @see https://www.conventionalcommits.org/en/v1.0.0/
+ * @see https://git-scm.com/docs/githooks
+ */
+
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
+/** Read a specific piece of Git information, such as the current branch name. */
 const runGit = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+/** Allow a known work prefix and a lowercase name, for example fix/missing-label. */
 const branchPattern = /^(feat|fix|docs|refactor|test|chore)\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** Recognize a Conventional Commit subject such as “docs(web): explain the menu example”. */
 const subjectPattern = /^(feat|fix|docs|refactor|test|chore|ci|build)(\([a-z0-9./_-]+\))?!?: \S/;
 
+/** Stop if the branch is outside the accepted pattern so changes can go through review. */
 function verifyBranch(name) {
   if (!branchPattern.test(name)) {
     throw new Error('Use a work branch such as chore/bootstrap or feat/route-discovery.');
   }
 }
 
+/**
+ * Check each outgoing branch and the working tree. Pushing directly to main or sending a
+ * different unchecked commit is refused.
+ */
 function verifyPush() {
   verifyBranch(runGit('branch', '--show-current'));
   const head = runGit('rev-parse', 'HEAD');

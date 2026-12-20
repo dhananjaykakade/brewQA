@@ -1,3 +1,14 @@
+/**
+ * Prepare a fixed test from selected local files. A reviewer can approve one exact combination
+ * of inputs, browser and expected results. A changed build receives a different fingerprint.
+ *
+ * @see https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API
+ * @see https://github.com/dhananjaykakade/get-invoice
+ * @see https://github.com/dhananjaykakade/evolve-ai-updated
+ * @see https://nodejs.org/api/fs.html
+ * @see https://nodejs.org/api/crypto.html
+ */
+
 import {
   closeSync,
   constants,
@@ -11,11 +22,19 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import ts from 'typescript';
 
+/**
+ * Stop at the first unmet condition using a short reason. A linked file produces LINK_DENIED
+ * without printing its contents or location.
+ */
 export function check(condition, code) {
   if (!condition) throw new Error(code);
 }
 
 // Only named files are eligible. No globbing, project imports or environment loading.
+/**
+ * Read one regular file within the size limit and include the bytes in the review fingerprint.
+ * A changed script invalidates the earlier approval.
+ */
 function read(root, relative, limit, hash) {
   let path = root;
   for (const part of relative.split('/')) {
@@ -42,6 +61,10 @@ function read(root, relative, limit, hash) {
 
 // Render the native control structure of one literal JSX form. Discard text,
 // styles, URLs, events, defaults, options and code. Never evaluate an expression.
+/**
+ * Rebuild just the native controls of a single form. A required email box keeps its type and
+ * label relationship while its address, label text and event handlers stay private.
+ */
 export function formMarkup(source) {
   const file = ts.createSourceFile(
     'input.tsx',
@@ -52,6 +75,10 @@ export function formMarkup(source) {
   );
   check(!file.parseDiagnostics.length, 'TSX_INVALID');
   const forms = [];
+  /**
+   * Find literal forms by following the structure of the source. A comment containing the word
+   * form cannot create an extra screen.
+   */
   function visit(node) {
     if (ts.isJsxElement(node) && node.openingElement.tagName.getText(file) === 'form')
       forms.push(node);
@@ -60,17 +87,29 @@ export function formMarkup(source) {
   visit(file);
   check(forms.length === 1, 'ONE_FORM_REQUIRED');
   const ids = new Map();
+  /**
+   * Give matching references the same anonymous number. A label and the field it names both get
+   * field-1 even if the label comes first.
+   */
   const id = (value) => {
     check(value.length > 0, 'EMPTY_ID');
     if (!ids.has(value)) ids.set(value, ids.size + 1);
     return 'field-' + ids.get(value);
   };
+  /**
+   * Keep only safe control structure. For example, a checkbox can stay required, but an
+   * instruction to calculate that state at runtime needs a rendered check.
+   */
   function render(node) {
     if (ts.isJsxText(node)) return node.text.trim() ? 'x' : '';
     if (ts.isJsxExpression(node) && !node.expression) return '';
     check(ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node), 'DYNAMIC_FORM');
     const tag = node.openingElement ?? node;
     const kind = tag.tagName.getText(file);
+    /**
+     * Repeat the same safe conversion for nested elements. A wrapper around a label and a text
+     * box still yields the two related elements.
+     */
     const children = () => node.children?.map(render).join('') ?? '';
     if (!['form', 'label', 'fieldset', 'input', 'textarea', 'select', 'option'].includes(kind)) {
       check(
@@ -137,6 +176,10 @@ export function formMarkup(source) {
   return render(forms[0]);
 }
 
+/**
+ * Use the built landing page to check its real heading and pause switch. Expecting the switch
+ * to stay off after a click is the deliberate failure.
+ */
 function invoice(load) {
   const html = load('.next/server/app/index.html');
   // Exact, inert fragments from the built public landing page. No Next.js scripts.
@@ -178,6 +221,10 @@ function invoice(load) {
   };
 }
 
+/**
+ * Load the local exam module in a minimal page. Check the actual access message because a page
+ * with a problem can still return HTTP 200.
+ */
 function exam(load) {
   const html = load('dist/index.html');
   const modules = [
@@ -213,7 +260,15 @@ function exam(load) {
   };
 }
 
+/**
+ * Check a disposable invoice. Opening both optional sections should reveal eleven more
+ * controls. Adding one line reveals six and removing it should keep the first description.
+ */
 function editor(js) {
+  /**
+   * Make an exact check for the displayed row count. The text 2 is expected after one extra
+   * line is added.
+   */
   const count = (value) => ({ action: 'expectText', testId: 'count', value });
   const retained = { action: 'expectValue', testId: 'first', value: 'Demo service' };
   const add = [
@@ -227,13 +282,44 @@ function editor(js) {
     framework: 'Next.js',
     route: '/',
     js,
+    guided: true,
+    examples: ['Demo service'],
     page: '<div id="root"></div><script src="/bundle.js"></script>',
     cases: [
-      { id: 'initial', steps: [count('1')], fields: 26, hidden: 11, required: 0 },
-      { id: 'added', steps: add, fields: 32, hidden: 11, required: 0 },
+      {
+        id: 'initial',
+        steps: [
+          count('1'),
+          { action: 'toggle', testId: 'branding' },
+          { action: 'expectVisible', testId: 'logo' },
+          { action: 'toggle', testId: 'payment' },
+          { action: 'expectVisible', testId: 'instructions' },
+          { action: 'toggle', testId: 'branding' },
+          { action: 'expectHidden', testId: 'logo' },
+          { action: 'toggle', testId: 'payment' },
+          { action: 'expectHidden', testId: 'instructions' },
+        ],
+        // Each checkpoint names a completed step, the visible count and the hidden count.
+        checkpoints: [
+          [1, 26, 11],
+          [3, 33, 4],
+          [5, 37, 0],
+          [7, 30, 7],
+          [9, 26, 11],
+        ],
+        sensitiveKind: 'file',
+        fields: 26,
+        hidden: 11,
+        required: 0,
+      },
+      { id: 'added', steps: add, checkpoints: [[5, 32, 11]], fields: 32, hidden: 11, required: 0 },
       {
         id: 'removed',
         steps: [...add, { action: 'click', testId: 'remove' }, count('1'), retained],
+        checkpoints: [
+          [5, 32, 11],
+          [8, 26, 11],
+        ],
         fields: 26,
         hidden: 11,
         required: 0,
@@ -243,6 +329,170 @@ function editor(js) {
   };
 }
 
+/**
+ * Exercise Evolve AI's student form in isolation. After correcting an email the password
+ * must still be flagged. The test never enters a password or creates a student account.
+ */
+function student(js) {
+  /** Check one field after the form's own validation runs, for example an invalid email. */
+  const validity = (testId, value) => ({ action: 'expectValidity', testId, value });
+  const review = { action: 'submit', testId: 'review' };
+  const malformed = [
+    { action: 'fill', testId: 'name', value: 'Sam Taylor' },
+    { action: 'fill', testId: 'email', value: 'sam' },
+    review,
+    validity('email', 'invalid'),
+    validity('password', 'invalid'),
+    validity('name', 'valid'),
+  ];
+  const corrected = [
+    ...malformed,
+    { action: 'fill', testId: 'email', value: 'sam@example.test' },
+    validity('email', 'valid'),
+    validity('password', 'invalid'),
+    { action: 'expectValue', testId: 'email', value: 'sam@example.test' },
+  ];
+  /** All three inputs stay on screen even as each error appears or clears. */
+  const sample = (id, steps, invalid) => ({
+    id,
+    steps,
+    invalid,
+    fields: 3,
+    hidden: 0,
+    required: 0,
+    sensitiveKind: 'password',
+    checkpoints: [[steps.length, 3, 0]],
+  });
+  return {
+    framework: 'React + Vite',
+    route: '/',
+    js,
+    guided: true,
+    examples: ['Sam Taylor', 'sam@example.test'],
+    page: '<div id="root"></div><script src="/bundle.js"></script>',
+    cases: [
+      sample(
+        'empty',
+        [
+          review,
+          validity('name', 'invalid'),
+          validity('email', 'invalid'),
+          validity('password', 'invalid'),
+        ],
+        3,
+      ),
+      sample('malformed', malformed, 2),
+      sample('corrected', corrected, 1),
+    ],
+    negative: {
+      path: '/',
+      steps: [...corrected, validity('email', 'invalid')],
+      code: 'VALIDITY_MISMATCH',
+    },
+  };
+}
+
+/**
+ * Start at USD 40.00 in the real editor. A 10% discount leaves USD 36.00.
+ * At 100% the line is free. One hundredth more should trigger the app's own error.
+ * @see https://github.com/dhananjaykakade/get-invoice/blob/2b99885ba4a9701549f64c703ea9b7fb748070f4/src/modules/invoices/domain.ts
+ */
+function discount(js) {
+  /** Enter only made-up details. There is no Save step. */
+  const fill = (testId, value) => ({ action: 'fill', testId, value });
+  /** Compare the amount shown on the first invoice line with a reviewed amount. */
+  const total = (value) => ({ action: 'expectText', testId: 'total', value });
+  /** Verify the starting price before checking one discount or its rejection. */
+  const example = (id, kind, percent, result) => {
+    const steps = [
+      fill('number', 'DEMO-1'),
+      fill('company', 'Example Studio'),
+      fill('client', 'Example Buyer'),
+      fill('first', 'Demo service'),
+      fill('quantity', '2'),
+      fill('price', '20'),
+      total('USD 40.00'),
+      fill('discount', percent),
+      result,
+    ];
+    return {
+      id,
+      steps,
+      fields: 26,
+      hidden: 11,
+      required: 0,
+      checkpoints: [[steps.length, 26, 11]],
+      rule: { case: kind, expected: 'approvedText', observed: 'approvedText' },
+    };
+  };
+  const regular = example('ten-percent', 'valid', '10', total('USD 36.00'));
+  return {
+    ...editor(js),
+    cases: [
+      regular,
+      example('over-limit', 'invalid', '100.01', {
+        action: 'expectText',
+        testId: 'discount-error',
+        value: 'Enter a percentage from 0 to 100.',
+      }),
+      example('full-discount', 'boundary', '100', total('USD 0.00')),
+    ],
+    negative: {
+      path: '/',
+      steps: [...regular.steps.slice(0, -1), total('USD 35.99')],
+      code: 'TEXT_MISMATCH',
+      rule: { ...regular.rule, observed: 'differentText' },
+    },
+  };
+}
+
+/**
+ * Check the real two-character minimum. Wait for the password error to confirm
+ * that validation ran before treating a name without an error as acceptable.
+ * @see https://github.com/dhananjaykakade/evolve-ai-updated/blob/cada16be81eef58af8e6467f797c992594f0b47e/Evolve-main/src/components/forms/StudentForm.tsx
+ */
+function studentName(js) {
+  /** Keep the password empty so even the two-letter example cannot create an account. */
+  const example = (id, kind, name, expected) => {
+    const steps = [
+      { action: 'fill', testId: 'name', value: name },
+      { action: 'fill', testId: 'email', value: 'sam@example.test' },
+      { action: 'submit', testId: 'review' },
+      { action: 'expectValidity', testId: 'password', value: 'invalid' },
+      { action: 'expectValidity', testId: 'name', value: expected },
+    ];
+    return {
+      id,
+      steps,
+      fields: 3,
+      hidden: 0,
+      required: 0,
+      sensitiveKind: 'password',
+      invalid: expected === 'valid' ? 1 : 2,
+      checkpoints: [[steps.length, 3, 0]],
+      rule: { case: kind, expected, observed: expected === 'valid' ? 'valid' : 'ariaInvalid' },
+    };
+  };
+  return {
+    ...student(js),
+    cases: [
+      example('three-letters', 'valid', 'Sam', 'valid'),
+      example('one-letter', 'invalid', 'J', 'invalid'),
+      example('two-letters', 'boundary', 'Jo', 'valid'),
+    ],
+    negative: {
+      path: '/',
+      steps: example('control', 'valid', 'J', 'valid').steps,
+      code: 'VALIDITY_MISMATCH',
+      rule: { case: 'valid', expected: 'valid', observed: 'ariaInvalid' },
+    },
+  };
+}
+
+/**
+ * Resolve the operator’s chosen directory and refuse ambiguous locations. A drive root or a
+ * link cannot stand in for an approved project.
+ */
 function approvedRoot(root) {
   check(
     root && isAbsolute(root) && !/^[\\/]{2}/.test(root) && !lstatSync(root).isSymbolicLink(),
@@ -253,8 +503,16 @@ function approvedRoot(root) {
   return dir;
 }
 
+/**
+ * Turn the agreed cases into browser checks at the temporary local address. Each check starts
+ * fresh so the removal case must first add a line.
+ */
 export function planFor(suite, target) {
-  const task = (id, path, steps) => ({
+  /**
+   * Build one required page visit with its approved steps and assets. The static form needs no
+   * script, while the exam uses one local bundle.
+   */
+  const task = (id, path, steps, rule) => ({
     id,
     kind: 'browser',
     method: 'GET',
@@ -264,30 +522,40 @@ export function planFor(suite, target) {
     dependsOn: [],
     required: true,
     audit: true,
+    ruleCase: rule?.case,
     steps,
     assets: suite.js ? ['/bundle.js'] : undefined,
   });
   return {
-    schemaVersion: '1.4',
+    schemaVersion: suite.cases[0].rule ? '1.6' : suite.guided ? '1.5' : '1.4',
     planId: 'local-regression',
     target,
     profile: 'americano',
     tasks: [
-      ...suite.cases.map((c) => task(c.id, suite.route, c.steps)),
-      task('control', suite.negative.path, suite.negative.steps),
+      ...suite.cases.map((c) => task(c.id, suite.route, c.steps, c.rule)),
+      task('control', suite.negative.path, suite.negative.steps, suite.negative.rule),
     ],
   };
 }
 
+/**
+ * Pick a supported project and bind the requested checks to the selected files. Changing the
+ * expected number of required fields changes the review fingerprint.
+ */
 export function prepare({ root, profile, source, fields, required, browser, bundle }) {
   check(
-    ['invoice', 'exam', 'form', 'editor'].includes(profile) &&
+    ['invoice', 'exam', 'form', 'editor', 'student', 'discount', 'name'].includes(profile) &&
       ['chrome', 'chromium', 'edge'].includes(browser),
     'BAD_PROFILE_OR_BROWSER',
   );
-  check(profile === 'editor' || bundle === undefined, 'UNUSED_OPTIONS');
+  const component = ['editor', 'student', 'discount', 'name'].includes(profile);
+  check(component || bundle === undefined, 'UNUSED_OPTIONS');
   const dir = approvedRoot(root);
   const hash = createHash('sha256').update(JSON.stringify([dir, profile, browser]));
+  /**
+   * Read the next named input under the same approved folder. A normal page gets a smaller size
+   * allowance than a compiled browser script.
+   */
   const load = (file, limit = 256 << 10) => read(dir, file, limit, hash);
   let suite;
   if (profile === 'form') {
@@ -315,10 +583,13 @@ export function prepare({ root, profile, source, fields, required, browser, bund
     };
   } else {
     check(source === undefined && fields === undefined && required === undefined, 'UNUSED_OPTIONS');
-    if (profile === 'editor') {
+    if (component) {
       const assets = approvedRoot(bundle);
       hash.update(JSON.stringify(assets));
-      suite = editor(read(assets, 'invoice-editor.js', 2 << 20, hash));
+      const build = { editor, student, discount, name: studentName }[profile];
+      const file =
+        profile === 'editor' || profile === 'discount' ? 'invoice-editor.js' : 'evolve-student.js';
+      suite = build(read(assets, file, 2 << 20, hash));
     } else suite = profile === 'invoice' ? invoice(load) : exam(load);
   }
   const digest = hash.update(JSON.stringify([suite, planFor(suite, 'loopback')])).digest('hex');
