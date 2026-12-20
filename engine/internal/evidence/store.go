@@ -16,8 +16,10 @@ import (
 	"io/fs"
 	"os"
 	"regexp"
+	"slices"
 	"time"
 
+	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
 	"github.com/dhananjaykakade/brewQA/engine/internal/visual"
 )
@@ -58,7 +60,41 @@ type TaskResult struct {
 	Issues []visual.Issue `json:"issues,omitempty"`
 	// Visual provides the fingerprints and any pixel counts associated with a screenshot.
 	Visual *visual.Result `json:"visual,omitempty"`
+	// Rule compares the approved expectation with a safe label, for example "above the maximum".
+	Rule *browser.Rule `json:"rule,omitempty"`
 	httpcheck.Result
+}
+
+// validRule prevents a raw answer or an impossible comparison reaching evidence.
+// A failed setup step may leave a rule unchecked. A pass must include a match.
+func (t TaskResult) validRule() bool {
+	r := t.Rule
+	if r == nil {
+		return true
+	}
+	if !r.Valid() || t.Kind != "browser" || !t.Audit || t.Capture || t.Visual != nil ||
+		!browser.Supported(t.Browser) || t.Steps < 1 || t.Steps > 12 || t.Expected != 200 ||
+		t.FailedStep < 0 || t.FailedStep > t.Steps || (t.Outcome == "PASS") != (t.Code == "") {
+		return false
+	}
+	if r.Observed == "notChecked" {
+		return t.Outcome != "PASS" && !(t.FailedStep == t.Steps && (t.Code == "TEXT_MISMATCH" || t.Code == "INPUT_MISMATCH" || t.Code == "VALIDITY_MISMATCH"))
+	}
+	if t.Actual != 200 {
+		return false
+	}
+	if r.Matches() {
+		// Page checks or late browser events can still fail after the field passed.
+		return t.FailedStep == 0 && (t.Outcome != "FAIL" ||
+			slices.Contains([]string{"DOM_ISSUES", "PAGE_EXCEPTION", "CONSOLE_ERROR", "ASSET_UNAVAILABLE"}, t.Code))
+	}
+	code := "VALIDITY_MISMATCH"
+	if r.Expected == "approvedText" {
+		code = "TEXT_MISMATCH"
+	} else if r.Expected == "approvedValue" {
+		code = "INPUT_MISMATCH"
+	}
+	return t.FailedStep == t.Steps && t.Outcome == "FAIL" && t.Code == code
 }
 
 // Report groups the individual results under one verdict. When a check is repeated the report
@@ -80,6 +116,21 @@ type Report struct {
 	Verdict string `json:"verdict"`
 	// Results holds each recorded outcome in execution order.
 	Results []TaskResult `json:"results"`
+}
+
+// validRules keeps a set of up to four examples together. A retest can select
+// just one, but a missing rule on another row makes the report inconsistent.
+func (r Report) validRules() bool {
+	count := 0
+	for _, row := range r.Results {
+		if row.Rule != nil {
+			count++
+			if !row.validRule() {
+				return false
+			}
+		}
+	}
+	return count == 0 || count == len(r.Results) && count <= r.TotalTasks && r.TotalTasks <= 4
 }
 
 // summary wraps the report with the file format version and an integrity check. This is the
@@ -178,6 +229,9 @@ func Read(root *os.Root, id string) (Report, error) {
 	if json.Unmarshal(data, &s) != nil || s.SchemaVersion != 1 || s.Report.RunID != id {
 		return Report{}, ErrRead
 	}
+	if !s.Report.validRules() {
+		return Report{}, ErrRead
+	}
 	expected, err := s.encode()
 	if err != nil || !bytes.Equal(data, expected) {
 		return Report{}, ErrRead
@@ -262,6 +316,9 @@ func (w *Writer) Close() error {
 // Record adds the completed result of one task to the local log. A failed check is recorded
 // just as a passed one is.
 func (w *Writer) Record(result TaskResult) error {
+	if !result.validRule() {
+		return ErrWrite
+	}
 	return w.appendEvent(event{Type: "result", Result: &result})
 }
 
@@ -283,6 +340,9 @@ func (w *Writer) appendEvent(entry event) error {
 // The viewer can open the HTML report after the run, and the retest command reads the matching
 // finished summary.
 func (w *Writer) Finish(report *Report, version string) error {
+	if !report.validRules() {
+		return ErrWrite
+	}
 	report.RunID = w.id
 	s := summary{SchemaVersion: 1, EngineVersion: version, StartedAt: w.started, FinishedAt: time.Now().UTC(), Report: *report}
 	data, err := s.encode()

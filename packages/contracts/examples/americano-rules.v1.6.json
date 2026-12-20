@@ -1,0 +1,121 @@
+{
+  "schemaVersion": "1.6",
+  "planId": "tasting-groups",
+  "target": "http://127.0.0.1:4173",
+  "profile": "americano",
+  "tasks": [
+    {
+      "id": "regular-group",
+      "kind": "browser",
+      "method": "GET",
+      "path": "/tasting",
+      "expect": {
+        "status": 200
+      },
+      "timeoutMs": 15000,
+      "dependsOn": [],
+      "required": true,
+      "audit": true,
+      "ruleCase": "valid",
+      "steps": [
+        {
+          "action": "fill",
+          "testId": "guests",
+          "value": "4"
+        },
+        {
+          "action": "expectValidity",
+          "testId": "guests",
+          "value": "valid"
+        },
+        {
+          "action": "click",
+          "testId": "next"
+        },
+        {
+          "action": "expectText",
+          "testId": "summary",
+          "value": "4 guests, pickup"
+        }
+      ]
+    },
+    {
+      "id": "odd-group",
+      "kind": "browser",
+      "method": "GET",
+      "path": "/tasting",
+      "expect": {
+        "status": 200
+      },
+      "timeoutMs": 15000,
+      "dependsOn": [],
+      "required": true,
+      "audit": true,
+      "ruleCase": "invalid",
+      "steps": [
+        {
+          "action": "fill",
+          "testId": "guests",
+          "value": "3"
+        },
+        {
+          "action": "expectValidity",
+          "testId": "guests",
+          "value": "stepMismatch"
+        }
+      ]
+    },
+    {
+      "id": "minimum-group",
+      "kind": "browser",
+      "method": "GET",
+      "path": "/tasting",
+      "expect": {
+        "status": 200
+      },
+      "timeoutMs": 15000,
+      "dependsOn": [],
+      "required": true,
+      "audit": true,
+      "ruleCase": "boundary",
+      "steps": [
+        {
+          "action": "fill",
+          "testId": "guests",
+          "value": "2"
+        },
+        {
+          "action": "expectValidity",
+          "testId": "guests",
+          "value": "valid"
+        }
+      ]
+    },
+    {
+      "id": "maximum-group",
+      "kind": "browser",
+      "method": "GET",
+      "path": "/tasting",
+      "expect": {
+        "status": 200
+      },
+      "timeoutMs": 15000,
+      "dependsOn": [],
+      "required": true,
+      "audit": true,
+      "ruleCase": "boundary",
+      "steps": [
+        {
+          "action": "fill",
+          "testId": "guests",
+          "value": "6"
+        },
+        {
+          "action": "expectValidity",
+          "testId": "guests",
+          "value": "valid"
+        }
+      ]
+    }
+  ]
+}

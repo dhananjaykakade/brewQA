@@ -56,9 +56,11 @@ Now consider an invoice. What should happen to the first description if someone 
 | Type a description and add another line | 32 visible controls and the same first description |
 | Remove that second line                 | 26 visible controls and the same first description |
 
-These counts belong to the [Get Invoice example](../projects/README.md). Your invoice may have different fields. In a second exercise, opening the branding and payment sections revealed eleven controls. Closing both brought the visible count back to 26. Each check starts with a fresh page. The version 1.4 example above describes one screen. Version 1.5 also tracks changes within a check.
+These counts belong to the [Get Invoice example](../projects/README.md). Your invoice may have different fields. In a second exercise, opening the branding and payment sections revealed eleven controls. Closing both brought the visible count back to 26. Each check starts with a fresh page. The version 1.4 example above describes one screen. Versions 1.5 and 1.6 also track changes within a check.
 
 If choosing “Business” reveals more questions, tell the reviewer what should appear, whether it is required and what should survive Back. [Try the coffee tasting](testing/form-journeys.md) to follow the same idea from an empty email field to a confirmation.
+
+For a [rule you can describe](testing/business-rules.md), give one example that should work, one that should fail and one at the limit. If two letters are enough for a student name, try Sam, J and Jo. The [comparison code](../engine/internal/browser/rules.go) records whether the error matched your expectation. Your examples stay in the local plan.
 
 1. [Propose an answer](../engine/internal/browser/suggestions.go). The browser tries invented values on a separate control. A minimum of two guests rules out one. A list of delivery choices needs your decision.
 2. [Follow the same field](../engine/internal/browser/journey.go). A box that moves down the page keeps its number. A new box gets a new number. The typed answer never goes into this history.

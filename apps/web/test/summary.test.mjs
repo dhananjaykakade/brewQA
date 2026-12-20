@@ -95,6 +95,106 @@ test('opens a failed browser retest with precise scope and failing step', async 
   report.results[0].failedStep = 5;
   await assert.rejects(load(sign(report)));
 });
+/**
+ * An invalid answer can be a successful test. Recalculate the checksum on each
+ * mutation to prove the viewer also checks the meaning of the observed result.
+ */
+test('keeps rule outcomes private and rejects impossible or unverified passes', async () => {
+  const result = {
+    id: 'one-letter',
+    required: true,
+    kind: 'browser',
+    browser: 'chrome',
+    steps: 2,
+    audit: true,
+    rule: { case: 'invalid', expected: 'invalid', observed: 'ariaInvalid' },
+    outcome: 'PASS',
+    expectedStatus: 200,
+    actualStatus: 200,
+    durationMs: 43,
+  };
+  const report = { ...sample.report, totalTasks: 1, results: [result] };
+  assert.deepEqual((await load(sign(report))).report, report);
+  for (const rule of [
+    { case: 'valid', expected: 'valid', observed: 'valid' },
+    { case: 'boundary', expected: 'rangeOverflow', observed: 'rangeOverflow' },
+    { case: 'invalid', expected: 'approvedText', observed: 'approvedText' },
+    { case: 'valid', expected: 'approvedValue', observed: 'approvedValue' },
+  ]) {
+    const data = await load(sign({ ...report, results: [{ ...result, rule }] }));
+    assert.deepEqual(data.report.results[0].rule, rule);
+  }
+  for (const change of [
+    { audit: undefined },
+    { steps: undefined },
+    { rule: { ...result.rule, case: 'valid' } },
+    { rule: { ...result.rule, case: 'unspecified' } },
+    { rule: { ...result.rule, value: 'private' } },
+    { rule: { ...result.rule, observed: 'private' } },
+    { rule: { ...result.rule, observed: 'notChecked' } },
+    { rule: { ...result.rule, observed: 'valid' } },
+    { rule: { ...result.rule, observed: 'differentText' } },
+    { rule: { ...result.rule, expected: 'typeMismatch' } },
+  ]) {
+    await assert.rejects(load(sign({ ...report, results: [{ ...result, ...change }] })));
+  }
+  const other = { ...result, id: 'second', rule: undefined };
+  await assert.rejects(load(sign({ ...report, totalTasks: 2, results: [result, other] })));
+});
+
+/** A final assertion that disagrees and an unreachable assertion need different explanations. */
+test('distinguishes a rule mismatch from an incomplete comparison and a failed page audit', async () => {
+  const row = {
+    id: 'group',
+    required: true,
+    kind: 'browser',
+    browser: 'chrome',
+    steps: 2,
+    failedStep: 2,
+    audit: true,
+    issues: undefined,
+    rule: { case: 'invalid', expected: 'rangeOverflow', observed: 'stepMismatch' },
+    outcome: 'FAIL',
+    code: 'VALIDITY_MISMATCH',
+    expectedStatus: 200,
+    actualStatus: 200,
+    durationMs: 2112,
+  };
+  /** Replace one part of a verified failure, for example the reported step. */
+  const read = (change) =>
+    load(
+      sign({
+        ...sample.report,
+        totalTasks: 1,
+        verdict: 'NOT READY',
+        results: [{ ...row, ...change }],
+      }),
+    );
+  await read({});
+  const unchecked = { ...row.rule, observed: 'notChecked' };
+  await read({ rule: unchecked, code: 'ELEMENT_MISSING' });
+  await read({ rule: unchecked, failedStep: 1 });
+  await read({
+    rule: { ...row.rule, observed: 'rangeOverflow' },
+    failedStep: undefined,
+    code: 'DOM_ISSUES',
+    issues: [{ code: 'UNLABELED_FIELD', count: 1 }],
+  });
+  await read({
+    rule: { ...row.rule, observed: 'rangeOverflow' },
+    failedStep: undefined,
+    code: 'CONSOLE_ERROR',
+  });
+  await read({
+    rule: { case: 'boundary', expected: 'approvedText', observed: 'differentText' },
+    code: 'TEXT_MISMATCH',
+  });
+  await assert.rejects(read({ rule: unchecked }));
+  await assert.rejects(read({ failedStep: 1 }));
+  await assert.rejects(read({ code: 'INPUT_MISMATCH' }));
+  await assert.rejects(read({ rule: { ...row.rule, observed: 'rangeOverflow' } }));
+});
+
 /** Reject damaged, unsupported or oversized files before their contents are shown. */
 test('rejects corrupt, re-encoded, unsupported or oversized input before display', async () => {
   const input = JSON.stringify(sample);

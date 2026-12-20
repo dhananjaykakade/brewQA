@@ -227,6 +227,6 @@ func prepare(root *os.Root, req Request, tasks map[string]Task, order []string, 
 	}
 	return execution{
 		app: app, session: session, baselines: baselines, sampleBrowser: req.SampleBrowser, forms: req.Forms, suggest: req.Suggest,
-		suite: doc.Suite(), journey: doc.SchemaVersion == "1.5", allowSubmit: need.Submit,
+		suite: doc.Suite(), journey: doc.formVisit(), allowSubmit: need.Submit,
 	}, nil
 }

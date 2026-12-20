@@ -71,6 +71,18 @@ To migrate a compatible browser visit, keep all assertions, opt in to each page 
 
 The CLI options `--forms` and `--suggest` are outside the plan. In 1.4 they describe the last inspected screen. In 1.5, `forms[taskId].changes` also records step zero and the inspected steps, using page-local `fieldId` values and optional `added`, `removed` and `changed` lists. `partial` marks an incomplete comparison and `newPage` resets identity. These fields and `suggestion` are absent from saved summary schema 1 and MCP results.
 
+## Validation and business rules in 1.6
+
+The [group size example](../../packages/contracts/examples/americano-rules.v1.6.json) uses `rulePlanSchema`, `AmericanoRulePlan` and `dist/americano-rules.v1.6.schema.json`. Its normalized Go SHA-256 is `d131dd98bbd96aa651a909c7901ee2c1d52f9396bfcfc25c315096429e7db133`. The [compatibility test](../../engine/contract_test.go) pins it. Preview each actual file to obtain its approval fingerprint.
+
+Version 1.6 keeps the 1.5 task, origin, action, permission, audit and size limits. Zod and the generated schema require `ruleCase` on every task. The owner chooses `valid`, `invalid` or `boundary`. The Go policy additionally checks the last step and its relationship to the case. Earlier assertions stay mandatory.
+
+- `expectValidity` compares the field with `valid`, `invalid` or a specific [ValidityState flag](https://developer.mozilla.org/en-US/docs/Web/API/ValidityState). A valid example must expect `valid`. An invalid example must expect a rejection. A boundary may expect either. For a general rejection, `aria-invalid="true"` counts too. A named flag must itself be true, including when multiple flags apply.
+- `expectText` or `expectValue` checks the approved literal. An error message can be the intended outcome of an invalid example. The case label alone never inverts a comparison.
+- To migrate a 1.5 plan, retain its assertions, set `schemaVersion` to `"1.6"`, label each example and finish each task with one of the three comparisons. Add an explicit comparison after a visibility check if needed. Review the edited file again. Keep earlier plans on 1.0 through 1.5 to retain their existing readers and fingerprints. Earlier versions reject `ruleCase`.
+
+Saved summary format 1 gains a `rule` object on every 1.6 task, including blocked tasks. Its fields are `case`, `expected` and `observed`. Observed validation reports a native reason, `valid` or `ariaInvalid`. Text and value comparisons record `approvedText` or `approvedValue` on a match and `differentText` or `differentValue` otherwise. An incomplete comparison records `notChecked`. The HTTP status stays separate. The CLI and viewer must support these new fields before opening a 1.6 run. Retests require the original case and expectation and repeat the comparison on a fresh page. See the [worked examples](../testing/business-rules.md).
+
 ## Local run records
 
 The Espresso plan contract and its hash are unchanged. The CLI report adds `totalTasks` and, when applicable, `runId`, `retestOf` and `selected`. Only a saved run receives a new ID. The selected IDs describe the explicit request. Results include freshly executed prerequisites and blocked tasks in execution order.

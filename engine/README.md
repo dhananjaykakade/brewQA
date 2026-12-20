@@ -124,6 +124,8 @@ Follow the [eight-step menu example](../docs/testing/app-checks.md) to verify a 
 
 Use [the field discovery guide](../docs/testing/form-discovery.md) to try `--forms` in `test` or `retest`. Version 1.4 audits list fields on the last inspected screen. A [version 1.5 form visit](../docs/testing/form-journeys.md) also tracks visible changes after each approved step. Request `--suggest` for invented examples and questions. A selected local `submit` step requires `--allow-submit` each time. These inventories stay out of saved reports. The [local project checks](../projects/README.md) exercise both versions.
 
+For [business rules](../docs/testing/business-rules.md), a 1.6 form visit labels each example and compares the last approved field check, text or value. For example, a group of three should trigger the even-number rule. Look for `Expected` and `Observed` in terminal output and `rule` on the JSON result. The same optional form history and submission permissions apply.
+
 ## Capture and compare screenshots
 
 [Run the receipt example](../docs/testing/visual-checks.md) to check a fixed viewport, review local screenshots, compare a pinned reference and retest a visual change. Version 1.4 supports six automatic page checks with `audit: true`. PNG evidence requires both `--allow-screenshots` and `--save`. Use synthetic pages only.

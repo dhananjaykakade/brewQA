@@ -41,9 +41,15 @@ const inspectElement = `function (id, action, value, phase, approvedURL, journey
       return {state:String(el.matches(':required,[aria-required="true"]'))===value?'ready':'required'};
     if (!el.willValidate) return {state:'denied'};
     // Reading validity is passive. checkValidity() would dispatch an invalid event.
-    const valid=el.validity.valid && el.getAttribute('aria-invalid')!=='true';
-    const matchesRule=value==='valid'?valid:value==='invalid'?!valid:el.validity[value]===true;
-    return {state:matchesRule?'ready':'validity'};
+    const validity=el.validity;
+    // Several flags can be true together. Preserve the exact one the owner asked for.
+    const flags=['valueMissing','typeMismatch','patternMismatch','tooShort','tooLong',
+                 'rangeUnderflow','rangeOverflow','stepMismatch','badInput','customError'];
+    const observed=validity.valid ? (el.getAttribute('aria-invalid')==='true'?'ariaInvalid':'valid')
+      : flags.includes(value) && validity[value] ? value : flags.find(key=>validity[key]);
+    if (!observed) return {state:'denied'};
+    const matchesRule=value==='invalid'?observed!=='valid':observed===value;
+    return {state:matchesRule?'ready':'validity',observed};
   }
   if (action === 'expectChecked') {
     if (!(el instanceof HTMLInputElement && ['checkbox','radio'].includes(el.type))) return {state:'denied'};
@@ -51,9 +57,10 @@ const inspectElement = `function (id, action, value, phase, approvedURL, journey
   }
   if (action === 'expectValue') {
     if (!(safeInput() || (el instanceof HTMLSelectElement && !el.multiple))) return {state:'denied'};
-    return {state:el.value===value ? 'ready':'input'};
+    return el.value===value ? {state:'ready',observed:'approvedValue'} : {state:'input',observed:'differentValue'};
   }
-  if (action === 'expectText') return {state:el.innerText.trim() === value ? 'ready' : 'text'};
+  if (action === 'expectText') return el.innerText.trim()===value ?
+    {state:'ready',observed:'approvedText'} : {state:'text',observed:'differentText'};
   if (el.matches(':disabled') || el.closest('[aria-disabled="true"]')) return {state:'disabled'};
   const x = rect.left + rect.width/2, y = rect.top + rect.height/2;
   if (!el.contains(document.elementFromPoint(x,y))) return {state:'covered'};
@@ -113,7 +120,9 @@ const inspectElement = `function (id, action, value, phase, approvedURL, journey
 // another element covering its center.
 type point struct {
 	State string
-	X, Y  float64
+	// Observed is a fixed comparison label. It never contains an answer from the page.
+	Observed string
+	X, Y     float64
 }
 
 // inspect asks the browser about one step without returning the page contents. A text
@@ -166,7 +175,7 @@ func (p *page) wait(step Step, phase string) (point, error) {
 			if code == "" {
 				return point{}, errProtocol
 			}
-			return point{}, problem{"FAIL", code}
+			return pos, problem{"FAIL", code}
 		}
 		select {
 		case <-p.ctx.Done():

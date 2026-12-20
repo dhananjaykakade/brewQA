@@ -18,6 +18,8 @@ The page check matches task IDs in the [plan](../../packages/contracts/examples/
 
 The viewer uses the [Zod](https://github.com/colinhacks/zod) 4.6.7 schema validator already pinned in the contracts workspace (MIT, no new transitive dependencies or lifecycle scripts). It rejects unknown fields, verifies the summary digest using Web Crypto and renders only typed fields. Keep the schema and [evidence writer](../../engine/internal/evidence/store.go) in sync. Removing the viewer removes the web package's need for Zod.
 
+The [business rules guide](../../docs/testing/business-rules.md) uses the shared 1.6 group size plan. The viewer accepts its version 1 reports, shows expected and actual rule results and explains incomplete steps. Compare a correct rejection with a mismatched reason. Check the mobile reading order and keep the file local.
+
 The cup uses a local adaptation of Aceternity UI's [3D Card Effect](https://ui.aceternity.com/components/3d-card-effect) and [dot background](https://ui.aceternity.com/components/grid-and-dot-backgrounds). The [Compare](https://ui.aceternity.com/components/compare) adaptation uses CSS clipping and a native range input over local captures of the clean and buggy [receipt fixture](../../fixtures/browser/receipt.html). It supports touch, tapping and keyboard input. The tilt respects reduced motion. No extra runtime packages or lifecycle scripts are required.
 
 The [DM Sans](https://fonts.google.com/specimen/DM+Sans) variable Latin font, version 17 from Google Fonts, is served locally with its [upstream notice](public/DM-Sans-OFL.txt). The system font stack works without it. There are no analytics, remote fonts or third-party scripts.

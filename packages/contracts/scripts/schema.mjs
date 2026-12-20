@@ -11,6 +11,7 @@ import {
   formPlanSchema,
   journeyPlanSchema,
   planSchema,
+  rulePlanSchema,
   suitePlanSchema,
   visualPlanSchema,
 } from '../dist/plan.js';
@@ -43,4 +44,5 @@ validateExamples(journeyPlanSchema, 'americano-journey.v1.2', ['americano-journe
 validateExamples(suitePlanSchema, 'americano-app.v1.3', ['americano-app.v1.3.json']);
 validateExamples(visualPlanSchema, 'americano-visual.v1.4', ['americano-visual.v1.4.json']);
 validateExamples(formPlanSchema, 'americano-forms.v1.5', ['americano-forms.v1.5.json']);
-console.info('Validated Espresso HTTP, Americano browser, app, visual and form plans.');
+validateExamples(rulePlanSchema, 'americano-rules.v1.6', ['americano-rules.v1.6.json']);
+console.info('Validated Espresso HTTP, Americano browser, app, visual, form and rule plans.');

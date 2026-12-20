@@ -19,7 +19,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
 	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
+	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
 )
 
 // example is a compact starting plan. Tests change individual fields so any rejection has a
@@ -47,6 +49,50 @@ func write(t *testing.T, dir string, p Document) {
 	}
 	if err := os.WriteFile(filepath.Join(dir, "plan.json"), data, 0600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestRuleRetestScope checks a saved row against the freshly approved task.
+// Even a report with a matching plan hash cannot substitute a different reason.
+func TestRuleRetestScope(t *testing.T) {
+	review, err := Load("../../..", "packages/contracts/examples/americano-rules.v1.6.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	task := review.Plan.Tasks[1]
+	tasks := map[string]Task{}
+	for _, item := range review.Plan.Tasks {
+		tasks[item.ID] = item
+	}
+	for _, rule := range []*browser.Rule{
+		nil,
+		{Case: "boundary", Expected: "stepMismatch", Observed: "stepMismatch"},
+		{Case: "invalid", Expected: "invalid", Observed: "stepMismatch"},
+	} {
+		row := evidence.TaskResult{ID: task.ID, Required: true, Kind: "browser", Browser: "chrome", Steps: len(task.Steps), Audit: true, Rule: rule,
+			Result: httpcheck.Result{Outcome: "PASS", Expected: 200, Actual: 200}}
+		report := evidence.Report{PlanID: review.Plan.ID, Hash: review.Hash, TotalTasks: len(tasks), Verdict: Passed,
+			RetestOf: strings.Repeat("a", 32), Selected: []string{task.ID}, Results: []evidence.TaskResult{row}}
+		writer, err := evidence.Begin(root, review.Hash, report.RetestOf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(writer.Finish(&report, "test"), writer.Close()); err != nil {
+			t.Fatal(err)
+		}
+		req := Request{RetestOf: report.RunID, Only: report.Selected, Browser: "chrome"}
+		if _, err := retestOrder(root, req, review, tasks); !errors.Is(err, evidence.ErrRead) {
+			t.Fatal("accepted different check", rule, err)
+		}
 	}
 }
 

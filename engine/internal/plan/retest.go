@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 
+	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
 	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
 )
 
@@ -48,6 +49,10 @@ func retestOrder(root *os.Root, req Request, review Review, tasks map[string]Tas
 		}
 		if review.Plan.Suite() {
 			kind = task.Kind
+		}
+		rule := browser.NewRule(task.RuleCase, task.Steps)
+		if (rule == nil) != (row.Rule == nil) || rule != nil && (rule.Case != row.Rule.Case || rule.Expected != row.Rule.Expected) {
+			return nil, evidence.ErrRead
 		}
 		if row.Audit != task.Audit || row.Capture != (task.Visual != nil) || row.Kind != kind || row.ID != id || row.Expected != task.Expect.Status || row.Required != *task.Required || row.Steps != len(task.Steps) || row.Browser != browserName {
 			return nil, evidence.ErrRead

@@ -110,9 +110,7 @@ func validScope(target, route string, assets []string, steps []Step, observe, jo
 			if step.Value == nil {
 				return false
 			}
-			switch *step.Value {
-			case "valid", "invalid", "valueMissing", "typeMismatch", "patternMismatch", "tooShort", "tooLong", "rangeUnderflow", "rangeOverflow", "stepMismatch", "badInput", "customError":
-			default:
+			if *step.Value != "valid" && *step.Value != "invalid" && !nativeReason(*step.Value) {
 				return false
 			}
 		case "fill", "select", "expectValue", "expectText":
@@ -176,6 +174,14 @@ func Observe(parent context.Context, name, target, route string, assets []string
 	start := time.Now()
 	defer func() { result.DurationMS = time.Since(start).Milliseconds() }()
 	result.Expected = 200
+	if o != nil && o.Rule != nil {
+		// The observation must describe the reviewed final step, never a previous pass.
+		expected := NewRule(o.Rule.Case, steps)
+		if !journey || expected == nil || *expected != *o.Rule {
+			result.Outcome, result.Code = "BLOCKED", "BROWSER_SCOPE_DENIED"
+			return
+		}
+	}
 	if !Supported(name) || !journey && !ValidScope(target, route, assets, steps, observe) ||
 		journey && (!o.Audit || o.Capture || !ValidFormScope(target, route, assets, steps) || Submits(steps) && !o.AllowSubmit) {
 		result.Outcome, result.Code = "BLOCKED", "BROWSER_SCOPE_DENIED"
@@ -199,7 +205,13 @@ func Observe(parent context.Context, name, target, route string, assets []string
 			}
 		}
 		for i, step := range steps {
-			if err := page.perform(step); err != nil {
+			var err error
+			if journey && o.Rule != nil && i+1 == len(steps) {
+				err = page.compareRule(step, o.Rule)
+			} else {
+				err = page.perform(step)
+			}
+			if err != nil {
 				result.Actual = page.status
 				failedStep = i + 1
 				// Preserve the primary assertion failure even if capture is unavailable.

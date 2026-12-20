@@ -393,6 +393,103 @@ function student(js) {
 }
 
 /**
+ * Start at USD 40.00 in the real editor. A 10% discount leaves USD 36.00.
+ * At 100% the line is free. One hundredth more should trigger the app's own error.
+ * @see https://github.com/dhananjaykakade/get-invoice/blob/2b99885ba4a9701549f64c703ea9b7fb748070f4/src/modules/invoices/domain.ts
+ */
+function discount(js) {
+  /** Enter only made-up details. There is no Save step. */
+  const fill = (testId, value) => ({ action: 'fill', testId, value });
+  /** Compare the amount shown on the first invoice line with a reviewed amount. */
+  const total = (value) => ({ action: 'expectText', testId: 'total', value });
+  /** Verify the starting price before checking one discount or its rejection. */
+  const example = (id, kind, percent, result) => {
+    const steps = [
+      fill('number', 'DEMO-1'),
+      fill('company', 'Example Studio'),
+      fill('client', 'Example Buyer'),
+      fill('first', 'Demo service'),
+      fill('quantity', '2'),
+      fill('price', '20'),
+      total('USD 40.00'),
+      fill('discount', percent),
+      result,
+    ];
+    return {
+      id,
+      steps,
+      fields: 26,
+      hidden: 11,
+      required: 0,
+      checkpoints: [[steps.length, 26, 11]],
+      rule: { case: kind, expected: 'approvedText', observed: 'approvedText' },
+    };
+  };
+  const regular = example('ten-percent', 'valid', '10', total('USD 36.00'));
+  return {
+    ...editor(js),
+    cases: [
+      regular,
+      example('over-limit', 'invalid', '100.01', {
+        action: 'expectText',
+        testId: 'discount-error',
+        value: 'Enter a percentage from 0 to 100.',
+      }),
+      example('full-discount', 'boundary', '100', total('USD 0.00')),
+    ],
+    negative: {
+      path: '/',
+      steps: [...regular.steps.slice(0, -1), total('USD 35.99')],
+      code: 'TEXT_MISMATCH',
+      rule: { ...regular.rule, observed: 'differentText' },
+    },
+  };
+}
+
+/**
+ * Check the real two-character minimum. Wait for the password error to confirm
+ * that validation ran before treating a name without an error as acceptable.
+ * @see https://github.com/dhananjaykakade/evolve-ai-updated/blob/cada16be81eef58af8e6467f797c992594f0b47e/Evolve-main/src/components/forms/StudentForm.tsx
+ */
+function studentName(js) {
+  /** Keep the password empty so even the two-letter example cannot create an account. */
+  const example = (id, kind, name, expected) => {
+    const steps = [
+      { action: 'fill', testId: 'name', value: name },
+      { action: 'fill', testId: 'email', value: 'sam@example.test' },
+      { action: 'submit', testId: 'review' },
+      { action: 'expectValidity', testId: 'password', value: 'invalid' },
+      { action: 'expectValidity', testId: 'name', value: expected },
+    ];
+    return {
+      id,
+      steps,
+      fields: 3,
+      hidden: 0,
+      required: 0,
+      sensitiveKind: 'password',
+      invalid: expected === 'valid' ? 1 : 2,
+      checkpoints: [[steps.length, 3, 0]],
+      rule: { case: kind, expected, observed: expected === 'valid' ? 'valid' : 'ariaInvalid' },
+    };
+  };
+  return {
+    ...student(js),
+    cases: [
+      example('three-letters', 'valid', 'Sam', 'valid'),
+      example('one-letter', 'invalid', 'J', 'invalid'),
+      example('two-letters', 'boundary', 'Jo', 'valid'),
+    ],
+    negative: {
+      path: '/',
+      steps: example('control', 'valid', 'J', 'valid').steps,
+      code: 'VALIDITY_MISMATCH',
+      rule: { case: 'valid', expected: 'valid', observed: 'ariaInvalid' },
+    },
+  };
+}
+
+/**
  * Resolve the operator’s chosen directory and refuse ambiguous locations. A drive root or a
  * link cannot stand in for an approved project.
  */
@@ -415,7 +512,7 @@ export function planFor(suite, target) {
    * Build one required page visit with its approved steps and assets. The static form needs no
    * script, while the exam uses one local bundle.
    */
-  const task = (id, path, steps) => ({
+  const task = (id, path, steps, rule) => ({
     id,
     kind: 'browser',
     method: 'GET',
@@ -425,17 +522,18 @@ export function planFor(suite, target) {
     dependsOn: [],
     required: true,
     audit: true,
+    ruleCase: rule?.case,
     steps,
     assets: suite.js ? ['/bundle.js'] : undefined,
   });
   return {
-    schemaVersion: suite.guided ? '1.5' : '1.4',
+    schemaVersion: suite.cases[0].rule ? '1.6' : suite.guided ? '1.5' : '1.4',
     planId: 'local-regression',
     target,
     profile: 'americano',
     tasks: [
-      ...suite.cases.map((c) => task(c.id, suite.route, c.steps)),
-      task('control', suite.negative.path, suite.negative.steps),
+      ...suite.cases.map((c) => task(c.id, suite.route, c.steps, c.rule)),
+      task('control', suite.negative.path, suite.negative.steps, suite.negative.rule),
     ],
   };
 }
@@ -446,11 +544,11 @@ export function planFor(suite, target) {
  */
 export function prepare({ root, profile, source, fields, required, browser, bundle }) {
   check(
-    ['invoice', 'exam', 'form', 'editor', 'student'].includes(profile) &&
+    ['invoice', 'exam', 'form', 'editor', 'student', 'discount', 'name'].includes(profile) &&
       ['chrome', 'chromium', 'edge'].includes(browser),
     'BAD_PROFILE_OR_BROWSER',
   );
-  const component = profile === 'editor' || profile === 'student';
+  const component = ['editor', 'student', 'discount', 'name'].includes(profile);
   check(component || bundle === undefined, 'UNUSED_OPTIONS');
   const dir = approvedRoot(root);
   const hash = createHash('sha256').update(JSON.stringify([dir, profile, browser]));
@@ -488,10 +586,10 @@ export function prepare({ root, profile, source, fields, required, browser, bund
     if (component) {
       const assets = approvedRoot(bundle);
       hash.update(JSON.stringify(assets));
-      suite =
-        profile === 'editor'
-          ? editor(read(assets, 'invoice-editor.js', 2 << 20, hash))
-          : student(read(assets, 'evolve-student.js', 2 << 20, hash));
+      const build = { editor, student, discount, name: studentName }[profile];
+      const file =
+        profile === 'editor' || profile === 'discount' ? 'invoice-editor.js' : 'evolve-student.js';
+      suite = build(read(assets, file, 2 << 20, hash));
     } else suite = profile === 'invoice' ? invoice(load) : exam(load);
   }
   const digest = hash.update(JSON.stringify([suite, planFor(suite, 'loopback')])).digest('hex');

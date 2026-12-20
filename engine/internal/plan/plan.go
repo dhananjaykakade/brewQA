@@ -65,7 +65,13 @@ type Document struct {
 // Suite identifies versions that keep the kind of each task in saved results. For instance,
 // a 1.5 browser retest must match the original task kind and number of actions.
 func (d Document) Suite() bool {
-	return d.SchemaVersion == "1.3" || d.SchemaVersion == "1.4" || d.SchemaVersion == "1.5"
+	return d.SchemaVersion == "1.3" || d.SchemaVersion == "1.4" || d.formVisit()
+}
+
+// formVisit limits guided forms and rule examples to audited browser visits.
+// For example, neither version can include an API write or a screenshot.
+func (d Document) formVisit() bool {
+	return d.SchemaVersion == "1.5" || d.SchemaVersion == "1.6"
 }
 
 // Task describes one check and its prerequisites. A page that needs an app can depend on the
@@ -103,6 +109,8 @@ type Task struct {
 	Audit bool `json:"audit,omitempty"`
 	// Visual requests a screenshot or a comparison with an earlier picture.
 	Visual *visual.Spec `json:"visual,omitempty"`
+	// RuleCase names the example the owner chose, such as a boundary at two guests.
+	RuleCase string `json:"ruleCase,omitempty"`
 }
 
 // Review describes the checks in the file. It never grants permission to execute.
@@ -204,7 +212,7 @@ func parse(data []byte) (Review, error) {
 	}
 	interactive := (p.SchemaVersion == "1.1" || p.SchemaVersion == "1.2") && p.Profile == "americano"
 	suite := p.Suite() && p.Profile == "americano"
-	journey := p.SchemaVersion == "1.5"
+	journey := p.formVisit()
 	if !suite && !interactive && (p.SchemaVersion != "1.0" || p.Profile != "espresso") {
 		return Review{}, errors.New("UNSUPPORTED_PLAN")
 	}
@@ -216,6 +224,13 @@ func parse(data []byte) (Review, error) {
 	}
 	for _, t := range p.Tasks {
 		if !identifier.MatchString(t.ID) || t.Required == nil || t.DependsOn == nil {
+			return Review{}, errInvalid
+		}
+		if p.SchemaVersion == "1.6" {
+			if browser.NewRule(t.RuleCase, t.Steps) == nil {
+				return Review{}, errInvalid
+			}
+		} else if t.RuleCase != "" {
 			return Review{}, errInvalid
 		}
 		if journey {
@@ -288,7 +303,7 @@ func validKeys(d *json.Decoder, depth int, key string) bool {
 		if tok != true {
 			return false
 		}
-	case "method", "path", "session", "cookie", "mediaType", "baselineRun", "sha256":
+	case "method", "path", "session", "cookie", "mediaType", "baselineRun", "sha256", "ruleCase":
 		if tok == "" {
 			return false
 		}
@@ -307,7 +322,7 @@ func validKeys(d *json.Decoder, depth int, key string) bool {
 				return false
 			}
 			switch name {
-			case "schemaVersion", "planId", "target", "profile", "tasks", "id", "kind", "method", "path", "expect", "status", "timeoutMs", "dependsOn", "required",
+			case "schemaVersion", "planId", "target", "profile", "tasks", "id", "kind", "method", "path", "expect", "status", "timeoutMs", "dependsOn", "required", "ruleCase",
 				"steps", "action", "testId", "value", "assets", "command", "entry", "sha256", "args", "body", "session", "cookie", "exitCode", "mediaType", "headers", "json", "name", "pointer", "equals", "audit", "capture", "visual", "mode", "baselineRun", "maxChangedPixels":
 			default:
 				return false

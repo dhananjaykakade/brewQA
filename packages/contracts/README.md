@@ -14,4 +14,6 @@ The [visual example](examples/americano-visual.v1.4.json) adds optional browser 
 
 The [form example](examples/americano-forms.v1.5.json) checks conditional fields, validation and Back. Use `formPlanSchema`, `AmericanoFormPlan` and `dist/americano-forms.v1.5.schema.json`. Version 1.5 requires audited browser steps and a separate grant for a local Submit rehearsal. Read the [migration notes](../../docs/architecture/data-contracts.md#guided-form-visits-in-15) and [try the walkthrough](../../docs/testing/form-journeys.md).
 
+The [rule example](examples/americano-rules.v1.6.json) checks ordinary, invalid and boundary group sizes. Use `rulePlanSchema`, `AmericanoRulePlan` and `dist/americano-rules.v1.6.schema.json`. The runner also verifies that the last comparison fits the example. See the [migration notes](../../docs/architecture/data-contracts.md#validation-and-business-rules-in-16) and [worked example](../../docs/testing/business-rules.md).
+
 The [dependency example](examples/espresso-dependencies.v1.json) checks the home page before an expected 404. The shared fixtures pass through the Go plan reader and the TypeScript validators. See [CLI limits and migration notes](../../docs/architecture/data-contracts.md) and the [cross-language test](../../engine/contract_test.go) before changing a schema or hash.

@@ -42,7 +42,7 @@ export interface PlanOptions {
   save?: boolean;
   /** Only for visual tasks. Requires browser and save. */
   allowScreenshots?: boolean;
-  /** Rehearse a reviewed 1.5 submit event locally, for example to check a validation message. Requires a browser. */
+  /** Rehearse a reviewed form event locally, for example to check a validation message. Requires a browser. */
   allowSubmit?: boolean;
   /** Stop a pending run using an AbortController. */
   signal?: AbortSignal;
@@ -77,6 +77,44 @@ export interface CheckResult {
 }
 
 /**
+ * Reasons a browser can flag a field. For example, three guests in a form
+ * accepting only even group sizes trigger stepMismatch.
+ * @see https://developer.mozilla.org/en-US/docs/Web/API/ValidityState
+ */
+export type FieldError =
+  | 'valueMissing'
+  | 'typeMismatch'
+  | 'patternMismatch'
+  | 'tooShort'
+  | 'tooLong'
+  | 'rangeUnderflow'
+  | 'rangeOverflow'
+  | 'stepMismatch'
+  | 'badInput'
+  | 'customError';
+
+/**
+ * A rule records the kind of example and the comparison, never the answer.
+ * For example, an app's ariaInvalid satisfies an expected invalid result.
+ */
+export interface RuleResult {
+  /** The owner chose this case. A boundary can be inclusive or exclusive. */
+  case: 'valid' | 'invalid' | 'boundary';
+  /** What the final step requires. The original plan holds any exact text. */
+  expected: 'valid' | 'invalid' | FieldError | 'approvedText' | 'approvedValue';
+  /** A missing control or blocked prerequisite leaves the comparison unchecked. */
+  observed:
+    | 'notChecked'
+    | 'valid'
+    | FieldError
+    | 'ariaInvalid'
+    | 'approvedText'
+    | 'differentText'
+    | 'approvedValue'
+    | 'differentValue';
+}
+
+/**
  * Connect a result to a named task. For a browser check, failedStep can identify the first
  * interaction to investigate.
  */
@@ -95,6 +133,8 @@ export interface TaskResult extends CheckResult {
   failedStep?: number;
   /** The plan requested a page audit, such as checking for unlabeled controls. */
   audit?: true;
+  /** For a 1.6 plan, compare the final field or displayed result against the approved rule. */
+  rule?: RuleResult;
   /** The plan requested a screenshot. Look for visual to confirm it was saved. */
   capture?: true;
   /** How many times each kind of issue occurred, without copying the page's text. */
