@@ -35,7 +35,7 @@ const limits = { encoding: 'utf8', windowsHide: true, timeout: 45000, maxBuffer:
 export async function previewServer(suite, run) {
   const pages = new Map([
     [suite.route, suite.page],
-    [suite.negative.path, suite.negative.page ?? suite.page],
+    ...(suite.choices ? [] : [[suite.negative.path, suite.negative.page ?? suite.page]]),
   ]);
   const server = createServer({ requestTimeout: 5000, headersTimeout: 5000 }, (req, res) => {
     const script = req.url === '/bundle.js' && suite.js;
@@ -64,7 +64,10 @@ export async function previewServer(suite, run) {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   try {
-    return await run('http://127.0.0.1:' + server.address().port);
+    // Keep the address identical. Only the approved control label changes.
+    return await run('http://127.0.0.1:' + server.address().port, () =>
+      pages.set(suite.route, suite.negative.page),
+    );
   } finally {
     const closed = once(server, 'close');
     server.close();
@@ -193,6 +196,79 @@ export function verifyResults(suite, { report, forms }) {
 }
 
 /**
+ * Match the redacted review to exactly the operator-approved order. For example,
+ * the student email must come before the name, with neither sample value in the list.
+ */
+export function checkOrder(suite, review, replay, browser) {
+  const expected = suite.order.map((choice) => {
+    const { label, action } = suite.choices[choice - 1];
+    return { choice, label, action };
+  });
+  check(
+    typeof replay?.sha256 === 'string' &&
+      /^[a-f0-9]{64}$/.test(replay.sha256) &&
+      replay.sha256 !== review.sha256 &&
+      isDeepStrictEqual(replay, {
+        id: replay.sha256.slice(0, 32),
+        browser,
+        target: review.plan.target,
+        path: suite.route,
+        planSHA256: review.sha256,
+        actions: expected,
+        sha256: replay.sha256,
+      }),
+    'RECORDING_CHANGED',
+  );
+}
+
+/**
+ * Make a recording, verify the separate review and try the same replay twice.
+ * The second visit changes a control in place. A generic browser error cannot pass.
+ */
+async function runRecording(invoke, suite, args, browser, review, changeControl) {
+  const grant = [...args, '--target', review.plan.target, '--browser', browser];
+  const { recordingId } = await invoke(
+    ['record', ...grant, '--approve', review.sha256, '--save'],
+    0,
+    [...suite.order, 0, ''].join('\n'),
+  );
+  const ref = ['--recording', recordingId];
+  const { replay } = await invoke(['plan', ...args, ...ref]);
+  check(replay?.id === recordingId, 'WRONG_RECORDING');
+  checkOrder(suite, review, replay, browser);
+  const play = ['replay', ...grant, ...ref, '--approve', replay.sha256];
+  const { report } = await invoke(play);
+  const [pass] = report.results;
+  check(
+    report.verdict === 'PASSED CHECKED SCOPE' &&
+      report.sha256 === replay.sha256 &&
+      pass.outcome === 'PASS' &&
+      pass.actualStatus === 200 &&
+      isDeepStrictEqual(pass.workflow, suite.cases[0].workflow),
+    'REPLAY_FAILED',
+  );
+  changeControl();
+  const { report: stopped } = await invoke(play, 2);
+  const [row] = stopped.results;
+  check(
+    stopped.verdict === 'INCOMPLETE' &&
+      stopped.sha256 === replay.sha256 &&
+      row.actualStatus === 200 &&
+      row.outcome === 'BLOCKED' &&
+      row.code === suite.negative.code &&
+      row.failedStep === suite.negative.failedStep &&
+      isDeepStrictEqual(row.workflow, suite.negative.workflow),
+    'CHANGED_CONTROL_NOT_BLOCKED',
+  );
+  return {
+    choices: suite.order,
+    confirmed: pass.workflow.matched,
+    control: row.code,
+    failedStep: row.failedStep,
+  };
+}
+
+/**
  * Build BrewQA in a temporary folder and verify that the selected app matches the expected
  * project. For example, the exam check needs a discoverable error page before a browser can
  * open it.
@@ -207,13 +283,21 @@ async function runProfile({ dir, suite }, browser, allowSubmit) {
       timeout: 180000,
     });
     /**
-     * Run the local checker and read its structured answer. The deliberate failure should
-     * return exit code 1. A startup error is a different outcome.
+     * Run the local checker and read its structured answer. A deliberately wrong
+     * assertion returns 1. A changed control must block with exit 2 and a known reason.
      */
-    const invoke = async (args, expected = 0) => {
+    const invoke = async (args, expected = 0, input) => {
       let result;
       try {
-        result = await command(cli, [...args, '--json'], limits);
+        const pending = command(cli, [...args, '--json'], limits);
+        if (input !== undefined) {
+          // Feed only the fixed approved choice numbers. A failed pipe stops the profile.
+          const sent = new Promise((resolve, reject) => {
+            pending.child.stdin.on('error', reject);
+            pending.child.stdin.end(input, resolve);
+          });
+          [result] = await Promise.all([pending, sent]);
+        } else result = await pending;
       } catch (error) {
         result = error;
       }
@@ -234,12 +318,13 @@ async function runProfile({ dir, suite }, browser, allowSubmit) {
         ),
       'PROJECT_MISMATCH',
     );
-    return await previewServer(suite, async (target) => {
+    return await previewServer(suite, async (target, changeControl) => {
       const args = ['--root', work, '--plan', 'checks.json'];
       const plan = planFor(suite, target);
       writeFileSync(join(work, 'checks.json'), JSON.stringify(plan), { flag: 'wx', mode: 0o600 });
       const { review } = await invoke(['plan', ...args]);
       check(isDeepStrictEqual(review.plan, JSON.parse(JSON.stringify(plan))), 'PLAN_CHANGED');
+      if (suite.choices) return runRecording(invoke, suite, args, browser, review, changeControl);
       // The operator has approved these fixed cases and the immutable inputs.
       // Only the ephemeral loopback port is chosen after that approval.
       const result = await invoke(
@@ -277,6 +362,7 @@ export async function main(args) {
     ),
   );
   options['allow-submit'] = { type: 'boolean' };
+  options['allow-replay'] = { type: 'boolean' };
   const { values, tokens } = parseArgs({ args, options, tokens: true, allowPositionals: false });
   check(Object.keys(values).length === tokens.length, 'DUPLICATE_ARGUMENT');
   const snapshot = prepare(values);
@@ -290,7 +376,13 @@ export async function main(args) {
     if (needsSubmit)
       console.info('Also requires --allow-submit to rehearse the local form handler.');
     if (suite.guided) console.info('Review suggestions for', suite.examples.join(', '));
+    if (suite.choices)
+      console.info(
+        'Also requires --allow-replay for this exact order and a second visit with a changed label.',
+        JSON.stringify(suite.order),
+      );
     for (const { id, fields, required, checkpoints, sensitiveKind, invalid } of suite.cases) {
+      if (suite.choices) continue;
       console.info(id, 'expected fields', fields, 'required', required);
       if (invalid !== undefined) console.info('Expected fields with errors', invalid);
       if (checkpoints) console.info('Step, visible, hidden', JSON.stringify(checkpoints));
@@ -313,6 +405,10 @@ export async function main(args) {
     return;
   }
   check(values.approve === digest, 'APPROVAL_MISMATCH');
+  check(
+    Boolean(values['allow-replay']) === Boolean(suite.choices),
+    suite.choices ? 'REPLAY_APPROVAL_REQUIRED' : 'UNUSED_OPTIONS',
+  );
   check(
     Boolean(values['allow-submit']) === needsSubmit,
     needsSubmit ? 'SUBMIT_APPROVAL_REQUIRED' : 'UNUSED_OPTIONS',

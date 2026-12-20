@@ -5,8 +5,8 @@
  * @see https://nodejs.org/api/test.html
  */
 
+import { checkOrder, main, previewServer, verifyResults } from './run.mjs';
 import { formMarkup, planFor, prepare } from './snapshots.mjs';
-import { main, previewServer, verifyResults } from './run.mjs';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -557,6 +557,92 @@ test('the exam workflow requires the right screen result on both routes', (t) =>
     change(copy.report.results);
     assert.throws(() => verifyResults(suite, copy));
   }
+});
+
+/**
+ * A profile must receive a second grant for the exact replay. The changed
+ * label belongs to the negative visit only, on the same local page.
+ */
+test('recording profiles pin the real component, action order and replay permission', async (t) => {
+  const root = workspace(t);
+  for (const [profile, file, count, step] of [
+    ['invoice-replay', 'invoice-editor.js', 7, 7],
+    ['student-replay', 'evolve-student.js', 2, 3],
+  ]) {
+    writeFileSync(join(root, file), '/* local component */');
+    const settings = { profile, root, bundle: root, browser: 'chrome' };
+    const { suite, digest } = prepare(settings);
+    const plan = planFor(suite, 'http://127.0.0.1:4173');
+    assert.equal(plan.schemaVersion, '1.8');
+    assert.equal(plan.tasks.length, 1);
+    assert.equal(plan.tasks[0].steps.length, 2);
+    assert.equal(plan.tasks[0].choices.length, count);
+    assert.equal(suite.negative.failedStep, step);
+    assert.deepEqual(
+      suite.order.toSorted((a, b) => a - b),
+      Array.from({ length: count }, (_, i) => i + 1),
+    );
+    assert.ok(suite.choices.every((c) => c.action === 'fill' && c.testId !== 'password'));
+    assert.doesNotMatch(suite.page, /Different destination/);
+    assert.match(suite.negative.page, /Different destination/);
+    const args = [
+      '--profile',
+      profile,
+      '--root',
+      root,
+      '--bundle',
+      root,
+      '--browser',
+      'chrome',
+      '--approve',
+      digest,
+    ];
+    await assert.rejects(main(args), /REPLAY_APPROVAL_REQUIRED/);
+    await assert.rejects(main([...args, '--allow-replay', '--allow-submit']), /UNUSED_OPTIONS/);
+    writeFileSync(join(root, file), '/* changed */');
+    await assert.rejects(main([...args, '--allow-replay']), /APPROVAL_MISMATCH/);
+  }
+});
+
+/** Reject a student review that swaps the fields or accidentally includes an answer. */
+test('the profile refuses a different or unredacted replay before it can run', () => {
+  const suite = {
+    route: '/',
+    choices: [
+      { action: 'fill', label: 'Name' },
+      { action: 'fill', label: 'Email' },
+    ],
+    order: [2, 1],
+  };
+  const review = { sha256: 'a'.repeat(64), plan: { target: 'http://127.0.0.1:4173' } };
+  const replay = {
+    id: 'b'.repeat(32),
+    sha256: 'b'.repeat(64),
+    planSHA256: review.sha256,
+    browser: 'chrome',
+    path: '/',
+    target: review.plan.target,
+    actions: [
+      { choice: 2, action: 'fill', label: 'Email' },
+      { choice: 1, action: 'fill', label: 'Name' },
+    ],
+  };
+  checkOrder(suite, review, replay, 'chrome');
+  for (const change of [
+    { actions: replay.actions.toReversed() },
+    { pageText: 'private-input' },
+    { actions: replay.actions.map((a) => ({ ...a, value: 'private-input' })) },
+    { browser: 'edge' },
+    { path: '/other' },
+    { target: 'http://127.0.0.1:4174' },
+    { id: 'c'.repeat(32) },
+    { planSHA256: 'b'.repeat(64) },
+    { sha256: review.sha256, id: 'a'.repeat(32) },
+  ])
+    assert.throws(
+      () => checkOrder(suite, review, { ...replay, ...change }, 'chrome'),
+      /RECORDING_CHANGED/,
+    );
 });
 
 /** A passing result for the wrong reason must never satisfy a project regression check. */

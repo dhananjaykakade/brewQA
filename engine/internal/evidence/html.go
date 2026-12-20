@@ -63,7 +63,7 @@ td::before{content:attr(data-label);font-weight:500;color:#655c53}
 <td data-label="Expected">{{if .Workflow}}Visible text at {{if eq (len .Workflow.Checkpoints) 1}}step 1{{else}}steps {{range $index, $step := .Workflow.Checkpoints}}{{if $index}}, {{end}}{{$step}}{{end}}{{end}}{{else if .Rule}}{{.Rule.ExpectedLabel}}{{else if eq .Kind "build"}}Exit 0{{else}}{{.Expected}}{{end}}</td>
 <td data-label="Actual">{{if .Workflow}}<span>{{.Workflow.Matched}} of {{len .Workflow.Checkpoints}} confirmed{{if .Actual}}<br><small>HTTP {{.Actual}}</small>{{end}}</span>{{else if .Rule}}{{.Rule.ObservedLabel}}{{if and .Actual (ne .Actual 200)}} · HTTP {{.Actual}}{{end}}{{else if .ExitCode}}Exit {{.ExitCode}}{{else if .Actual}}{{.Actual}}{{else}}—{{end}}</td>
 <td data-label="Time">{{.DurationMS}} ms</td>
-<td data-label="Reason"><span>{{if .FailedStep}}Step {{.FailedStep}}<br>{{end}}{{if eq .Code "SCREEN_ERROR"}}The app showed the marked error.<br>{{else if eq .Code "SCREEN_UNSETTLED"}}The expected screen did not settle.<br>{{end}}<code>{{if .Code}}{{.Code}}{{else}}—{{end}}</code></span></td>
+<td data-label="Reason"><span>{{if .FailedStep}}Step {{.FailedStep}}<br>{{end}}{{if eq .Code "SCREEN_ERROR"}}The app showed the marked error.<br>{{else if eq .Code "SCREEN_UNSETTLED"}}The expected screen did not settle.<br>{{else if eq .Code "REPLAY_TARGET_CHANGED"}}The recorded control changed. Review it before recording again.<br>{{end}}<code>{{if .Code}}{{.Code}}{{else}}—{{end}}</code></span></td>
 </tr>{{end}}</tbody></table></section>
 <p>Run <code>{{.RunID}}</code></p>
 <p>Plan SHA-256 <code>{{.Hash}}</code></p>

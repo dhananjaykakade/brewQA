@@ -120,6 +120,12 @@ The browser opens the menu, follows the approved link to options, chooses decaf,
 
 Follow the [coffee order walkthrough](../docs/testing/rendered-workflows.md) with the [1.7 plan](../packages/contracts/examples/americano-workflow.v1.7.json). Start and end each audited task with `expectText`. Choose an `errorTestId` that should stay hidden or absent. The preview lists the expected steps and marker. The buggy shop returns 200 yet fails at step 7 with `SCREEN_ERROR`. The same order at the fixed shop confirms all four visible results.
 
+## Record and replay a visit
+
+Try the [step-by-step recording guide](../docs/testing/record-replay.md) with the [1.8 menu](../packages/contracts/examples/americano-recording.v1.8.json). Preview with `plan`. Approve that menu for `record --save` and enter `2`, `1` and `0` on separate lines. Review the saved order with `plan --recording ID`. To run `replay`, use that ID, the original browser and the full replay fingerprint. Saving the replay also enables a linked `retest` with `--recording ID`.
+
+Interactive recording has three minutes. Automated replay uses the task timeout. In `--json` mode the recorder reads the same single numbers from standard input without prompts. Only a finished visit returns `recordingId`. The offline review returns `replay.actions` and `replay.sha256`. The [local regression profiles](../projects/README.md#recording-checks) demonstrate how to check the exact approved order before running it.
+
 ## Test a local application
 
 Follow the [eight-step menu example](../docs/testing/app-checks.md) to verify a build, start the app, test login and a protected API, then sign out. Version 1.3 uses `--profile americano`. Add `--browser` only for plans with browser tasks. Approve the exact actions with `--allow-build`, `--allow-start`, `--allow-auth` and `--allow-write` as applicable. The first two also require `--node` with the absolute path of a trusted Node executable. Use the [application plan](../packages/contracts/examples/americano-app.v1.3.json) as a reference.

@@ -175,7 +175,8 @@ function consistentRule(row: z.infer<typeof taskFields>) {
  */
 function consistentWorkflow(row: z.infer<typeof taskFields>) {
   const screenFailure = row.code === 'SCREEN_ERROR' || row.code === 'SCREEN_UNSETTLED';
-  if (!row.workflow) return !screenFailure;
+  const changed = row.code === 'REPLAY_TARGET_CHANGED';
+  if (!row.workflow) return !screenFailure && !changed;
   if (row.kind !== 'browser' || !row.audit || row.capture || row.rule || !row.steps) return false;
   const { checkpoints, matched } = row.workflow;
   if (
@@ -186,6 +187,19 @@ function consistentWorkflow(row: z.infer<typeof taskFields>) {
     matched > checkpoints.length
   )
     return false;
+  // A changed button stops replay after the opening check, before the closing check.
+  if (changed)
+    return (
+      row.required &&
+      row.outcome === 'BLOCKED' &&
+      row.actualStatus === 200 &&
+      checkpoints.length === 2 &&
+      matched === 1 &&
+      !!row.failedStep &&
+      row.failedStep > 1 &&
+      row.failedStep < row.steps &&
+      !row.issues
+    );
   if (row.outcome === 'PASS' || row.code === 'DOM_ISSUES')
     return row.actualStatus === 200 && matched === checkpoints.length && !row.failedStep;
   const failed = row.failedStep;
@@ -302,6 +316,8 @@ const report = z
       data.results.some((row) => row.rule) &&
       (data.totalTasks > 4 || data.results.some((row) => !row.rule))
     )
+      return false;
+    if (data.totalTasks !== 1 && data.results.some((row) => row.code === 'REPLAY_TARGET_CHANGED'))
       return false;
     if (
       data.results.some((row) => row.workflow) &&

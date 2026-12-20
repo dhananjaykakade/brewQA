@@ -174,6 +174,10 @@ func Observe(parent context.Context, name, target, route string, assets []string
 	start := time.Now()
 	defer func() { result.DurationMS = time.Since(start).Milliseconds() }()
 	result.Expected = 200
+	if o != nil && o.Replay != nil && !validReplay(o, steps) {
+		result.Outcome, result.Code = "BLOCKED", "BROWSER_SCOPE_DENIED"
+		return
+	}
 	if o != nil && o.ErrorTestID != "" {
 		o.Matched = 0
 		if !journey || o.Rule != nil || NewWorkflow(o.ErrorTestID, steps) == nil {
@@ -194,7 +198,12 @@ func Observe(parent context.Context, name, target, route string, assets []string
 		result.Outcome, result.Code = "BLOCKED", "BROWSER_SCOPE_DENIED"
 		return
 	}
-	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
+	limit := 15 * time.Second
+	if o != nil && o.recorder != nil {
+		// A person may take time to choose. Automated replays retain the ordinary deadline.
+		limit = 3 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(parent, limit)
 	defer cancel()
 	err := withBrowser(ctx, name, func(c *client) error {
 		page := newPage(c, target, route, assets)
@@ -215,12 +224,21 @@ func Observe(parent context.Context, name, target, route string, assets []string
 			}
 		}
 		for i, step := range steps {
+			if i == 1 && o != nil && o.recorder != nil {
+				if err := o.recorder.choose(page); err != nil {
+					return err
+				}
+			}
+			if o != nil && o.Replay != nil && i > 0 && i < len(steps)-1 {
+				page.guard = o.Replay[i-1].Stamp
+			}
 			var err error
 			if journey && o.Rule != nil && i+1 == len(steps) {
 				err = page.compareRule(step, o.Rule)
 			} else {
 				err = page.perform(step)
 			}
+			page.guard = ""
 			if err != nil {
 				result.Actual = page.status
 				failedStep = i + 1

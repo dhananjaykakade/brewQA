@@ -572,6 +572,86 @@ function approvedRoot(root) {
 }
 
 /**
+ * Record two real components without saving an invoice or registering a student.
+ * The invoice uses the app's own total. The student fixture confirms both
+ * synthetic answers reached their fields. It never reads the password field.
+ * @see https://github.com/dhananjaykakade/get-invoice/blob/2b99885ba4a9701549f64c703ea9b7fb748070f4/src/modules/invoices/domain.ts
+ * @see https://github.com/dhananjaykakade/evolve-ai-updated/blob/cada16be81eef58af8e6467f797c992594f0b47e/Evolve-main/src/components/forms/StudentForm.tsx
+ */
+function recording(js, invoiceCheck) {
+  const fixture = invoiceCheck ? discount(js, true) : student(js);
+  const workflow = fixture.cases[0].steps;
+  const fields = invoiceCheck
+    ? workflow.filter((step) => step.action === 'fill')
+    : ['name', 'email'].map((testId, i) => ({
+        action: 'fill',
+        testId,
+        value: fixture.examples[i],
+      }));
+  const labels = invoiceCheck
+    ? ['Sample number', 'Studio', 'Buyer', 'Description', 'Quantity', 'Unit price', 'Discount']
+    : ['Student name', 'Contact address'];
+  const choices = fields.map((step, i) => ({ ...step, label: labels[i] }));
+  const order = invoiceCheck ? [1, 3, 2, 4, 6, 5, 7] : [2, 1];
+  const steps = invoiceCheck
+    ? [workflow[0], workflow.at(-1)]
+    : [
+        { action: 'expectText', testId: 'review', value: 'Check sample' },
+        { action: 'expectText', testId: 'progress', value: 'Both samples present' },
+      ];
+  const page =
+    fixture.page +
+    (invoiceCheck
+      ? ''
+      : `<p data-testid="progress"></p><script>
+    // Indicate that both sample values reached the controls, without echoing them.
+    document.addEventListener('input',()=>{
+      const form=document.querySelector('#root form');
+      const ready=form.elements.namedItem('name').value==='Sam Taylor' &&
+        form.elements.namedItem('email').value==='sam@example.test';
+      document.querySelector('[data-testid="progress"]').textContent=ready?'Both samples present':'';
+    });
+  </script>`);
+  // Change the accessible name on the SAME test ID. A missing element or a
+  // different HTTP response would not prove that replay compared the controls.
+  const changed = invoiceCheck ? 'quantity' : 'name';
+  const different =
+    page +
+    `<script>
+    // React may have rendered already. Check once now and again when a control mounts.
+    const mark=()=>{
+      const field=document.querySelector('[data-testid="${changed}"]');
+      if (!field) return;
+      observer.disconnect();
+      field.setAttribute('aria-label','Different destination');
+      field.addEventListener('input',()=>{throw Error('Unexpected edit')});
+    };
+    const observer=new MutationObserver(mark);
+    observer.observe(document.getElementById('root'),{childList:true,subtree:true,attributes:true});
+    mark();
+  </script>`;
+  return {
+    js,
+    page,
+    framework: fixture.framework,
+    route: fixture.route,
+    errorTestId: invoiceCheck ? 'discount-error' : 'unexpected-error',
+    choices,
+    order,
+    cases: [
+      { id: 'practice', steps, workflow: { checkpoints: [1, order.length + 2], matched: 2 } },
+    ],
+    negative: {
+      path: '/',
+      page: different,
+      code: 'REPLAY_TARGET_CHANGED',
+      failedStep: invoiceCheck ? 7 : 3,
+      workflow: { checkpoints: [1, order.length + 2], matched: 1 },
+    },
+  };
+}
+
+/**
  * Turn the agreed cases into browser checks at the temporary local address. Each check starts
  * fresh so the removal case must first add a line.
  */
@@ -592,12 +672,14 @@ export function planFor(suite, target) {
     audit: true,
     ruleCase: rule?.case,
     errorTestId: suite.errorTestId,
+    choices: suite.choices,
     steps,
     assets: suite.js ? ['/bundle.js'] : undefined,
   });
   let schemaVersion = suite.guided ? '1.5' : '1.4';
   if (suite.cases[0].rule) schemaVersion = '1.6';
   if (suite.errorTestId) schemaVersion = '1.7';
+  if (suite.choices) schemaVersion = '1.8';
   return {
     schemaVersion,
     planId: 'local-regression',
@@ -605,31 +687,38 @@ export function planFor(suite, target) {
     profile: 'americano',
     tasks: [
       ...suite.cases.map((c) => task(c.id, suite.route, c.steps, c.rule)),
-      task('control', suite.negative.path, suite.negative.steps, suite.negative.rule),
+      ...(suite.choices
+        ? []
+        : [task('control', suite.negative.path, suite.negative.steps, suite.negative.rule)]),
     ],
   };
 }
+
+/**
+ * Keep each component beside its only permitted bundle. For example, the
+ * invoice replay must never load the student form, even if both files exist.
+ */
+const components = new Map([
+  ['editor', { file: 'invoice-editor.js', build: editor }],
+  ['discount', { file: 'invoice-editor.js', build: discount }],
+  ['invoice-workflow', { file: 'invoice-editor.js', build: (js) => discount(js, true) }],
+  ['invoice-replay', { file: 'invoice-editor.js', build: (js) => recording(js, true) }],
+  ['student', { file: 'evolve-student.js', build: student }],
+  ['name', { file: 'evolve-student.js', build: studentName }],
+  ['student-replay', { file: 'evolve-student.js', build: (js) => recording(js, false) }],
+]);
 
 /**
  * Pick a supported project and bind the requested checks to the selected files. Changing the
  * expected number of required fields changes the review fingerprint.
  */
 export function prepare({ root, profile, source, fields, required, browser, bundle }) {
+  const component = components.get(profile);
   check(
-    [
-      'invoice',
-      'exam',
-      'form',
-      'editor',
-      'student',
-      'discount',
-      'name',
-      'invoice-workflow',
-      'exam-workflow',
-    ].includes(profile) && ['chrome', 'chromium', 'edge'].includes(browser),
+    (component || ['invoice', 'exam', 'exam-workflow', 'form'].includes(profile)) &&
+      ['chrome', 'chromium', 'edge'].includes(browser),
     'BAD_PROFILE_OR_BROWSER',
   );
-  const component = ['editor', 'student', 'discount', 'name', 'invoice-workflow'].includes(profile);
   check(component || bundle === undefined, 'UNUSED_OPTIONS');
   const dir = approvedRoot(root);
   const hash = createHash('sha256').update(JSON.stringify([dir, profile, browser]));
@@ -667,12 +756,7 @@ export function prepare({ root, profile, source, fields, required, browser, bund
     if (component) {
       const assets = approvedRoot(bundle);
       hash.update(JSON.stringify(assets));
-      const build = { editor, student, discount, name: studentName, 'invoice-workflow': discount }[
-        profile
-      ];
-      const file =
-        build === editor || build === discount ? 'invoice-editor.js' : 'evolve-student.js';
-      suite = build(read(assets, file, 2 << 20, hash), profile === 'invoice-workflow');
+      suite = component.build(read(assets, component.file, 2 << 20, hash));
     } else suite = profile === 'invoice' ? invoice(load) : exam(load, profile === 'exam-workflow');
   }
   const digest = hash.update(JSON.stringify([suite, planFor(suite, 'loopback')])).digest('hex');

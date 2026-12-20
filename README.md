@@ -35,6 +35,8 @@ Check [validation and business rules](docs/testing/business-rules.md) with a gro
 
 [Try a coffee order that fails with HTTP 200](docs/testing/rendered-workflows.md). Follow the drink from the menu to the final summary. See why a visible order error stops the check, then retest the fix with the same plan.
 
+[Record your own order and replay it](docs/testing/record-replay.md). Choose milk before decaf, check the recorded steps and try again after the shop changes the checkbox label.
+
 ## Check a page visually
 
 [Capture a receipt and reproduce a visual regression](docs/testing/visual-checks.md) with an approved local browser. Compare a pinned reference, inspect changed pixels and check for six common image, layout and labeling problems. Images stay in the run directory. Ask your existing assistant to draft page checks with `brewqa_draft`, or use `brewqa draft` for an offline starting point.

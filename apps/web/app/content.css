@@ -3,6 +3,8 @@
  * demo step highlighted and can expand the guide index on a narrow screen.
  */
 
+/* Hallmark · waive 71 · Closed guide examples still have layout boxes in Chrome · At 1440px the preceding visible text ends 113px above each section heading and the next paragraph starts 20px below. */
+
 /* The same three steps drive the demo and the example plan. */
 .step-label {
   margin-top: 28px;

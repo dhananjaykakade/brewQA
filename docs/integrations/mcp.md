@@ -46,4 +46,6 @@ For [rule examples](../testing/business-rules.md), use the owner’s cases and e
 
 For [rendered workflows](../testing/rendered-workflows.md), confirm a positive result and the error marker with the owner. Propose `audit: true` and `errorTestId` on every visit. Start and end each with `expectText`. For example, a visible order error stops a coffee check even if the drink summary is correct. The draft selects 1.7. Keep rule cases and captures in separate plans. Review the local draft before granting any run. Read `workflow.checkpoints`, `workflow.matched` and any `failedStep` together. HTTP 200 alone cannot prove the workflow passed.
 
+[Recording menus](../testing/record-replay.md) use the local CLI only. MCP cannot choose actions, grant recording access or approve a replay. Keep the menu and recording local. A 1.8 menu cannot run as an ordinary `brewqa_run` request.
+
 Build and start grants require `--node ABSOLUTE_PATH` on the server. Use `--browser` only if the plan includes browser tasks. The doctor reports enabled actions. An agent cannot choose an executable, supply credentials or grant itself permission. Configure the disposable identity in the operator-controlled server environment only. Remove grants after use.

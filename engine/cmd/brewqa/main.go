@@ -39,9 +39,11 @@ const (
   brewqa discover [--root DIR] [--json]
   brewqa espresso --target http://127.0.0.1:PORT [--path /] [--expect 200] [--json]
   brewqa draft --root DIR --target ORIGIN [--package DIR] [--path PAGE...] [--audit] [--capture] [--json]
-  brewqa plan --root DIR --plan FILE.json [--json]
+  brewqa plan --root DIR --plan FILE.json [--recording ID] [--json]
+  brewqa record --root DIR --plan MENU.json --target ORIGIN --browser NAME --approve MENU_SHA256 --save [--json]
+  brewqa replay --root DIR --plan MENU.json --recording ID --target ORIGIN --browser NAME --approve REPLAY_SHA256 [--save] [--json]
   brewqa test --root DIR --plan FILE.json --target ORIGIN --approve SHA256 [--save] [--json]
-  brewqa retest --root DIR --plan FILE.json --target ORIGIN --approve SHA256 --run ID --only TASK [--only TASK...] [--save] [--json]
+  brewqa retest --root DIR --plan FILE.json --target ORIGIN --approve SHA256 --run ID --only TASK [--only TASK...] [--recording ID] [--save] [--json]
   brewqa mcp --root DIR [--target ORIGIN --approve SHA256 [--browser NAME] [--allow-save]]
   brewqa --version
 
@@ -64,6 +66,10 @@ Rule plans (1.6) label valid, invalid and boundary examples. Each result compare
 the approved expectation with the observed field error, text match or value match.
 Workflow plans (1.7) start and end with expectText. A visible errorTestId stops
 the visit even if the page returned 200. Results count confirmed text checks.
+Recording menus (1.8) allow up to ten different choices in one browser visit.
+Use numbers only, 0 to finish or q to discard. The session lasts three minutes.
+Record needs --save for .brewqa/recordings. Review with plan --recording ID.
+Only replay accepts the new fingerprint for the first run of that sequence.
 Use --save to write a new local record under .brewqa/runs/ in the approved root.
 Exit codes: 0 completed, 1 required assertion failed, 2 incomplete or invalid, 3 review.`
 )
@@ -78,6 +84,8 @@ type output struct {
 	Project      *discovery.Project               `json:"project,omitempty"`
 	Result       *httpcheck.Result                `json:"result,omitempty"`
 	Review       *plan.Review                     `json:"review,omitempty"`
+	RecordingID  string                           `json:"recordingId,omitempty"`
+	Replay       *plan.ReplayReview               `json:"replay,omitempty"`
 	Report       *evidence.Report                 `json:"report,omitempty"`
 	Forms        map[string]browser.FormInventory `json:"forms,omitempty"`
 }
@@ -119,7 +127,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	jsonMode := slices.Contains(args, "--json") || slices.Contains(args, "--json=true")
-	result := execute(ctx, args, &jsonMode)
+	var result output
+	if args[0] == "record" {
+		result = recordCommand(ctx, args, &jsonMode, os.Stdin, stderr)
+	} else {
+		result = execute(ctx, args, &jsonMode)
+	}
 	code := 0
 	if result.Error != "" {
 		code = 2
@@ -154,6 +167,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return emit(stdout, string(data), code)
 	}
 	if result.Error != "" {
+		if hint := recordingHint(result.Command, result.Error); hint != "" {
+			return emit(stderr, "BrewQA: "+result.Error+"\n"+hint, code)
+		}
 		return emit(stderr, "BrewQA: "+result.Error+" (see brewqa --help)", code)
 	}
 	return emit(stdout, result.text(), code)
@@ -176,7 +192,7 @@ func execute(ctx context.Context, args []string, jsonMode *bool) output {
 	if command == "draft" {
 		return draftCommand(ctx, args, jsonMode)
 	}
-	if command == "plan" || command == "test" || command == "retest" {
+	if command == "plan" || command == "test" || command == "retest" || command == "replay" {
 		return planCommand(ctx, args, jsonMode)
 	}
 	if command != "doctor" && command != "discover" && command != "espresso" {
@@ -236,6 +252,12 @@ func execute(ctx context.Context, args []string, jsonMode *bool) output {
 // text turns the answer into a readable summary. A failed status check can show expected 200
 // and received 404 without displaying the page body.
 func (o output) text() string {
+	if o.RecordingID != "" {
+		return "Final check passed. Recording saved locally.\nRecording ID: " + o.RecordingID + "\nReview with plan --recording " + o.RecordingID + " and the same --root and --plan before replay."
+	}
+	if o.Replay != nil {
+		return replayText(o.Replay)
+	}
 	if o.Command == "draft" && o.Review != nil {
 		data, err := json.MarshalIndent(o.Review.Plan, "", "  ")
 		if err != nil {

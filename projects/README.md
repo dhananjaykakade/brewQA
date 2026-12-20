@@ -1,6 +1,6 @@
 # Local project regression checks
 
-These nine profiles use operator-selected local inputs. They let you confirm that BrewQA recognizes the correct outcome and also catches a known bad outcome. They work without a live site, a test account or a database. No customer checkout, compiled bundle or run evidence is committed here.
+These eleven profiles use operator-selected local inputs. They let you confirm that BrewQA recognizes the correct outcome and also catches a known bad outcome. They work without a live site, a test account or a database. No customer checkout, compiled bundle or run evidence is committed here.
 
 | Profile            | What runs                                                                            | Expected result                                                                                                                                                    | Control that must fail                                                                |
 | ------------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
@@ -8,8 +8,10 @@ These nine profiles use operator-selected local inputs. They let you confirm tha
 | `editor`           | Get Invoice's actual `InvoiceFields` component in a synthetic React form             | Expand two sections to go from 26 to 33 to 37 fields. Close them to reach 30 then 26. A second line adds six controls. Its removal keeps the original description. | Expecting one line after adding another fails on the final step                       |
 | `discount`         | Get Invoice’s editor, validator and line calculation                                 | Two USD 20 units total USD 36.00 after 10% off, USD 0.00 at 100%, and trigger the percentage error at 100.01%                                                      | Expecting USD 35.99 after 10% off fails                                               |
 | `invoice-workflow` | Get Invoice’s line editor and discount message                                       | Confirm Add line item, USD 40.00 and USD 36.00 in order                                                                                                            | A 100.01% discount shows the marked error on step 9                                   |
+| `invoice-replay`   | Get Invoice’s editor with seven recorded actions                                     | Enter the price before the quantity and confirm USD 36.00                                                                                                          | Changing the quantity label blocks step 7 before input                                |
 | `student`          | Evolve AI’s `StudentForm` component with the app’s validation and no account service | The empty form flags three fields. A valid name and malformed email leave two errors. Correcting the email leaves only the password error.                         | Expecting the corrected email to remain invalid fails on the final step               |
 | `name`             | Evolve AI’s student name validation                                                  | After the form checks the empty password, Sam and Jo have no name error and J is marked invalid                                                                    | Expecting J to pass fails                                                             |
+| `student-replay`   | Evolve AI’s student form with two recorded actions                                   | Fill the email before the name and verify both sample answers arrived                                                                                              | Changing the name label blocks step 3 before input                                    |
 | `exam`             | The Evolve AI exam app's compiled local entry module mounted in a minimal shell      | The access error route displays the expected alert                                                                                                                 | A missing route returns HTTP 200 in the shell but triggers a console error in the app |
 | `exam-workflow`    | Evolve AI’s built confirmation and error routes                                      | The confirmation heading appears on `/submitted`                                                                                                                   | The error alert stops `/error` at step 1, despite HTTP 200                            |
 | `form`             | An anonymous reconstruction of native controls from one literal TSX form             | Visible and required counts match your independent expectations and labels pass the audit                                                                          | Adding one unlabeled field triggers exactly one missing-label finding                 |
@@ -18,7 +20,7 @@ The [CLI field inventory](../docs/testing/form-discovery.md) is available indepe
 
 ## Before you run
 
-Use the [BrewQA development setup](../README.md) with a supported Chrome, Chromium or Edge installation. Run from the BrewQA root. Choose a trusted local source tree and review the selected files. Use only builds prepared for local testing without production credentials or customer data. The two exam and five component profiles execute the chosen JavaScript in a fresh, restricted browser. Do not use this as a sandbox for untrusted code.
+Use the [BrewQA development setup](../README.md) with a supported Chrome, Chromium or Edge installation. Run from the BrewQA root. Choose a trusted local source tree and review the selected files. Use only builds prepared for local testing without production credentials or customer data. The two exam and seven component profiles execute the chosen JavaScript in a fresh, restricted browser. Do not use this as a sandbox for untrusted code.
 
 The commands below preview the requested checks. Use absolute directory paths. The root for the exam profile is the Vite frontend package inside the workspace.
 
@@ -28,11 +30,11 @@ pnpm test:projects --profile exam --root /path/to/evolve/Evolve-Exam --browser c
 pnpm test:projects --profile form --root /path/to/next-app --source app/apply/page.tsx --fields 6 --required 3 --browser chrome
 ```
 
-After reviewing the requested actions and inputs, repeat **the same command** with `--approve REVIEWED_SHA256`. Replace the placeholder with the preview's digest. Confirm the expected counts independently. A changed file, browser, root, expectation or task changes the digest. To cancel, do not approve. For `student` and `name` only, add `--allow-submit` as a second, explicit grant. The rehearsal delivers an event to the isolated form handler. The password stays empty and an unexpected acceptance fails the check.
+After reviewing the requested actions and inputs, repeat **the same command** with `--approve REVIEWED_SHA256`. Replace the placeholder with the preview's digest. Confirm the expected counts independently. A changed file, browser, root, expectation or task changes the digest. To cancel, do not approve. For `student` and `name` only, add `--allow-submit` as a second, explicit grant. For the two replay profiles use `--allow-replay` instead. The submission rehearsal delivers an event to the isolated form handler. The password stays empty and an unexpected acceptance fails the check.
 
 The runner builds the local BrewQA CLI, runs bounded discovery on the chosen root and uses a temporary directory for its plan. It binds an ephemeral IPv4 loopback port and serves only the selected in-memory pages and optional module. The plan must match the approved checks with that origin before the CLI receives its own reviewed hash. No app server, package script, login, native form request, screenshot or report upload is requested. The server and temporary run directory are closed on success and on ordinary errors.
 
-Each plan includes a required negative control. The inner report must be `NOT READY` for exactly that expected reason. The outer command exits successfully only if the normal cases pass, the field counts match and the control fails as intended. Missing browsers, unexpected errors, extra omitted fields and changed pages fail the regression run. Review why a check changed before updating an expectation.
+Each profile includes a required negative control. Ordinary controls must return `NOT READY` for the expected reason. Replay controls must block a changed action with `INCOMPLETE` at the specified step. The outer command succeeds only when both the expected results and the deliberate problem match. Missing browsers, unexpected errors, extra omitted fields and unrelated page changes fail the regression run.
 
 ## Prepare the editor fixture
 
@@ -94,6 +96,22 @@ After review, repeat each command with its own `--approve REVIEWED_SHA256`. Neit
 - **Get Invoice** starts with the editor’s Add line item button. Entering two units at USD 20 shows USD 40.00. A 10% discount gives USD 36.00. In a fresh draft, 100.01% triggers the validator’s error during the discount step. The fixture exposes that message without saving the draft.
 - **Evolve AI** loads the built `/submitted` page directly and checks its heading. With the same expectation, `/error` must fail on the app’s alert. A local observer adds identifiers to the existing heading and alert. No test is submitted. The older `exam` profile separately checks that the denial has the expected wording.
 
+## Recording checks
+
+Build the [editor](#prepare-the-editor-fixture) and [student](#prepare-the-student-fixture) bundles first. These exercises use the same local components. Preview each one from the BrewQA root.
+
+```sh
+pnpm test:projects --profile invoice-replay --root "$INVOICE" --bundle "$BREWQA/.brewqa/project-bundles" --browser chrome
+pnpm test:projects --profile student-replay --root "$EVOLVE_MAIN" --bundle "$BREWQA/.brewqa/project-bundles" --browser chrome
+```
+
+Check the synthetic inputs, the numbered order and the deliberate label change. If you agree, repeat each command with its own `--approve REVIEWED_SHA256 --allow-replay`. This permission covers the listed order and the two replay attempts. The harness sends only those numbers to the CLI, checks the redacted review against the exact order, labels, actions, browser and address, then uses the separate replay fingerprint. It discards the temporary recording on exit. To choose the order yourself, use the [interactive exercise](../docs/testing/record-replay.md).
+
+- **Get Invoice** uses `1, 3, 2, 4, 6, 5, 7`. Enter a sample invoice number, buyer, studio, description, unit price, quantity and discount. The opening Add line item button and final USD 36.00 total give two visible confirmations. In the second replay the quantity keeps its ID but has a different accessible label. Step 7 must stop before editing it.
+- **Evolve AI** uses `2, 1`. Enter a sample email before the name. The fixture checks the actual controls and displays “Both samples present” when both match. It leaves the password empty and never triggers submission. Changing the name’s accessible label must stop step 3. This verifies field entry. The separate student and name profiles exercise validation.
+
+Both controls serve the same address and return HTTP 200. The browser must report `REPLAY_TARGET_CHANGED` with exactly **one of two** results confirmed. A missing script or console error cannot satisfy the check.
+
 ## Scope and limits
 
 - The landing-page check reads `.next/server/app/index.html` and selects the expected heading and checkbox structure. It does not load the rest of Next.js. The editor uses the supplied bundle. The digest identifies the selected bytes. Verify build provenance separately.
@@ -102,6 +120,8 @@ After review, repeat each command with its own `--approve REVIEWED_SHA256`. Neit
 - The HTML and TSX inputs are limited to 256 KiB each and a bundle to 2 MiB. Linked input files and directories below the root are refused. Keep checkouts stable during review. Do not point checks at production or treat a passing sample as release approval.
 
 ## Local verification record
+
+On 20 December 2026, Windows Chrome ran the eight profiles below and [both recording checks](#recording-checks) on Get Invoice `2b99885` and Evolve AI `cada16b`. The ten profiles passed 18 expected cases and caught ten deliberate problems. Both replays confirmed the two visible results, then stopped at the intended field in the changed versions. The individual recording visits are setup for the replays and do not add to the case count. The separate private form was outside this run.
 
 On 20 December 2026, Windows Chrome ran the [two new workflow profiles](#workflow-checks) alongside the six profiles below. In that eight-profile run, 16 expected cases passed and eight deliberate failures were detected. The invoice workflow confirmed steps 1, 8 and 10. The control stopped at step 9 with two results confirmed. The exam confirmation passed and the error page stopped at step 1 with zero confirmed. Both controls returned `SCREEN_ERROR`. The five component profiles contributed 107 observations. The separate private form was outside this run.
 

@@ -4,4 +4,6 @@ The [greeting journey](../engine/README.md#test-a-chromium-interaction) uses one
 
 Use the same server for the [coffee order](../docs/testing/rendered-workflows.md). The buggy options page shows an error when milk is selected. Both variants show the expected drink and return HTTP 200. The 1.7 workflow must catch the visible error and pass after switching to clean.
 
+For the [recording exercise](../docs/testing/record-replay.md), record milk before decaf on `clean`. Restart with `node fixtures/browser/serve.mjs changed`. Only the milk label changes. Replay should stop on step 2 with `REPLAY_TARGET_CHANGED`. Restore `clean` and retest the saved run with the same recording.
+
 The current JSON sample lives with the shared contract. For future app fixtures, pair a clean baseline and a single seeded defect in separate `clean/` and `buggy/` directories. Record the expected check ID, coverage, verdict and cleanup instructions alongside each pair. Use disposable synthetic identities and no real payments. See the [test strategy](../docs/testing/testing-strategy.md).

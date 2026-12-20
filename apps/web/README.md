@@ -22,6 +22,8 @@ The [business rules guide](../../docs/testing/business-rules.md) uses the shared
 
 The [visible results guide](../../docs/testing/rendered-workflows.md) uses the shared 1.7 coffee order. Open the broken shop’s summary and its retest separately. Both show HTTP 200. Expect three of four results at step 7 on the first visit and all four after the fix. The viewer rejects impossible progress and never reads the plan from disk.
 
+The [recording guide](../../docs/testing/record-replay.md) on `/docs#recording` shows the menu preview, record, review and replay commands. The website never records a visit. The viewer takes a run’s `summary.json`. When the milk label changes, expect one of two results confirmed and an explanation of why replay stopped. Keep `recording.json` in the original project.
+
 The cup uses a local adaptation of Aceternity UI's [3D Card Effect](https://ui.aceternity.com/components/3d-card-effect) and [dot background](https://ui.aceternity.com/components/grid-and-dot-backgrounds). The [Compare](https://ui.aceternity.com/components/compare) adaptation uses CSS clipping and a native range input over local captures of the clean and buggy [receipt fixture](../../fixtures/browser/receipt.html). It supports touch, tapping and keyboard input. The tilt respects reduced motion. No extra runtime packages or lifecycle scripts are required.
 
 The [DM Sans](https://fonts.google.com/specimen/DM+Sans) variable Latin font, version 17 from Google Fonts, is served locally with its [upstream notice](public/DM-Sans-OFL.txt). The system font stack works without it. There are no analytics, remote fonts or third-party scripts.

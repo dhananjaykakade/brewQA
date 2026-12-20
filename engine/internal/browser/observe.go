@@ -30,6 +30,10 @@ type Observation struct {
 	ErrorTestID string `json:"-"`
 	// Matched counts confirmed text steps, for example two before a failed third screen.
 	Matched int `json:"-"`
+	// Replay pins the controls chosen between the opening and closing text checks.
+	Replay []Gesture `json:"-"`
+	// recorder is local to the terminal. A plan cannot start an input session.
+	recorder *recorder
 	// AllowSubmit is a separate operator grant to rehearse the approved local submit event.
 	AllowSubmit bool `json:"-"`
 	// Forms holds the last screen and any step history for immediate display in the terminal.

@@ -18,4 +18,6 @@ The [rule example](examples/americano-rules.v1.6.json) checks ordinary, invalid 
 
 The [workflow example](examples/americano-workflow.v1.7.json) checks visible results and names the order error that must stop the visit. Use `workflowPlanSchema`, `AmericanoWorkflowPlan` and `dist/americano-workflow.v1.7.schema.json`. Read the [migration notes](../../docs/architecture/data-contracts.md#rendered-workflows-in-17) and [retest the coffee order](../../docs/testing/rendered-workflows.md).
 
+The [recording menu](examples/americano-recording.v1.8.json) fixes two visible checks and offers a choice of actions between them. Use `recordingPlanSchema`, `AmericanoRecordingPlan` and `dist/americano-recording.v1.8.schema.json`. The menu and the saved recording have separate formats and approvals. Read the [migration notes](../../docs/architecture/data-contracts.md#recording-menus-in-18) and [try a replay](../../docs/testing/record-replay.md).
+
 The [dependency example](examples/espresso-dependencies.v1.json) checks the home page before an expected 404. The shared fixtures pass through the Go plan reader and the TypeScript validators. See [CLI limits and migration notes](../../docs/architecture/data-contracts.md) and the [cross-language test](../../engine/contract_test.go) before changing a schema or hash.

@@ -85,6 +85,8 @@ test('reviewed smoke checks', async () => {
 - For a [1.7 order workflow](../../docs/testing/rendered-workflows.md), use the reviewed browser options with `save: true`. The broken example throws a `BrewQAError` with code `SCREEN_ERROR`. Read `error.report?.results[0]?.workflow` for `{ checkpoints: [1, 3, 5, 7], matched: 3 }`. After fixing the shop, call `expectRetest` with the same options, the saved `run` ID and `only: ['customize']`. The new result should confirm four text checks.
 - All three assertions accept an optional `signal` for cancellation. Allow time for the runner's own deadlines and browser shutdown. A caller timeout alone may leave work running. Windows can terminate a child immediately on abort.
 
+For a [1.8 recording menu](../../docs/testing/record-replay.md), use the local CLI. The test helpers do not start interactive recording or grant replay approval.
+
 ## Understand a failure
 
 | Code or verdict            | What to do                                                                                                                                                            |

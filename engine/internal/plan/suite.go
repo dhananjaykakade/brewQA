@@ -159,6 +159,8 @@ func (p Permissions) Allows(request Permissions) bool {
 // execution holds the resources prepared for a single run, including the local app and any
 // approved reference images.
 type execution struct {
+	// replay pins the controls on the single visit allowed by a recording plan.
+	replay        []browser.Gesture
 	sampleBrowser browser.Sampler
 	forms         map[string]browser.FormInventory
 	suggest       bool

@@ -71,7 +71,7 @@ func (d Document) Suite() bool {
 // formVisit limits forms, rules and workflows to audited browser visits.
 // For example, a checkout rehearsal cannot include an API write or a screenshot.
 func (d Document) formVisit() bool {
-	return d.SchemaVersion == "1.5" || d.SchemaVersion == "1.6" || d.SchemaVersion == "1.7"
+	return d.SchemaVersion == "1.5" || d.SchemaVersion == "1.6" || d.SchemaVersion == "1.7" || d.SchemaVersion == "1.8"
 }
 
 // Task describes one check and its prerequisites. A page that needs an app can depend on the
@@ -113,6 +113,8 @@ type Task struct {
 	RuleCase string `json:"ruleCase,omitempty"`
 	// ErrorTestID names the workflow error panel, for example order-error.
 	ErrorTestID string `json:"errorTestId,omitempty"`
+	// Choices lets a tester pick an order, for example milk before decaf. Only 1.8 accepts it.
+	Choices []browser.Choice `json:"choices,omitempty"`
 }
 
 // Review describes the checks in the file. It never grants permission to execute.
@@ -235,7 +237,14 @@ func parse(data []byte) (Review, error) {
 		} else if t.RuleCase != "" {
 			return Review{}, errInvalid
 		}
-		if p.SchemaVersion == "1.7" {
+		if p.SchemaVersion == "1.8" {
+			if len(p.Tasks) != 1 || !*t.Required || len(t.DependsOn) != 0 ||
+				!browser.ValidMenu(p.Target, t.Path, t.Assets, t.ErrorTestID, t.Steps, t.Choices) {
+				return Review{}, errInvalid
+			}
+		} else if t.Choices != nil {
+			return Review{}, errInvalid
+		} else if p.SchemaVersion == "1.7" {
 			if browser.NewWorkflow(t.ErrorTestID, t.Steps) == nil {
 				return Review{}, errInvalid
 			}
@@ -331,7 +340,7 @@ func validKeys(d *json.Decoder, depth int, key string) bool {
 				return false
 			}
 			switch name {
-			case "schemaVersion", "planId", "target", "profile", "tasks", "id", "kind", "method", "path", "expect", "status", "timeoutMs", "dependsOn", "required", "ruleCase", "errorTestId",
+			case "schemaVersion", "planId", "target", "profile", "tasks", "id", "kind", "method", "path", "expect", "status", "timeoutMs", "dependsOn", "required", "ruleCase", "errorTestId", "choices", "label",
 				"steps", "action", "testId", "value", "assets", "command", "entry", "sha256", "args", "body", "session", "cookie", "exitCode", "mediaType", "headers", "json", "name", "pointer", "equals", "audit", "capture", "visual", "mode", "baselineRun", "maxChangedPixels":
 			default:
 				return false

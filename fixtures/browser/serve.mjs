@@ -8,15 +8,17 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 
-/** Choose clean by default. Only the two known versions can select a script folder. */
+/** Choose clean by default. The changed version renames a control for the replay exercise. */
 const mode = process.argv[2] ?? 'clean';
-if (!['clean', 'buggy'].includes(mode)) throw new Error('Use clean or buggy');
+if (!['clean', 'buggy', 'changed'].includes(mode)) throw new Error('Use clean, buggy or changed');
 /**
  * Keep the greeting page identical across both versions so only the script changes its answer.
  */
 const html = readFileSync(new URL('./index.html', import.meta.url));
 /** Read the version selected at startup and serve it at the same script address. */
-const script = readFileSync(new URL('./' + mode + '/greeting.js', import.meta.url));
+const script = readFileSync(
+  new URL(mode === 'buggy' ? './buggy/greeting.js' : './clean/greeting.js', import.meta.url),
+);
 /**
  * Map the reviewed journey addresses to their practice pages. Other paths cannot choose files on
  * disk.
@@ -27,11 +29,17 @@ const pages = new Map(
     readFileSync(new URL('.' + path + '.html', import.meta.url)),
   ]),
 );
-// Both variants return 200. Only the buggy version rejects a drink with milk.
+// All variants return 200. Only the buggy version rejects a drink with milk.
 if (mode === 'buggy')
   pages.set(
     '/options',
     pages.get('/options').toString().replace('data-sold-out="false"', 'data-sold-out="true"'),
+  );
+// Leave the checkbox ID unchanged. Replaying the old choice must stop before adding oat milk.
+if (mode === 'changed')
+  pages.set(
+    '/options',
+    pages.get('/options').toString().replace(' Milk</label>', ' Oat milk</label>'),
   );
 /**
  * Load the sample receipt and change its accent in buggy mode so the visual check has a known
