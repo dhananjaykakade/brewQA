@@ -39,9 +39,12 @@ td::before{content:attr(data-label);font-weight:500;color:#655c53}
 <header><strong>BrewQA / {{if and .Report.Results (or (index .Report.Results 0).Kind (index .Report.Results 0).Browser)}}Americano{{else}}Espresso{{end}}</strong><time>{{.StartedAt.Format "2006-01-02 15:04:05 UTC"}}</time></header>
 {{with .Report}}
 <h1>{{.Verdict}}</h1>
-<p>Plan <code>{{.PlanID}}</code> · {{len .Results}} of {{.TotalTasks}} checks in scope</p>
+<p>Plan <code>{{.PlanID}}</code> · {{len .Results}} of {{.TotalTasks}} check{{if ne .TotalTasks 1}}s{{end}} in scope</p>
 {{if and .Results (index .Results 0).Rule}}
 <p>An invalid example passes when the app rejects it as expected. “Not checked” means the comparison could not finish.</p>
+{{end}}
+{{if and .Results (index .Results 0).Workflow}}
+<p>HTTP 200 means the page opened. Each confirmed result means the expected text was visible without the error marked in your plan.</p>
 {{end}}
 {{if .RetestOf}}<p>Retest of <code>{{.RetestOf}}</code></p>
 <p>Selected {{range .Selected}}<code>{{.}}</code> {{end}} and their prerequisites. Other checks were not rerun.</p>{{end}}
@@ -57,10 +60,10 @@ td::before{content:attr(data-label);font-weight:500;color:#655c53}
 {{if .ChangedPixels}}<br><small>{{.ChangedPixels}} changed pixels · limit {{.MaxChangedPixels}}</small>{{end}}
 {{end}}</th>
 <td data-label="Outcome" data-outcome="{{.Outcome}}">{{.Outcome}}</td>
-<td data-label="Expected">{{if .Rule}}{{.Rule.ExpectedLabel}}{{else if eq .Kind "build"}}Exit 0{{else}}{{.Expected}}{{end}}</td>
-<td data-label="Actual">{{if .Rule}}{{.Rule.ObservedLabel}}{{if and .Actual (ne .Actual 200)}} · HTTP {{.Actual}}{{end}}{{else if .ExitCode}}Exit {{.ExitCode}}{{else if .Actual}}{{.Actual}}{{else}}—{{end}}</td>
+<td data-label="Expected">{{if .Workflow}}Visible text at {{if eq (len .Workflow.Checkpoints) 1}}step 1{{else}}steps {{range $index, $step := .Workflow.Checkpoints}}{{if $index}}, {{end}}{{$step}}{{end}}{{end}}{{else if .Rule}}{{.Rule.ExpectedLabel}}{{else if eq .Kind "build"}}Exit 0{{else}}{{.Expected}}{{end}}</td>
+<td data-label="Actual">{{if .Workflow}}<span>{{.Workflow.Matched}} of {{len .Workflow.Checkpoints}} confirmed{{if .Actual}}<br><small>HTTP {{.Actual}}</small>{{end}}</span>{{else if .Rule}}{{.Rule.ObservedLabel}}{{if and .Actual (ne .Actual 200)}} · HTTP {{.Actual}}{{end}}{{else if .ExitCode}}Exit {{.ExitCode}}{{else if .Actual}}{{.Actual}}{{else}}—{{end}}</td>
 <td data-label="Time">{{.DurationMS}} ms</td>
-<td data-label="Reason"><span>{{if .FailedStep}}Step {{.FailedStep}}<br>{{end}}<code>{{if .Code}}{{.Code}}{{else}}—{{end}}</code></span></td>
+<td data-label="Reason"><span>{{if .FailedStep}}Step {{.FailedStep}}<br>{{end}}{{if eq .Code "SCREEN_ERROR"}}The app showed the marked error.<br>{{else if eq .Code "SCREEN_UNSETTLED"}}The expected screen did not settle.<br>{{end}}<code>{{if .Code}}{{.Code}}{{else}}—{{end}}</code></span></td>
 </tr>{{end}}</tbody></table></section>
 <p>Run <code>{{.RunID}}</code></p>
 <p>Plan SHA-256 <code>{{.Hash}}</code></p>

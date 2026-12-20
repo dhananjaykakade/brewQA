@@ -373,3 +373,19 @@ export const rulePlanSchema = formPlanSchema.extend({
 
 /** A checklist for one rule, such as testing the permitted sizes of a booking. */
 export type AmericanoRulePlan = z.infer<typeof rulePlanSchema>;
+
+/**
+ * A workflow checks visible text while watching for a named problem. For example,
+ * a correct drink summary still fails if the shop shows an unavailable item.
+ * The Go policy also checks the opening and closing text and the distinct marker.
+ */
+export const workflowPlanSchema = formPlanSchema.extend({
+  schemaVersion: z.literal('1.7'),
+  tasks: z
+    .array(formPlanSchema.shape.tasks.element.extend({ errorTestId: identifier }))
+    .min(1)
+    .max(4),
+});
+
+/** A 1.7 visit can verify one heading or several results during an order. */
+export type AmericanoWorkflowPlan = z.infer<typeof workflowPlanSchema>;

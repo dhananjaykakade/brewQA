@@ -28,6 +28,55 @@ function sign(report) {
   const checksum = createHash('sha256').update(JSON.stringify(body)).digest('hex');
   return JSON.stringify({ ...body, checksum });
 }
+/** Check that even a re-signed report cannot skip a screen or count a failed result. */
+test('workflow progress follows the approved steps and keeps private text out', async () => {
+  const row = {
+    id: 'coffee',
+    required: true,
+    kind: 'browser',
+    browser: 'chrome',
+    steps: 5,
+    failedStep: 3,
+    audit: true,
+    workflow: { checkpoints: [1, 3, 5], matched: 1 },
+    outcome: 'FAIL',
+    code: 'SCREEN_ERROR',
+    expectedStatus: 200,
+    actualStatus: 200,
+    durationMs: 100,
+  };
+  const report = { ...sample.report, totalTasks: 1, verdict: 'NOT READY', results: [row] };
+  /** Load the same coffee report after one change, such as a different failed step. */
+  const changed = (fields) => load(sign({ ...report, results: [{ ...row, ...fields }] }));
+  assert.deepEqual((await load(sign(report))).report, report);
+  await changed({ failedStep: 2 });
+  await changed({ code: 'SCREEN_UNSETTLED' });
+  for (const fields of [
+    { workflow: undefined },
+    { workflow: { ...row.workflow, text: 'private' } },
+    { workflow: { ...row.workflow, matched: 2 } },
+    { workflow: { ...row.workflow, matched: 0 } },
+    { workflow: { checkpoints: [1, 1, 5], matched: 2 } },
+    { workflow: { checkpoints: [1, 4, 3, 5], matched: 1 } },
+    { workflow: { checkpoints: [2, 5], matched: 1 } },
+    { workflow: { checkpoints: [1, 3], matched: 1 } },
+    { audit: undefined },
+    { failedStep: undefined },
+    { actualStatus: 404 },
+    { failedStep: 2, code: 'SCREEN_UNSETTLED' },
+    { failedStep: 2, code: 'TEXT_MISMATCH' },
+  ])
+    await assert.rejects(changed(fields));
+  const passed = { ...row, failedStep: undefined, code: undefined, outcome: 'PASS' };
+  const good = { ...passed, workflow: { ...row.workflow, matched: 3 } };
+  await assert.rejects(
+    load(sign({ ...report, verdict: 'PASSED CHECKED SCOPE', results: [passed] })),
+  );
+  await load(sign({ ...report, verdict: 'PASSED CHECKED SCOPE', results: [good] }));
+  const plain = { ...good, id: 'other', workflow: undefined };
+  await assert.rejects(load(sign({ ...report, totalTasks: 2, results: [row, plain] })));
+});
+
 /** Check that an expected 404 is shown as a success in the original summary. */
 test('opens the exact v1 summary, including an expected 404', async () => {
   const result = await load(JSON.stringify(sample));

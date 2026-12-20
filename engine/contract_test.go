@@ -119,6 +119,55 @@ func TestVisualContract(t *testing.T) {
 	}
 }
 
+// TestWorkflowContract pins the approved drink order. Even changing only the
+// error marker, for example from order-error to sold-out, needs fresh approval.
+func TestWorkflowContract(t *testing.T) {
+	const name = "packages/contracts/examples/americano-workflow.v1.7.json"
+	review, err := plan.Load("..", name)
+	if err != nil || review.Hash != "eb648e1133f1cdcaf29830a26142c0d265a7e368025b6e85f9406163c5103240" ||
+		!slices.Equal(review.Order, []string{"customize"}) {
+		t.Fatal("review workflow contract and migration notes", review.Hash, err)
+	}
+	raw, err := os.ReadFile(filepath.Join("..", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	for _, change := range []struct {
+		from, to string
+		allowed  bool
+	}{
+		{`"1.7"`, `"1.5"`, false},
+		{`"errorTestId": "order-error",`, "", false},
+		{`"order-error"`, `""`, false},
+		{`"order-error"`, `"summary"`, false},
+		{`"order-error"`, `"milk"`, false},
+		{`"order-error"`, `"[role=alert]"`, false},
+		{`"order-error"`, `"order-error","errorTestId":"other"`, false},
+		{`"errorTestId"`, `"ErrorTestID"`, false},
+		{`"audit": true`, `"audit": false`, false},
+		{`"audit": true`, `"audit": true,"visual":{"mode":"capture"}`, false},
+		{`"audit": true`, `"audit": true,"ruleCase":"valid"`, false},
+		{`"expectText"`, `"expectValue"`, false},
+		{`"expectText", "testId": "summary", "value": "Decaf with milk"`, `"expectValue", "testId": "summary", "value": "Decaf with milk"`, false},
+		{`"Regular"`, `" Regular"`, false},
+		{`"order-error"`, `"sold-out"`, true},
+		{`"Regular"`, `"Strong"`, true},
+	} {
+		input := bytes.Replace(raw, []byte(change.from), []byte(change.to), 1)
+		if bytes.Equal(input, raw) {
+			t.Fatal("stale mutation", change)
+		}
+		if err := os.WriteFile(filepath.Join(root, "case.json"), input, 0600); err != nil {
+			t.Fatal(err)
+		}
+		updated, err := plan.Load(root, "case.json")
+		if (err == nil) != change.allowed || updated.Hash == review.Hash {
+			t.Fatal(change, err)
+		}
+	}
+}
+
 // TestRuleContract locks the reviewed sequence and the four outcomes. An edit
 // to a case label alone must invalidate the old approval.
 func TestRuleContract(t *testing.T) {

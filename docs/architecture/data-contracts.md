@@ -83,6 +83,16 @@ Version 1.6 keeps the 1.5 task, origin, action, permission, audit and size limit
 
 Saved summary format 1 gains a `rule` object on every 1.6 task, including blocked tasks. Its fields are `case`, `expected` and `observed`. Observed validation reports a native reason, `valid` or `ariaInvalid`. Text and value comparisons record `approvedText` or `approvedValue` on a match and `differentText` or `differentValue` otherwise. An incomplete comparison records `notChecked`. The HTTP status stays separate. The CLI and viewer must support these new fields before opening a 1.6 run. Retests require the original case and expectation and repeat the comparison on a fresh page. See the [worked examples](../testing/business-rules.md).
 
+## Rendered workflows in 1.7
+
+The [coffee order](../../packages/contracts/examples/americano-workflow.v1.7.json) uses `workflowPlanSchema`, `AmericanoWorkflowPlan` and `dist/americano-workflow.v1.7.schema.json`. The [Go compatibility test](../../engine/contract_test.go) pins the normalized SHA-256 to `eb648e1133f1cdcaf29830a26142c0d265a7e368025b6e85f9406163c5103240`. Preview your actual file for approval.
+
+The 1.7 contract extends the audited 1.5 browser task. All one to four tasks require a distinct `errorTestId` within each visit. This is a single test ID, never a CSS expression. It cannot name a step target. The runner checks the order and content of the one to twelve steps. The first and last must be `expectText`, which can be the same step on a single screen. Each text check needs a printable, nonempty ASCII value of at most 128 characters without surrounding spaces. Asset, origin, submit and time limits remain unchanged. Screenshots, rule cases, API requests and startup commands stay in separate plans.
+
+To migrate a compatible 1.5 visit, retain its assertions, add the required visible checks and error marker, and set `schemaVersion` to `"1.7"`. Preview the whole file again. Earlier versions retain their behavior and hashes. The schema describes structure. Only the runner checks action order, the distinct marker, route scope and execution permission.
+
+Summary format 1 gains `workflow` on every 1.7 row, including blocked rows. For example, `{"checkpoints":[1,3,5,7],"matched":3}` confirms steps 1, 3 and 5. Steps are one-based, strictly increasing and bounded by the task. When a step fails, only earlier checkpoints can match. A pass needs all confirmations and a successful page audit. A visible error yields `SCREEN_ERROR` even on an interaction. A busy or fleeting result can yield `SCREEN_UNSETTLED`. The HTTP status remains separate. Page text, error messages and markers stay out of the report. Older strict viewers require an update to open these summaries. A retest compares the checkpoint positions to the approved plan and repeats the selected visits. See the [walkthrough](../testing/rendered-workflows.md).
+
 ## Local run records
 
 The Espresso plan contract and its hash are unchanged. The CLI report adds `totalTasks` and, when applicable, `runId`, `retestOf` and `selected`. Only a saved run receives a new ID. The selected IDs describe the explicit request. Results include freshly executed prerequisites and blocked tasks in execution order.

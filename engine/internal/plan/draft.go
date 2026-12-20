@@ -36,6 +36,8 @@ type Proposal struct {
 	Capture bool `json:"capture,omitempty"`
 	// RuleCase labels an owner-supplied scenario, for example an invalid group size.
 	RuleCase string `json:"ruleCase,omitempty"`
+	// ErrorTestID is the owner's failure marker, for example an order error banner.
+	ErrorTestID string `json:"errorTestId,omitempty"`
 }
 
 // Proposals reads a bounded list of suggestions and rejects ambiguous or unknown fields before
@@ -121,7 +123,7 @@ func Draft(ctx context.Context, root *os.Root, opts DraftOptions) (Review, error
 			t.Kind = "browser"
 			t.TimeoutMS = 15000
 			for _, step := range t.Steps {
-				if browser.FormAction(step.Action) && doc.SchemaVersion != "1.6" {
+				if browser.FormAction(step.Action) && doc.SchemaVersion == "1.4" {
 					// Require an explicit audit. Drafts never add inspection or submission grants.
 					doc.SchemaVersion = "1.5"
 				}
@@ -133,6 +135,10 @@ func Draft(ctx context.Context, root *os.Root, opts DraftOptions) (Review, error
 		if check.RuleCase != "" {
 			doc.SchemaVersion = "1.6"
 			t.RuleCase = check.RuleCase
+		}
+		if check.ErrorTestID != "" {
+			doc.SchemaVersion = "1.7"
+			t.ErrorTestID = check.ErrorTestID
 		}
 		doc.Tasks = append(doc.Tasks, t)
 	}

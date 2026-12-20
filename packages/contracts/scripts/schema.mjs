@@ -14,6 +14,7 @@ import {
   rulePlanSchema,
   suitePlanSchema,
   visualPlanSchema,
+  workflowPlanSchema,
 } from '../dist/plan.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import Ajv from 'ajv';
@@ -45,4 +46,7 @@ validateExamples(suitePlanSchema, 'americano-app.v1.3', ['americano-app.v1.3.jso
 validateExamples(visualPlanSchema, 'americano-visual.v1.4', ['americano-visual.v1.4.json']);
 validateExamples(formPlanSchema, 'americano-forms.v1.5', ['americano-forms.v1.5.json']);
 validateExamples(rulePlanSchema, 'americano-rules.v1.6', ['americano-rules.v1.6.json']);
-console.info('Validated Espresso HTTP, Americano browser, app, visual, form and rule plans.');
+validateExamples(workflowPlanSchema, 'americano-workflow.v1.7', ['americano-workflow.v1.7.json']);
+console.info(
+  'Validated Espresso HTTP, Americano browser, app, visual, form, rule and workflow plans.',
+);

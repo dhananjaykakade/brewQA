@@ -8,4 +8,6 @@ Compare clean and defective fixture outcomes, report false positives and preserv
 
 Use [local project regressions](../../projects/README.md) to check a reviewed build, an invoice editor, a client-side route or an anonymous form structure against a known failure. Keep private inputs out of CI. The [field inventory](form-discovery.md) covers one browser state at a time.
 
+In the [rendered order](rendered-workflows.md), keep the HTTP status and drink summary identical. Change only the shop’s availability. Check that the marked error wins, that three of four text checks were confirmed and that a new visit confirms all four after the fix. Test blank, hidden, covered and busy results independently.
+
 Follow [test levels](test-levels.md), [quality gates](quality-gates.md) and the [measurement protocol](../../benchmarks/README.md).

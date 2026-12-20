@@ -31,6 +31,10 @@ Use `expectPlan` to check a reviewed plan and `expectRetest` to repeat selected 
 
 Check [validation and business rules](docs/testing/business-rules.md) with a group of 4, a rejected group of 3 and both size limits. The local report explains what you expected and what the app showed without recording the answers.
 
+## Check what someone sees
+
+[Try a coffee order that fails with HTTP 200](docs/testing/rendered-workflows.md). Follow the drink from the menu to the final summary. See why a visible order error stops the check, then retest the fix with the same plan.
+
 ## Check a page visually
 
 [Capture a receipt and reproduce a visual regression](docs/testing/visual-checks.md) with an approved local browser. Compare a pinned reference, inspect changed pixels and check for six common image, layout and labeling problems. Images stay in the run directory. Ask your existing assistant to draft page checks with `brewqa_draft`, or use `brewqa draft` for an offline starting point.

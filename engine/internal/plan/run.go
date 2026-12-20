@@ -163,6 +163,7 @@ func (e execution) execute(parent context.Context, req Request, tasks map[string
 			row.Audit = task.Audit
 			row.Capture = task.Visual != nil
 			row.Rule = browser.NewRule(task.RuleCase, task.Steps)
+			row.Workflow = browser.NewWorkflow(task.ErrorTestID, task.Steps)
 		}
 		if e.suite {
 			row.Kind = task.Kind
@@ -234,12 +235,16 @@ func (e execution) browserCheck(ctx context.Context, target string, t Task, row 
 	observe.Suggest = observe.CollectForms && e.suggest
 	observe.Journey = e.journey
 	observe.Rule = row.Rule
+	observe.ErrorTestID = t.ErrorTestID
 	observe.AllowSubmit = e.allowSubmit
 	result, step := browser.Observe(ctx, row.Browser, target, t.Path, t.Assets, t.Steps, &observe)
 	if observe.Forms != nil {
 		e.forms[t.ID] = *observe.Forms
 	}
 	row.FailedStep = step
+	if row.Workflow != nil {
+		row.Workflow.Matched = observe.Matched
+	}
 	// A deadline can interrupt the very last comparison. Never count a partial
 	// reading as evidence that the app rejected the answer.
 	if row.Rule != nil && step != 0 && result.Outcome != "FAIL" {

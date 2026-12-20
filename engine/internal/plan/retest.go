@@ -6,6 +6,7 @@ package plan
 import (
 	"errors"
 	"os"
+	"slices"
 
 	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
 	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
@@ -52,6 +53,10 @@ func retestOrder(root *os.Root, req Request, review Review, tasks map[string]Tas
 		}
 		rule := browser.NewRule(task.RuleCase, task.Steps)
 		if (rule == nil) != (row.Rule == nil) || rule != nil && (rule.Case != row.Rule.Case || rule.Expected != row.Rule.Expected) {
+			return nil, evidence.ErrRead
+		}
+		workflow := browser.NewWorkflow(task.ErrorTestID, task.Steps)
+		if (workflow == nil) != (row.Workflow == nil) || workflow != nil && !slices.Equal(workflow.Checkpoints, row.Workflow.Checkpoints) {
 			return nil, evidence.ErrRead
 		}
 		if row.Audit != task.Audit || row.Capture != (task.Visual != nil) || row.Kind != kind || row.ID != id || row.Expected != task.Expect.Status || row.Required != *task.Required || row.Steps != len(task.Steps) || row.Browser != browserName {

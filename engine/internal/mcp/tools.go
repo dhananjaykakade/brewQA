@@ -67,7 +67,8 @@ func proposalSchema() object {
 		"steps":  object{"type": "array", "minItems": 1, "maxItems": 12, "items": step, "description": "End with an assertion. Use synthetic literals only. Form actions require audit on every task. Submit rehearses only the local event and needs separate approval."},
 		"assets": object{"type": "array", "minItems": 1, "maxItems": 16, "items": path},
 		"audit":  object{"type": "boolean", "const": true}, "capture": object{"type": "boolean", "const": true},
-		"ruleCase": object{"type": "string", "enum": []string{"valid", "invalid", "boundary"}, "description": "Use the owner's examples only. Label and audit every task. End with expectValidity, expectText or expectValue. For example, test the minimum group size."},
+		"ruleCase":    object{"type": "string", "enum": []string{"valid", "invalid", "boundary"}, "description": "Use the owner's examples only. Label and audit every task. End with expectValidity, expectText or expectValue. For example, test the minimum group size."},
+		"errorTestId": object{"type": "string", "pattern": taskPattern.String(), "description": "For workflows, name the owner's error marker on every audited task, such as order-error. Start and end with expectText. Keep ruleCase and screenshots separate."},
 	}}
 	return object{"type": "array", "minItems": 1, "maxItems": 16, "items": page}
 }

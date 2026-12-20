@@ -53,6 +53,26 @@ function observedLabel(rule: Rule) {
   return ruleLabels[rule.observed];
 }
 
+/** Point to the original plan, for example the drink checks at steps 1, 3, 5 and 7. */
+function expectedResult(row: Check) {
+  if (row.workflow) {
+    const steps = row.workflow.checkpoints;
+    return steps.length === 1
+      ? 'Visible text at step 1'
+      : 'Visible text at steps ' + steps.join(', ');
+  }
+  if (row.rule) return ruleLabels[row.rule.expected];
+  return row.kind === 'build' ? 'Exit 0' : row.expectedStatus;
+}
+
+/** Separate what someone saw, such as three confirmed results, from the HTTP status. */
+function actualResult(row: Check) {
+  if (row.workflow)
+    return row.workflow.matched + ' of ' + row.workflow.checkpoints.length + ' confirmed';
+  if (row.rule) return observedLabel(row.rule);
+  return row.exitCode !== undefined ? 'Exit ' + row.exitCode : (row.actualStatus ?? '—');
+}
+
 /** Translate short outcomes such as BLOCKED into readable labels. */
 const outcomes = { PASS: 'Passed', FAIL: 'Failed', BLOCKED: 'Blocked', ERROR: 'Error' };
 /** Give task types such as login or build a label for the results list. */
@@ -90,6 +110,9 @@ function verdict({ verdict, results, retestOf }: Report) {
 /** Connect known reason codes to explanations a reader can act on. */
 const reasons: Record<string, string> = {
   STATUS_MISMATCH: 'The server returned a different status than expected.',
+  SCREEN_ERROR:
+    'The page opened, but the app showed the error marked in your plan. Check this step before trying again.',
+  SCREEN_UNSETTLED: 'The page stayed busy or the expected text did not stay visible long enough.',
   HEADER_MISMATCH: 'A response header didn’t match the plan.',
   MEDIA_TYPE_MISMATCH: 'The server sent an unexpected type of content.',
   INVALID_JSON_RESPONSE: 'The response wasn’t valid JSON.',
@@ -130,6 +153,10 @@ const reasons: Record<string, string> = {
 
 /** Choose the explanation for one result, including a fallback for an unfamiliar code. */
 function explain(row: Check) {
+  if (row.workflow && row.code === 'TEXT_MISMATCH')
+    return 'The visible text differed from your plan. Compare this step with the page.';
+  if (row.workflow && row.code === 'ELEMENT_COVERED')
+    return 'Another part of the page covered the expected result.';
   if (row.rule?.observed === 'notChecked') {
     const reason = reasons[row.code ?? ''] ?? 'Review the failed step or prerequisite.';
     return 'The rule could not be checked. ' + reason;
@@ -202,9 +229,19 @@ function Results({ data, sample, close }: { data: Summary; sample: boolean; clos
           the exact answers and wording. The report keeps those private.
         </p>
       )}
+      {results[0]?.workflow && (
+        <p className="result-note">
+          HTTP 200 means the page opened. Each confirmed result means the expected text was visible
+          without the error marked in your plan.
+        </p>
+      )}
       {results.some(
         (row) =>
-          !row.rule && row.failedStep && row.expectedStatus === 200 && row.actualStatus === 200,
+          !row.workflow &&
+          !row.rule &&
+          row.failedStep &&
+          row.expectedStatus === 200 &&
+          row.actualStatus === 200,
       ) && (
         <p className="result-note">
           A 200 in both columns means the page opened as expected. The failed step tells you what
@@ -258,22 +295,11 @@ function Results({ data, sample, close }: { data: Summary; sample: boolean; clos
                       </small>
                     )}
                   </td>
-                  <td data-label="Expected">
-                    {row.rule
-                      ? ruleLabels[row.rule.expected]
-                      : row.kind === 'build'
-                        ? 'Exit 0'
-                        : row.expectedStatus}
-                  </td>
+                  <td data-label="Expected">{expectedResult(row)}</td>
                   <td data-label="Actual">
-                    {row.rule
-                      ? observedLabel(row.rule)
-                      : row.exitCode !== undefined
-                        ? 'Exit ' + row.exitCode
-                        : (row.actualStatus ?? '—')}
-                    {row.rule && row.actualStatus !== undefined && row.actualStatus !== 200 && (
-                      <small>HTTP {row.actualStatus}</small>
-                    )}
+                    {actualResult(row)}
+                    {(row.workflow || (row.rule && row.actualStatus !== 200)) &&
+                      row.actualStatus !== undefined && <small>HTTP {row.actualStatus}</small>}
                   </td>
                   <td data-label="Time">{row.durationMs} ms</td>
                 </tr>

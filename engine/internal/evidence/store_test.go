@@ -34,6 +34,55 @@ func project(t *testing.T) *os.Root {
 	return root
 }
 
+// TestWorkflowEvidence protects saved progress. Two confirmed results cannot
+// appear before a failure at step 3 if only step 1 was checked before it.
+func TestWorkflowEvidence(t *testing.T) {
+	root := project(t)
+	writer, err := Begin(root, strings.Repeat("a", 64), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := writer.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	row := TaskResult{ID: "coffee", Required: true, Kind: "browser", Browser: "chrome", Audit: true, Steps: 5, FailedStep: 3,
+		Result: httpcheck.Result{Outcome: "FAIL", Code: "SCREEN_ERROR", Expected: 200, Actual: 200}}
+	for _, invalid := range []*browser.Workflow{
+		nil, {}, {Checkpoints: []int{1, 3, 5}, Matched: 2}, {Checkpoints: []int{1, 3, 5}, Matched: 0},
+		{Checkpoints: []int{1, 1, 5}, Matched: 2}, {Checkpoints: []int{1, 4, 3, 5}, Matched: 1},
+		{Checkpoints: []int{1, 3}, Matched: 1}, {Checkpoints: []int{2, 5}, Matched: 1},
+	} {
+		row.Workflow = invalid
+		if !errors.Is(writer.Record(row), ErrWrite) {
+			t.Fatal("allowed false progress", invalid)
+		}
+	}
+	row.Workflow = &browser.Workflow{Checkpoints: []int{1, 3, 5}, Matched: 1}
+	if err := writer.Record(row); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []func(*TaskResult){
+		func(r *TaskResult) { r.Audit = false },
+		func(r *TaskResult) { r.Actual = 404 },
+		func(r *TaskResult) { r.FailedStep = 0 },
+		func(r *TaskResult) { r.FailedStep, r.Code = 2, "SCREEN_UNSETTLED" },
+		func(r *TaskResult) { r.FailedStep, r.Code = 2, "TEXT_MISMATCH" },
+		func(r *TaskResult) { r.Outcome, r.Code, r.FailedStep = "PASS", "", 0 },
+	} {
+		bad := row
+		change(&bad)
+		if bad.validWorkflow() {
+			t.Fatal("accepted an impossible workflow", bad)
+		}
+	}
+	report := Report{TotalTasks: 2, Results: []TaskResult{row, {ID: "missing", Required: true}}}
+	if !errors.Is(writer.Finish(&report, "test"), ErrWrite) {
+		t.Fatal("accepted mixed evidence")
+	}
+}
+
 // TestRuleEvidence rejects a false pass before saving it and after reading a
 // freshly checksummed file. A real rejection can still satisfy the plan.
 func TestRuleEvidence(t *testing.T) {

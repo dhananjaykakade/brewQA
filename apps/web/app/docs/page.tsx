@@ -20,6 +20,7 @@ import type { Metadata } from 'next';
 import rulePlan from '../../../../packages/contracts/examples/americano-rules.v1.6.json';
 import tasting from '../../../../fixtures/browser/inspect-tasting.json';
 import visualPlan from '../../../../packages/contracts/examples/americano-visual.v1.4.json';
+import workflow from '../../../../packages/contracts/examples/americano-workflow.v1.7.json';
 
 /** Set a recognizable page title and description for the documentation. */
 export const metadata: Metadata = {
@@ -38,6 +39,7 @@ const examples = {
   visual: { file: 'americano-visual.v1.4.json', plan: visualPlan },
   tasting: { file: 'americano-forms.v1.5.json', plan: formJourney },
   rules: { file: 'americano-rules.v1.6.json', plan: rulePlan },
+  workflow: { file: 'americano-workflow.v1.7.json', plan: workflow },
 };
 
 /**
@@ -72,6 +74,13 @@ const greeting =
   browser.target +
   ' --approve REVIEWED_SHA256 --profile americano --browser chrome --save';
 
+/** Reuse the same coffee order after the fix so only the shop changes. */
+const order =
+  planArgs('workflow') +
+  ' --target ' +
+  workflow.target +
+  ' --profile americano --browser chrome --approve REVIEWED_SHA256 --save';
+
 /** Use the same two-control sample for the preview and the approved local field listing. */
 const formArgs = ' --root .. --plan fixtures/browser/inspect-options.json';
 
@@ -92,6 +101,7 @@ export default function Docs() {
         ['http', 'HTTP checks'],
         ['browser', 'Browser checks'],
         ['reports', 'Retest a fix'],
+        ['workflows', 'Visible results'],
         ['forms', 'Form fields'],
         ['rules', 'Business rules'],
         ['app', 'Login and APIs'],
@@ -307,6 +317,65 @@ export default function Docs() {
             Americano 1.2 walkthrough
           </a>{' '}
           follows a link, selects decaf and checks the milk option.
+        </p>
+      </section>
+
+      <section id="workflows">
+        <h2>The page opened. Did the order work?</h2>
+        <p>
+          The menu and order page both return HTTP 200. Then the shop shows “Decaf with milk”
+          alongside “Milk is unavailable”. BrewQA stops at the warning, even though the drink looks
+          right.
+        </p>
+        <ol>
+          <li>Open the menu and look for “Customize your coffee”.</li>
+          <li>Follow the link. The drink starts as “Regular”.</li>
+          <li>Choose decaf. Check that the summary changes to “Decaf”.</li>
+          <li>Add milk. Expect “Decaf with milk” with no order error.</li>
+        </ol>
+        <details>
+          <summary>Try the order and retest the fix</summary>
+          <p>
+            Use two terminals at the project root. Stop any earlier practice server with Ctrl+C.
+            This example never places a real order.
+          </p>
+          <Code
+            label="Start the broken shop in terminal 1"
+            text="node fixtures/browser/serve.mjs buggy"
+          />
+          <Preview example="workflow" />
+          <p>
+            In terminal 2, review the four text checks and the error marker <code>order-error</code>
+            . If you agree, replace <code>REVIEWED_SHA256</code> with the preview’s fingerprint.
+          </p>
+          <Code label="Check the order in terminal 2" text={cli + ' test ' + order} />
+          <p>
+            Expect <strong>3 of 4 confirmed</strong>. Step 7 shows <code>SCREEN_ERROR</code>. Keep
+            the run ID. Stop the shop with Ctrl+C and start the fixed version.
+          </p>
+          <Code
+            label="Start the fixed shop in terminal 1"
+            text="node fixtures/browser/serve.mjs clean"
+          />
+          <p>
+            Use the same fingerprint and replace <code>RUN_ID</code> with the failed run’s ID.
+          </p>
+          <Code
+            label="Retest the order in terminal 2"
+            text={cli + ' retest ' + order + ' --run RUN_ID --only customize'}
+          />
+          <p>
+            Open the new <code>summary.json</code> in the{' '}
+            <Link href="/reports">report&nbsp;viewer</Link>. Look for{' '}
+            <strong>4 of 4 confirmed</strong>. Stop the shop with Ctrl+C.
+          </p>
+        </details>
+        <p>
+          For your own app,{' '}
+          <a href={source + 'docs/testing/rendered-workflows.md'}>
+            choose text that proves each step worked
+          </a>{' '}
+          and ask a developer to identify the error panel that should stop the check.
         </p>
       </section>
 
