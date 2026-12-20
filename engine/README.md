@@ -75,7 +75,7 @@ A required failure takes precedence over incomplete evidence, then optional gaps
 
 An Americano 1.1 plan describes a single-page interaction on a local test app. You need an installed system copy of Chrome, Chromium or Edge. Browser startup requires both `--profile americano` and `--browser chrome`, `--browser chromium` or `--browser edge`. The program checks fixed installation locations. A browser detected on PATH by `doctor` may still be unavailable for execution. It never attaches to an existing browser or installs a driver.
 
-Try a known failure first. From the repository root run `node fixtures/browser/serve.mjs buggy`. It serves only the greeting page and its script on 127.0.0.1 port 4173. In a second terminal inside `engine`, build the CLI as above and preview the [browser plan](../packages/contracts/examples/americano-browser.v1.1.json).
+Try a known failure first. From the repository root run `node fixtures/browser/serve.mjs buggy`. It serves the local practice pages and greeting script on 127.0.0.1 port 4173. In a second terminal inside `engine`, build the CLI as above and preview the [browser plan](../packages/contracts/examples/americano-browser.v1.1.json).
 
 ```sh
 ./bin/brewqa plan --root .. --plan packages/contracts/examples/americano-browser.v1.1.json
@@ -115,6 +115,10 @@ Start the same fixture with `node fixtures/browser/serve.mjs clean` at the repos
 ```
 
 The browser opens the menu, follows the approved link to options, chooses decaf, checks the selected value, clicks the milk checkbox and verifies the state and resulting text. The [1.2 contract](../docs/architecture/data-contracts.md#americano-12) keeps redirects, unrelated requests, form submission and login outside this scope. Use [MCP](../docs/integrations/mcp.md) to expose these checks to an assistant.
+
+## Check a rendered workflow
+
+Follow the [coffee order walkthrough](../docs/testing/rendered-workflows.md) with the [1.7 plan](../packages/contracts/examples/americano-workflow.v1.7.json). Start and end each audited task with `expectText`. Choose an `errorTestId` that should stay hidden or absent. The preview lists the expected steps and marker. The buggy shop returns 200 yet fails at step 7 with `SCREEN_ERROR`. The same order at the fixed shop confirms all four visible results.
 
 ## Test a local application
 

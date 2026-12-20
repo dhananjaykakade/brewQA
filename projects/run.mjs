@@ -153,6 +153,7 @@ export function verifyResults(suite, { report, forms }) {
       );
     counts[row.id] = inventory.fields.length;
     check(isDeepStrictEqual(row.rule, expected.rule), 'RULE_RESULT_CHANGED');
+    check(isDeepStrictEqual(row.workflow, expected.workflow), 'WORKFLOW_RESULT_CHANGED');
     if (suite.guided) screens += verifyScreens(expected, inventory, suite.examples);
   }
   const control = report.results.at(-1);
@@ -165,8 +166,12 @@ export function verifyResults(suite, { report, forms }) {
     'WRONG_CONTROL_' + (control.code ?? control.outcome),
   );
   if (suite.negative.steps)
-    check(control.failedStep === suite.negative.steps.length, 'WRONG_FAILURE_STEP');
+    check(
+      control.failedStep === (suite.negative.failedStep ?? suite.negative.steps.length),
+      'WRONG_FAILURE_STEP',
+    );
   check(isDeepStrictEqual(control.rule, suite.negative.rule), 'WRONG_CONTROL_RULE');
+  check(isDeepStrictEqual(control.workflow, suite.negative.workflow), 'WRONG_CONTROL_WORKFLOW');
   if (control.code === 'DOM_ISSUES') {
     check(
       control.issues?.length === 1 &&
@@ -181,6 +186,9 @@ export function verifyResults(suite, { report, forms }) {
     control: control.code,
     ...(suite.guided ? { screens } : {}),
     ...(rules ? { rules } : {}),
+    ...(control.workflow
+      ? { workflows: report.results.map((row) => row.workflow), failedStep: control.failedStep }
+      : {}),
   };
 }
 
@@ -289,6 +297,18 @@ export async function main(args) {
       if (sensitiveKind) console.info('Ask before using', sensitiveKind);
     }
     console.info('Expected control failure', suite.negative.code);
+    if (suite.errorTestId) {
+      for (const check of [...suite.cases, suite.negative])
+        console.info(
+          check.id ?? 'control',
+          'expected visible results',
+          JSON.stringify(check.workflow),
+        );
+      console.info(
+        'Expected failure step',
+        suite.negative.failedStep ?? suite.negative.steps.length,
+      );
+    }
     console.info('SHA-256', digest);
     return;
   }

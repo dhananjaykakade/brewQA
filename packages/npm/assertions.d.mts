@@ -135,6 +135,13 @@ export interface TaskResult extends CheckResult {
   audit?: true;
   /** For a 1.6 plan, compare the final field or displayed result against the approved rule. */
   rule?: RuleResult;
+  /** For example, matched 2 with checkpoints [1, 3, 5] confirms the first two results. */
+  workflow?: {
+    /** Step numbers for the approved visible text checks, counted from one. */
+    checkpoints: number[];
+    /** How many matched in order before the visit ended. */
+    matched: number;
+  };
   /** The plan requested a screenshot. Look for visual to confirm it was saved. */
   capture?: true;
   /** How many times each kind of issue occurred, without copying the page's text. */

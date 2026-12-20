@@ -27,6 +27,12 @@ const pages = new Map(
     readFileSync(new URL('.' + path + '.html', import.meta.url)),
   ]),
 );
+// Both variants return 200. Only the buggy version rejects a drink with milk.
+if (mode === 'buggy')
+  pages.set(
+    '/options',
+    pages.get('/options').toString().replace('data-sold-out="false"', 'data-sold-out="true"'),
+  );
 /**
  * Load the sample receipt and change its accent in buggy mode so the visual check has a known
  * difference.

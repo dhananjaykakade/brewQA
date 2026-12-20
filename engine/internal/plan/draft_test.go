@@ -89,6 +89,19 @@ func TestProposals(t *testing.T) {
 	if _, err := Draft(t.Context(), root, opts); err == nil {
 		t.Fatal("unlabelled task accepted")
 	}
+	// A browser action such as toggle must not downgrade a workflow to a form.
+	workflow, ok := Proposals([]byte(`[{"path":"/","status":200,"audit":true,"errorTestId":"unavailable","steps":[{"action":"expectText","testId":"title","value":"Menu"},{"action":"toggle","testId":"extras"},{"action":"expectText","testId":"details","value":"Coffee"}]}]`))
+	if !ok {
+		t.Fatal("rejected workflow proposal")
+	}
+	opts.Checks = append(workflow, workflow[0])
+	if draft, err := Draft(t.Context(), root, opts); err != nil || draft.Plan.SchemaVersion != "1.7" || draft.Plan.Tasks[0].ErrorTestID != "unavailable" {
+		t.Fatal("lost the error marker", err)
+	}
+	opts.Checks[1].ErrorTestID = ""
+	if _, err := Draft(t.Context(), root, opts); err == nil {
+		t.Fatal("mixed workflow and unguarded visit")
+	}
 	opts.Checks = form
 	opts.Target = "http://example.invalid:1234"
 	if _, err := Draft(t.Context(), root, opts); err == nil {

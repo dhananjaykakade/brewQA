@@ -52,6 +52,41 @@ func write(t *testing.T, dir string, p Document) {
 	}
 }
 
+// TestWorkflowRetestScope rejects missing and shifted checkpoints. A previous
+// visit that only checked the first and last screen cannot stand in for four.
+func TestWorkflowRetestScope(t *testing.T) {
+	review, err := Load("../../..", "packages/contracts/examples/americano-workflow.v1.7.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	task := review.Plan.Tasks[0]
+	for _, workflow := range []*browser.Workflow{nil, {Checkpoints: []int{1, 7}, Matched: 2}, {Checkpoints: []int{1, 4, 5, 7}, Matched: 4}} {
+		row := evidence.TaskResult{ID: task.ID, Required: true, Kind: "browser", Browser: "chrome", Steps: len(task.Steps), Audit: true, Workflow: workflow,
+			Result: httpcheck.Result{Outcome: "PASS", Expected: 200, Actual: 200}}
+		report := evidence.Report{PlanID: review.Plan.ID, Hash: review.Hash, TotalTasks: 1, Verdict: Passed, Results: []evidence.TaskResult{row}}
+		writer, err := evidence.Begin(root, review.Hash, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(writer.Finish(&report, "test"), writer.Close()); err != nil {
+			t.Fatal(err)
+		}
+		req := Request{RetestOf: report.RunID, Only: []string{task.ID}, Browser: "chrome"}
+		if _, err := retestOrder(root, req, review, map[string]Task{task.ID: task}); !errors.Is(err, evidence.ErrRead) {
+			t.Fatal("accepted different workflow", workflow, err)
+		}
+	}
+}
+
 // TestRuleRetestScope checks a saved row against the freshly approved task.
 // Even a report with a matching plan hash cannot substitute a different reason.
 func TestRuleRetestScope(t *testing.T) {

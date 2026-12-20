@@ -58,10 +58,12 @@ Retest runs selected checks and their prerequisites with the original assertions
 Screenshots require the reviewed visual task, --allow-screenshots and --save.
 Add --forms to test or retest for a field inventory on approved page audits.
 Use --suggest to include invented examples and questions. It adds no typing.
-On form plans (1.5 and 1.6), --forms also shows how fields change. A submit step
+On audited visits (1.5 through 1.7), --forms also shows how fields change. A submit step
 requires --allow-submit to rehearse a local event. No form request is sent.
 Rule plans (1.6) label valid, invalid and boundary examples. Each result compares
 the approved expectation with the observed field error, text match or value match.
+Workflow plans (1.7) start and end with expectText. A visible errorTestId stops
+the visit even if the page returned 200. Results count confirmed text checks.
 Use --save to write a new local record under .brewqa/runs/ in the approved root.
 Exit codes: 0 completed, 1 required assertion failed, 2 incomplete or invalid, 3 review.`
 )

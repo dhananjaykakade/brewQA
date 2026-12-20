@@ -2,4 +2,6 @@
 
 The [greeting journey](../engine/README.md#test-a-chromium-interaction) uses one shared HTML page and two scripts. `node fixtures/browser/serve.mjs buggy` produces a required `greeting` failure on step 3. Stop it and switch to `node fixtures/browser/serve.mjs clean` for the passing control. Stop the loopback server with Ctrl+C. No test account or database is needed.
 
+Use the same server for the [coffee order](../docs/testing/rendered-workflows.md). The buggy options page shows an error when milk is selected. Both variants show the expected drink and return HTTP 200. The 1.7 workflow must catch the visible error and pass after switching to clean.
+
 The current JSON sample lives with the shared contract. For future app fixtures, pair a clean baseline and a single seeded defect in separate `clean/` and `buggy/` directories. Record the expected check ID, coverage, verdict and cleanup instructions alongside each pair. Use disposable synthetic identities and no real payments. See the [test strategy](../docs/testing/testing-strategy.md).

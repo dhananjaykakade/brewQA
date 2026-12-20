@@ -1,22 +1,24 @@
 # Local project regression checks
 
-These seven profiles use operator-selected local inputs. They let you confirm that BrewQA recognizes the correct outcome and also catches a known bad outcome. They work without a live site, a test account or a database. No customer checkout, compiled bundle or run evidence is committed here.
+These nine profiles use operator-selected local inputs. They let you confirm that BrewQA recognizes the correct outcome and also catches a known bad outcome. They work without a live site, a test account or a database. No customer checkout, compiled bundle or run evidence is committed here.
 
-| Profile    | What runs                                                                            | Expected result                                                                                                                                                    | Control that must fail                                                                |
-| ---------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| `invoice`  | Two inert fragments extracted from the built Get Invoice landing page                | The heading matches and the pause checkbox switches on                                                                                                             | Expecting it to remain off fails on the final step                                    |
-| `editor`   | Get Invoice's actual `InvoiceFields` component in a synthetic React form             | Expand two sections to go from 26 to 33 to 37 fields. Close them to reach 30 then 26. A second line adds six controls. Its removal keeps the original description. | Expecting one line after adding another fails on the final step                       |
-| `discount` | Get Invoice’s editor, validator and line calculation                                 | Two USD 20 units total USD 36.00 after 10% off, USD 0.00 at 100%, and trigger the percentage error at 100.01%                                                      | Expecting USD 35.99 after 10% off fails                                               |
-| `student`  | Evolve AI’s `StudentForm` component with the app’s validation and no account service | The empty form flags three fields. A valid name and malformed email leave two errors. Correcting the email leaves only the password error.                         | Expecting the corrected email to remain invalid fails on the final step               |
-| `name`     | Evolve AI’s student name validation                                                  | After the form checks the empty password, Sam and Jo have no name error and J is marked invalid                                                                    | Expecting J to pass fails                                                             |
-| `exam`     | The Evolve AI exam app's compiled local entry module mounted in a minimal shell      | The access error route displays the expected alert                                                                                                                 | A missing route returns HTTP 200 in the shell but triggers a console error in the app |
-| `form`     | An anonymous reconstruction of native controls from one literal TSX form             | Visible and required counts match your independent expectations and labels pass the audit                                                                          | Adding one unlabeled field triggers exactly one missing-label finding                 |
+| Profile            | What runs                                                                            | Expected result                                                                                                                                                    | Control that must fail                                                                |
+| ------------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `invoice`          | Two inert fragments extracted from the built Get Invoice landing page                | The heading matches and the pause checkbox switches on                                                                                                             | Expecting it to remain off fails on the final step                                    |
+| `editor`           | Get Invoice's actual `InvoiceFields` component in a synthetic React form             | Expand two sections to go from 26 to 33 to 37 fields. Close them to reach 30 then 26. A second line adds six controls. Its removal keeps the original description. | Expecting one line after adding another fails on the final step                       |
+| `discount`         | Get Invoice’s editor, validator and line calculation                                 | Two USD 20 units total USD 36.00 after 10% off, USD 0.00 at 100%, and trigger the percentage error at 100.01%                                                      | Expecting USD 35.99 after 10% off fails                                               |
+| `invoice-workflow` | Get Invoice’s line editor and discount message                                       | Confirm Add line item, USD 40.00 and USD 36.00 in order                                                                                                            | A 100.01% discount shows the marked error on step 9                                   |
+| `student`          | Evolve AI’s `StudentForm` component with the app’s validation and no account service | The empty form flags three fields. A valid name and malformed email leave two errors. Correcting the email leaves only the password error.                         | Expecting the corrected email to remain invalid fails on the final step               |
+| `name`             | Evolve AI’s student name validation                                                  | After the form checks the empty password, Sam and Jo have no name error and J is marked invalid                                                                    | Expecting J to pass fails                                                             |
+| `exam`             | The Evolve AI exam app's compiled local entry module mounted in a minimal shell      | The access error route displays the expected alert                                                                                                                 | A missing route returns HTTP 200 in the shell but triggers a console error in the app |
+| `exam-workflow`    | Evolve AI’s built confirmation and error routes                                      | The confirmation heading appears on `/submitted`                                                                                                                   | The error alert stops `/error` at step 1, despite HTTP 200                            |
+| `form`             | An anonymous reconstruction of native controls from one literal TSX form             | Visible and required counts match your independent expectations and labels pass the audit                                                                          | Adding one unlabeled field triggers exactly one missing-label finding                 |
 
 The [CLI field inventory](../docs/testing/form-discovery.md) is available independently of these developer checks.
 
 ## Before you run
 
-Use the [BrewQA development setup](../README.md) with a supported Chrome, Chromium or Edge installation. Run from the BrewQA root. Choose a trusted local source tree and review the selected files. Use only builds prepared for local testing without production credentials or customer data. The exam and four component profiles execute the chosen JavaScript in a fresh, restricted browser. Do not use this as a sandbox for untrusted code.
+Use the [BrewQA development setup](../README.md) with a supported Chrome, Chromium or Edge installation. Run from the BrewQA root. Choose a trusted local source tree and review the selected files. Use only builds prepared for local testing without production credentials or customer data. The two exam and five component profiles execute the chosen JavaScript in a fresh, restricted browser. Do not use this as a sandbox for untrusted code.
 
 The commands below preview the requested checks. Use absolute directory paths. The root for the exam profile is the Vite frontend package inside the workspace.
 
@@ -34,7 +36,7 @@ Each plan includes a required negative control. The inner report must be `NOT RE
 
 ## Prepare the editor fixture
 
-This optional test uses the local Get Invoice component, its existing dependencies and the [fixture entry](invoice-editor.mjs). The entry attaches test identifiers, supplies synthetic state and prevents submission. Build the fixture separately after reviewing the checkout. The example uses an existing esbuild CLI (tested with 0.25.1) as a standalone compiler. BrewQA adds no package or lifecycle script for it. The `discount` profile uses the same editor bundle. Both student profiles use the same compiler. The other three profiles do not require esbuild.
+This optional test uses the local Get Invoice component, its existing dependencies and the [fixture entry](invoice-editor.mjs). The entry attaches test identifiers, supplies synthetic state and prevents submission. Build the fixture separately after reviewing the checkout. The example uses an existing esbuild CLI (tested with 0.25.1) as a standalone compiler. BrewQA adds no package or lifecycle script for it. The `discount` and `invoice-workflow` profiles use the same editor bundle. Both student profiles use the same compiler. The other four profiles do not require esbuild.
 
 From a shell with `BREWQA` and `INVOICE` pointing to the two absolute checkout directories and `ESBUILD` pointing to the reviewed binary, run the following. Output goes to BrewQA's ignored local directory. Rebuild when the component or dependencies change.
 
@@ -78,6 +80,20 @@ The [rule profiles](../docs/testing/business-rules.md) have independent previews
 
 Read `rules` in the final local output in plan order. The first three examples must match, including the expected rejection. The last is the deliberate mistake. A different field error, an unchecked example or a failure at a different step fails the profile.
 
+## Workflow checks
+
+Use the [visible results guide](../docs/testing/rendered-workflows.md) to learn what a checkpoint means. The editor profile uses the bundle built above. The exam profile reads the existing local exam build. Preview each profile first.
+
+```sh
+pnpm test:projects --profile invoice-workflow --root "$INVOICE" --bundle "$BREWQA/.brewqa/project-bundles" --browser chrome
+pnpm test:projects --profile exam-workflow --root /path/to/evolve/Evolve-Exam --browser chrome
+```
+
+After review, repeat each command with its own `--approve REVIEWED_SHA256`. Neither profile needs a submission grant. The output lists `workflows` in plan order and the control’s `failedStep`. Both visits must return HTTP 200. A missing element or an unrelated console error cannot satisfy either control.
+
+- **Get Invoice** starts with the editor’s Add line item button. Entering two units at USD 20 shows USD 40.00. A 10% discount gives USD 36.00. In a fresh draft, 100.01% triggers the validator’s error during the discount step. The fixture exposes that message without saving the draft.
+- **Evolve AI** loads the built `/submitted` page directly and checks its heading. With the same expectation, `/error` must fail on the app’s alert. A local observer adds identifiers to the existing heading and alert. No test is submitted. The older `exam` profile separately checks that the denial has the expected wording.
+
 ## Scope and limits
 
 - The landing-page check reads `.next/server/app/index.html` and selects the expected heading and checkbox structure. It does not load the rest of Next.js. The editor uses the supplied bundle. The digest identifies the selected bytes. Verify build provenance separately.
@@ -87,7 +103,9 @@ Read `rules` in the final local output in plan order. The first three examples m
 
 ## Local verification record
 
-On 18 and 20 December 2026, Windows Chrome passed 14 expected cases and detected six deliberate failures per run on [two local checkouts](../docs/engineering/third-party-sources.md#checking-real-projects-by-choice). The four component profiles checked 96 observations in their successful cases, including the initial screen of each task. An observation counts a step even if the page looks the same.
+On 20 December 2026, Windows Chrome ran the [two new workflow profiles](#workflow-checks) alongside the six profiles below. In that eight-profile run, 16 expected cases passed and eight deliberate failures were detected. The invoice workflow confirmed steps 1, 8 and 10. The control stopped at step 9 with two results confirmed. The exam confirmation passed and the error page stopped at step 1 with zero confirmed. Both controls returned `SCREEN_ERROR`. The five component profiles contributed 107 observations. The separate private form was outside this run.
+
+In the earlier runs on 18 and 20 December 2026, Windows Chrome passed 14 expected cases and detected six deliberate failures per run on [two local checkouts](../docs/engineering/third-party-sources.md#checking-real-projects-by-choice). The four component profiles checked 96 observations in their successful cases, including the initial screen of each task. An observation counts a step even if the page looks the same.
 
 | Source and profile                 | Verified behavior                                                                                                                                                                              | Deliberate failure                   |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |

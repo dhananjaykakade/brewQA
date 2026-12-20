@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "1.7",
+  "planId": "coffee-order",
+  "profile": "americano",
+  "target": "http://127.0.0.1:4173",
+  "tasks": [
+    {
+      "id": "customize",
+      "kind": "browser",
+      "method": "GET",
+      "path": "/menu",
+      "expect": { "status": 200 },
+      "timeoutMs": 15000,
+      "dependsOn": [],
+      "required": true,
+      "audit": true,
+      "errorTestId": "order-error",
+      "steps": [
+        { "action": "expectText", "testId": "options", "value": "Customize your coffee" },
+        { "action": "follow", "testId": "options", "value": "/options" },
+        { "action": "expectText", "testId": "summary", "value": "Regular" },
+        { "action": "select", "testId": "blend", "value": "decaf" },
+        { "action": "expectText", "testId": "summary", "value": "Decaf" },
+        { "action": "click", "testId": "milk" },
+        { "action": "expectText", "testId": "summary", "value": "Decaf with milk" }
+      ]
+    }
+  ]
+}

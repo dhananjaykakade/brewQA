@@ -81,6 +81,9 @@ func (o output) planText() string {
 				if rule := browser.NewRule(t.RuleCase, t.Steps); rule != nil {
 					fmt.Fprintf(&b, "%s | %s case | Expected %s\n", t.ID, rule.Case, rule.ExpectedLabel())
 				}
+				if workflow := browser.NewWorkflow(t.ErrorTestID, t.Steps); workflow != nil {
+					fmt.Fprintf(&b, "%s | Check visible text at steps %v | Stop if %q appears\n", t.ID, workflow.Checkpoints, t.ErrorTestID)
+				}
 				if browser.Submits(t.Steps) {
 					fmt.Fprintf(&b, "%s needs --allow-submit to rehearse the local submit event. No form request will be sent.\n", t.ID)
 				}
@@ -154,6 +157,10 @@ func (o output) planText() string {
 		if t.Code != "" {
 			fmt.Fprintf(&b, "  %s", t.Code)
 			switch t.Code {
+			case "SCREEN_ERROR":
+				b.WriteString("\n  The page opened, but the app showed the error marked in the plan.")
+			case "SCREEN_UNSETTLED":
+				b.WriteString("\n  The page stayed busy or the expected text did not stay visible long enough.")
 			case "FORM_INVALID":
 				b.WriteString("\n  The browser flagged a missing or invalid answer. The submit rehearsal stopped.")
 			case "VALIDITY_MISMATCH":
@@ -166,6 +173,9 @@ func (o output) planText() string {
 		}
 		if t.Rule != nil {
 			fmt.Fprintf(&b, "\n  %s case | Expected %s | Observed %s", t.Rule.Case, t.Rule.ExpectedLabel(), t.Rule.ObservedLabel())
+		}
+		if w := t.Workflow; w != nil {
+			fmt.Fprintf(&b, "\n  Visible results confirmed %d of %d | Planned steps %v", w.Matched, len(w.Checkpoints), w.Checkpoints)
 		}
 		if fields, ok := o.Forms[t.ID]; ok {
 			describeFields(&b, fields)

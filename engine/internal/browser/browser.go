@@ -174,6 +174,13 @@ func Observe(parent context.Context, name, target, route string, assets []string
 	start := time.Now()
 	defer func() { result.DurationMS = time.Since(start).Milliseconds() }()
 	result.Expected = 200
+	if o != nil && o.ErrorTestID != "" {
+		o.Matched = 0
+		if !journey || o.Rule != nil || NewWorkflow(o.ErrorTestID, steps) == nil {
+			result.Outcome, result.Code = "BLOCKED", "BROWSER_SCOPE_DENIED"
+			return
+		}
+	}
 	if o != nil && o.Rule != nil {
 		// The observation must describe the reviewed final step, never a previous pass.
 		expected := NewRule(o.Rule.Case, steps)
@@ -193,6 +200,9 @@ func Observe(parent context.Context, name, target, route string, assets []string
 		page := newPage(c, target, route, assets)
 		page.observe = observe
 		page.journey = journey
+		if journey {
+			page.errorTestID = o.ErrorTestID
+		}
 		if err := page.open(); err != nil {
 			result.Actual = page.status
 			return err
@@ -220,6 +230,9 @@ func Observe(parent context.Context, name, target, route string, assets []string
 					return errors.Join(err, page.observePage(o, i+1, step.Action, true))
 				}
 				return err
+			}
+			if page.errorTestID != "" && step.Action == "expectText" {
+				o.Matched++
 			}
 			if track && i+1 < len(steps) {
 				if err := page.observePage(o, i+1, step.Action, false); err != nil {

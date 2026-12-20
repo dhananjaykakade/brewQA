@@ -18,12 +18,16 @@
     >
     <label><input data-testid="milk" type="checkbox" /> Milk</label>
     <p data-testid="summary">Regular</p>
+    <!-- The buggy fixture shows this problem alongside the apparently correct summary. -->
+    <p role="alert" data-testid="order-error" data-sold-out="false" hidden>Milk is unavailable.</p>
     <script>
       const blend = document.querySelector('select');
       const milk = document.querySelector('input');
+      const problem = document.querySelector('[role="alert"]');
       document.addEventListener('change', () => {
         document.querySelector('p').textContent =
           blend.selectedOptions[0].textContent + (milk.checked ? ' with milk' : '');
+        problem.hidden = !milk.checked || problem.dataset.soldOut !== 'true';
       });
     </script>
   </body>

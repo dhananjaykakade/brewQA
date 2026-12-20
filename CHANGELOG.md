@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check [visible workflow results](docs/testing/rendered-workflows.md) with Americano 1.7. A marked error can fail a page returning HTTP 200. The terminal and both report viewers show progress, including the last failed step. Local exercises cover a changing invoice total and the Evolve AI exam screens.
+
 - Compare valid, invalid and boundary examples with [Americano 1.6 rule checks](docs/testing/business-rules.md). The CLI, offline report and local viewer show the expected result and what happened. New [project checks](projects/README.md) cover invoice discounts and student name length.
 
 - Suggest invented answers with reasons, ask before uncertain choices and track conditional fields with [guided form checks](docs/testing/form-journeys.md). Version 1.5 can rehearse the local submit handler with a separate grant. [Local project examples](projects/README.md) exercise Get Invoice’s optional sections and Evolve AI’s student validation.

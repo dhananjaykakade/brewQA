@@ -119,6 +119,36 @@ test('landing and editor profiles pin independent assertions and fail on changed
 });
 
 /**
+ * Verify the real editor workflow's approved sequence without loading the app.
+ * A wrong discount should stop the visit before the final confirmation.
+ */
+test('the invoice workflow checks the starting total, the new amount and an immediate error', (t) => {
+  const root = workspace(t);
+  writeFileSync(join(root, 'invoice-editor.js'), 'throw new Error("preview must not run this")');
+  const settings = { root, bundle: root, profile: 'invoice-workflow', browser: 'chrome' };
+  const { suite, digest } = prepare(settings);
+  const plan = planFor(suite, 'http://127.0.0.1:4173');
+  assert.equal(plan.schemaVersion, '1.7');
+  assert.ok(
+    plan.tasks.every(
+      (task) =>
+        task.audit &&
+        task.errorTestId === 'discount-error' &&
+        !task.ruleCase &&
+        !task.steps.some((step) => step.action === 'submit'),
+    ),
+  );
+  assert.deepEqual(
+    plan.tasks[0].steps.filter((s) => s.action === 'expectText').map((s) => s.value),
+    ['Add line item', 'USD 40.00', 'USD 36.00'],
+  );
+  assert.equal(plan.tasks[1].steps[8].value, '100.01');
+  assert.equal(suite.negative.failedStep, 9);
+  assert.deepEqual(suite.negative.workflow, { checkpoints: [1, 8, 10], matched: 2 });
+  assert.notEqual(digest, prepare({ ...settings, profile: 'discount' }).digest);
+});
+
+/**
  * Preview the student exercise without running the script. Reviewing its exact fingerprint
  * still leaves the local Submit action locked until the reviewer grants it separately.
  */
@@ -361,6 +391,16 @@ test('exam snapshot uses one local module and binds changes to its approval', (t
   writeFileSync(index, html + '<script src="https://example.invalid/external.js"></script>');
   writeFileSync(js, 'throw new Error("must not run in Node")');
   const { suite, digest } = prepare(settings);
+  const workflow = prepare({ ...settings, profile: 'exam-workflow' });
+  assert.notEqual(workflow.digest, digest);
+  assert.doesNotMatch(workflow.suite.page, /external|example\.invalid/);
+  const visit = planFor(workflow.suite, 'http://127.0.0.1:4173');
+  assert.deepEqual(
+    visit.tasks.map((task) => task.path),
+    ['/submitted', '/error'],
+  );
+  assert.ok(visit.tasks.every((task) => task.errorTestId === 'alert' && task.steps.length === 1));
+  assert.deepEqual(visit.tasks[0].steps, visit.tasks[1].steps);
   assert.doesNotMatch(suite.page, /external|example\.invalid/);
   const plan = planFor(suite, 'http://127.0.0.1:4173');
   assert.deepEqual(
@@ -470,6 +510,52 @@ test('a failed case counts only for the expected failure reason', () => {
     const next = structuredClone(result);
     change(next);
     assert.throws(() => verifyResults(suite, next));
+  }
+});
+
+/** A 200 response with a missing heading is distinct from the app's actual error panel. */
+test('the exam workflow requires the right screen result on both routes', (t) => {
+  const root = workspace(t);
+  mkdirSync(join(root, 'dist', 'assets'), { recursive: true });
+  writeFileSync(
+    join(root, 'dist', 'index.html'),
+    '<div id="root"></div><script type="module" src="/assets/test.js"></script>',
+  );
+  writeFileSync(join(root, 'dist', 'assets', 'test.js'), '/* stub */');
+  const { suite } = prepare({ root, browser: 'chrome', profile: 'exam-workflow' });
+  const result = {
+    report: {
+      verdict: 'NOT READY',
+      results: [
+        {
+          id: 'confirmation',
+          actualStatus: 200,
+          outcome: 'PASS',
+          workflow: { checkpoints: [1], matched: 1 },
+        },
+        {
+          id: 'control',
+          actualStatus: 200,
+          outcome: 'FAIL',
+          code: 'SCREEN_ERROR',
+          failedStep: 1,
+          workflow: { checkpoints: [1], matched: 0 },
+        },
+      ],
+    },
+    forms: { confirmation: { fields: [], omitted: 0 } },
+  };
+  assert.equal(verifyResults(suite, result).control, 'SCREEN_ERROR');
+  for (const change of [
+    (rows) => (rows[0].workflow.matched = 0),
+    (rows) => (rows[1].workflow.matched = 1),
+    (rows) => (rows[1].code = 'ELEMENT_MISSING'),
+    (rows) => (rows[1].failedStep = 2),
+    (rows) => (rows[1].actualStatus = 404),
+  ]) {
+    const copy = structuredClone(result);
+    change(copy.report.results);
+    assert.throws(() => verifyResults(suite, copy));
   }
 });
 
