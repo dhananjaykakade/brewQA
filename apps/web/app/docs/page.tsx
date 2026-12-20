@@ -365,8 +365,9 @@ export default function Docs() {
             text={cli + ' retest ' + order + ' --run RUN_ID --only customize'}
           />
           <p>
-            Open the new <code>summary.json</code> in the <Link href="/reports">report viewer</Link>
-            . Look for <strong>4 of 4 confirmed</strong>. Stop the shop with Ctrl+C.
+            Open the new <code>summary.json</code> in the{' '}
+            <Link href="/reports">report&nbsp;viewer</Link>. Look for{' '}
+            <strong>4 of 4 confirmed</strong>. Stop the shop with Ctrl+C.
           </p>
         </details>
         <p>
