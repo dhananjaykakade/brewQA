@@ -11,7 +11,7 @@ go build -trimpath -o ./bin/brewqa ./cmd/brewqa
 ./bin/brewqa discover --root ../apps/web --json
 ```
 
-On Windows use [the PowerShell instructions](../INSTRUCTIONS.md). Omit `--json` for readable text. The JSON envelope has `version`, `command` and one of `capabilities`, `project`, `result`, `review`, `report` or `error`. These development records may change.
+On Windows use [the PowerShell instructions](../INSTRUCTIONS.md). Omit `--json` for readable text. The JSON envelope has `version`, `command` and one of `capabilities`, `project`, `security`, `result`, `review`, `report` or `error`. These development records may change.
 
 ## Inspect a project
 
@@ -23,6 +23,14 @@ On Windows use [the PowerShell instructions](../INSTRUCTIONS.md). Omit `--json` 
 Workspace discovery accepts package.json workspaces arrays or packages lists, plus a simple pnpm-workspace.yaml packages block. Use literal directories or a final single-level wildcard like `apps/*`. Exclusions, recursive globs and unsupported lists stop package expansion with a coverage gap. Inspect up to 32 direct packages. Source inspection reads JS and TS files at package level and under src, app, api, routes, pages or server. It has a 256 KiB per-file limit, a 4 MiB budget per package and 512 source candidates per package. Nothing is fetched.
 
 Discovery uses Go's rooted file access. The manifest must be a regular file up to 1 MiB. Traversal has a budget of 5,000 entries, 32 nested directories and a cooperative ten-second deadline. An exceeded limit ends inspection with an error. No dependencies are installed.
+
+## Review local security evidence
+
+```sh
+./bin/brewqa security --root ../fixtures/security --source observe.mjs --controls controls.json --limit 2
+```
+
+The [security walkthrough](../docs/testing/security-review.md) explains the expected results and how to review named source files, browser assets and dependency reports. The CLI reads existing files offline. `CHECKED` (0) applies only to the selected evidence. `REVIEW` (3) calls for investigation. `INCOMPLETE` (2) preserves warnings and points out missing evidence. No plan approval, browser, registry or running app is involved.
 
 ## Check one HTTP status
 

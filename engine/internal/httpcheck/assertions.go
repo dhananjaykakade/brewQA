@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/dhananjaykakade/brewQA/engine/internal/jsoncheck"
 )
 
 // Field pairs a request name with a simple value, such as quantity set to 2.
@@ -145,42 +147,6 @@ func (e Expectation) ValidAPI() bool {
 // isJSON recognizes JSON media types, including formats ending in +json.
 func isJSON(kind string) bool { return kind == "application/json" || strings.HasSuffix(kind, "+json") }
 
-// uniqueResponse walks the whole reply before comparison. Two quantity keys could otherwise
-// make the result depend on which one was read.
-// Reject ambiguous keys and over-deep responses before checking paths. A
-// duplicate field must never mask a different value in the same response.
-func uniqueResponse(d *json.Decoder, depth int) bool {
-	if depth > 32 {
-		return false
-	}
-	tok, err := d.Token()
-	if err != nil {
-		return false
-	}
-	switch tok {
-	case json.Delim('{'):
-		seen := map[string]bool{}
-		for d.More() {
-			key, err := d.Token()
-			k, ok := key.(string)
-			if err != nil || !ok || seen[k] || !uniqueResponse(d, depth+1) {
-				return false
-			}
-			seen[k] = true
-		}
-	case json.Delim('['):
-		for d.More() {
-			if !uniqueResponse(d, depth+1) {
-				return false
-			}
-		}
-	default:
-		return true
-	}
-	_, err = d.Token()
-	return err == nil
-}
-
 // matches follows the approved path one step at a time. A number 2 fails an expectation for the
 // text "2".
 // The root is parsed JSON, never a path or executable expression.
@@ -236,7 +202,7 @@ func (e Expectation) compare(resp *http.Response, body []byte) string {
 	}
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.UseNumber()
-	if !utf8.Valid(body) || !uniqueResponse(d, 0) {
+	if !utf8.Valid(body) || !jsoncheck.Unique(d, 32) {
 		return "INVALID_JSON_RESPONSE"
 	}
 	if _, err := d.Token(); !errors.Is(err, io.EOF) {

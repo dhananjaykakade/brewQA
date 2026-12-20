@@ -23,6 +23,7 @@ import (
 
 	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
+	"github.com/dhananjaykakade/brewQA/engine/internal/jsoncheck"
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
@@ -123,42 +124,6 @@ func Serve(ctx context.Context, args []string, version string, input io.ReadClos
 	return nil
 }
 
-// unique rejects repeated field names and excessively nested data. Two target addresses in the
-// same message could make the request ambiguous.
-// Reject duplicate keys (including escaped aliases) before decoding the request.
-// RawMessage maps also avoid encoding/json's case-insensitive struct matching.
-func unique(d *json.Decoder, depth int) bool {
-	if depth > 16 {
-		return false
-	}
-	t, err := d.Token()
-	if err != nil {
-		return false
-	}
-	switch t {
-	case json.Delim('{'):
-		keys := map[string]bool{}
-		for d.More() {
-			k, err := d.Token()
-			name, ok := k.(string)
-			if err != nil || !ok || keys[name] || !unique(d, depth+1) {
-				return false
-			}
-			keys[name] = true
-		}
-	case json.Delim('['):
-		for d.More() {
-			if !unique(d, depth+1) {
-				return false
-			}
-		}
-	default:
-		return true
-	}
-	_, err = d.Token()
-	return err == nil
-}
-
 // str extracts a text value. A number where a tool name belongs cannot select a tool.
 func str(v json.RawMessage) string {
 	var s string
@@ -180,7 +145,7 @@ func (s *server) dispatch(ctx context.Context, line []byte) object {
 		return rpcError(nil, -32700, "Parse error")
 	}
 	var msg fields
-	if !unique(json.NewDecoder(bytes.NewReader(line)), 0) || json.Unmarshal(line, &msg) != nil || str(msg["jsonrpc"]) != "2.0" || str(msg["method"]) == "" {
+	if !jsoncheck.Unique(json.NewDecoder(bytes.NewReader(line)), 16) || json.Unmarshal(line, &msg) != nil || str(msg["jsonrpc"]) != "2.0" || str(msg["method"]) == "" {
 		return rpcError(nil, -32600, "Invalid Request")
 	}
 	id, method := msg["id"], str(msg["method"])
