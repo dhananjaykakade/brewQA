@@ -1,5 +1,7 @@
 # Fixture conventions
 
+The [security examples](../docs/testing/security-review.md) run without a server. `node fixtures/security/observe.mjs` reproduces the numeric control summary in memory. The separate `audit.json` contains one invented high-severity finding to exercise the review path. Neither file describes a real application.
+
 The [greeting journey](../engine/README.md#test-a-chromium-interaction) uses one shared HTML page and two scripts. `node fixtures/browser/serve.mjs buggy` produces a required `greeting` failure on step 3. Stop it and switch to `node fixtures/browser/serve.mjs clean` for the passing control. Stop the loopback server with Ctrl+C. No test account or database is needed.
 
 Use the same server for the [coffee order](../docs/testing/rendered-workflows.md). The buggy options page shows an error when milk is selected. Both variants show the expected drink and return HTTP 200. The 1.7 workflow must catch the visible error and pass after switching to clean.

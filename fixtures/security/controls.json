@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "query": {
+    "samples": 2,
+    "distinctInputs": 2,
+    "boundSamples": 2,
+    "distinctTemplates": 1,
+    "literalOccurrences": 0
+  },
+  "authorization": {
+    "owner": 200,
+    "other": 403,
+    "anonymous": 401
+  },
+  "rateLimit": {
+    "statuses": [200, 200, 429],
+    "afterReset": 200
+  }
+}

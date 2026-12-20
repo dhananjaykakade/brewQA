@@ -23,6 +23,10 @@ test('home page opens', async () => {
 
 Use `expectPlan` to check a reviewed plan and `expectRetest` to repeat selected checks with their prerequisites. The [package guide](packages/npm/README.md) explains how to verify the build and choose the smaller CLI-only install.
 
+## Review security evidence
+
+Try the [offline receipt example](docs/testing/security-review.md) to see who could open a private record, when a request was blocked and how to follow up on a warning. `brewqa security` reads only the files you name. It can check source and browser files for possible credentials, count declared dependencies and explain an existing npm advisory report. A checked example leaves production readiness open.
+
 ## Check a form
 
 [Try the field inventory](docs/testing/form-discovery.md) on a local example. Add `--forms` to an approved browser audit to list visible controls, required fields and missing labels without printing their values. See the [real-project checks](projects/README.md) for repeatable Get Invoice, Evolve AI and private form examples.

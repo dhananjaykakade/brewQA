@@ -25,6 +25,7 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
 	"github.com/dhananjaykakade/brewQA/engine/internal/mcp"
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
+	"github.com/dhananjaykakade/brewQA/engine/internal/security"
 )
 
 const (
@@ -37,6 +38,8 @@ const (
 
   brewqa doctor [--root DIR] [--json]
   brewqa discover [--root DIR] [--json]
+  brewqa security --root DIR [--source FILE] [--bundle FILE] [--manifest package.json]
+      [--audit REPORT.json] [--controls OBSERVATIONS.json --limit N] [--json]
   brewqa espresso --target http://127.0.0.1:PORT [--path /] [--expect 200] [--json]
   brewqa draft --root DIR --target ORIGIN [--package DIR] [--path PAGE...] [--audit] [--capture] [--json]
   brewqa plan --root DIR --plan FILE.json [--recording ID] [--json]
@@ -49,6 +52,8 @@ const (
 
 Doctor and discover never start your app. Espresso makes one GET to an authorized
 local test server. Use an explicit port and a literal path. Redirects stop the check.
+Security reads 1 to 16 named local files offline. Repeat file flags except --controls.
+Supply the expected request allowance with --limit (1 to 100) for rate evidence.
 Plan previews the checks without contacting the app. Test requires the reviewed
 hash and exact loopback origin. Never approve a plan without reviewing it.
 For browser plans add --profile americano --browser chrome (or chromium or edge)
@@ -82,6 +87,7 @@ type output struct {
 	Error        string                           `json:"error,omitempty"`
 	Capabilities *doctor.Capabilities             `json:"capabilities,omitempty"`
 	Project      *discovery.Project               `json:"project,omitempty"`
+	Security     *security.Report                 `json:"security,omitempty"`
 	Result       *httpcheck.Result                `json:"result,omitempty"`
 	Review       *plan.Review                     `json:"review,omitempty"`
 	RecordingID  string                           `json:"recordingId,omitempty"`
@@ -137,6 +143,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if result.Error != "" {
 		code = 2
 	}
+	if result.Security != nil {
+		switch result.Security.Verdict {
+		case security.Checked:
+			code = 0
+		case security.Review:
+			code = 3
+		default:
+			code = 2
+		}
+	}
 	if result.Report != nil {
 		switch result.Report.Verdict {
 		case plan.Passed:
@@ -189,6 +205,9 @@ func emit(w io.Writer, s string, code int) int {
 func execute(ctx context.Context, args []string, jsonMode *bool) output {
 	out := output{Version: version, Command: "unknown"}
 	command := args[0]
+	if command == "security" {
+		return securityCommand(ctx, args, jsonMode)
+	}
 	if command == "draft" {
 		return draftCommand(ctx, args, jsonMode)
 	}
@@ -267,6 +286,9 @@ func (o output) text() string {
 	}
 	if o.Review != nil || o.Report != nil {
 		return o.planText()
+	}
+	if o.Security != nil {
+		return o.Security.Text()
 	}
 	if c := o.Capabilities; c != nil {
 		browser := c.Browser
