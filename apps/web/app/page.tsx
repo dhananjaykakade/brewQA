@@ -1,3 +1,10 @@
+/**
+ * The home page starts with questions a person can test, such as whether a page opens or a form
+ * gives the right reply. Its examples use local demonstration data.
+ *
+ * @see https://nextjs.org/docs/app
+ */
+
 import { Chevron, Play } from './components/icons';
 import { CardContainer } from './components/3d-card';
 import { Compare } from './components/compare';
@@ -6,6 +13,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { PageCheck } from './components/page-check';
 
+/** Connect each testing question to a concrete explanation and a section of the guides. */
 const checks = [
   [
     'Do my pages open?',
@@ -39,6 +47,10 @@ const checks = [
   ],
 ] as const;
 
+/**
+ * Bring together the greeting exercise, page status example, receipt comparison and links to
+ * local testing instructions.
+ */
 export default function Home() {
   return (
     <>

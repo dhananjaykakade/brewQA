@@ -1,5 +1,7 @@
 # Dependency policy
 
+The [source guide](third-party-sources.md) maps the current direct dependencies, local UI adaptations and external tools to their upstream projects. Check it against the manifests when updating a version.
+
 Prefer the runtime or standard library. For each new dependency, verify publisher, upstream repository, release history, license, platform support and maintenance status. Review install scripts and transitive dependencies. Explain the feature gained and how to remove or replace the dependency.
 
 Pin direct npm versions exactly. Keep one pnpm lockfile and commit it with the manifests. Workspace links use `workspace:*`. Use the pinned pnpm version and a frozen install in CI. Only the reviewed root prepare script sets up Husky locally. Leave dependency lifecycle scripts unapproved unless a maintainer reviews a concrete need.

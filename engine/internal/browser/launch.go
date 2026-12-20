@@ -1,6 +1,10 @@
 // Package browser runs bounded interactions in a new headless Chromium profile.
 package browser
 
+// Only the browser opened for this check belongs to BrewQA. A person’s existing browser windows
+// and saved logins stay separate.
+// See https://chromedevtools.github.io/devtools-protocol/
+
 import (
 	"bytes"
 	"context"
@@ -13,6 +17,8 @@ import (
 	"time"
 )
 
+// executable finds an approved browser in known installation folders. A local file named chrome
+// beside the project is ignored.
 // Only fixed system installations are eligible. Never search a project PATH,
 // load an executable from a plan, or attach to a user's existing browser.
 func executable(name string) string {
@@ -55,9 +61,16 @@ func executable(name string) string {
 	return ""
 }
 
+// errMissing indicates that the selected browser could not be found. The page has not been
+// tested.
 var errMissing = errors.New("BROWSER_MISSING")
+
+// errDebugDenied means the browser refused the private control channel. The user can check
+// local browser policy before trying again.
 var errDebugDenied = errors.New("BROWSER_DEBUG_DENIED")
 
+// startupCheck watches for a browser that opened but refused test control. A normal warning
+// should not cancel a run.
 // Chrome can reject the debugging pipe and keep running. Recognize only
 // its startup refusals and discard all stderr, including any page content.
 type startupCheck struct {
@@ -65,6 +78,8 @@ type startupCheck struct {
 	denied bool
 }
 
+// Write recognizes specific refusal messages during startup. All other browser output is
+// discarded to avoid exposing local information.
 func (s *startupCheck) Write(chunk []byte) (int, error) {
 	if bytes.Contains(chunk, []byte("DevTools remote debugging requires a non-default data directory")) ||
 		bytes.Contains(chunk, []byte("DevTools remote debugging is disallowed by the system admin")) {
@@ -74,6 +89,8 @@ func (s *startupCheck) Write(chunk []byte) (int, error) {
 	return len(chunk), nil
 }
 
+// refuseConnections closes attempted fallback connections without sending anything onward. A
+// background browser request should receive an immediate refusal.
 // Reject fallback connections immediately. An unopened accept queue can leave
 // the browser waiting on a background proxy handshake during startup.
 func refuseConnections(listener net.Listener) error {
@@ -91,6 +108,8 @@ func refuseConnections(listener net.Listener) error {
 	}
 }
 
+// withBrowser creates a temporary profile, connects the test and removes the profile
+// afterwards. A cancelled visit must release the same resources as a successful visit.
 // The private pipe is also the lifetime signal for the owned browser.
 // All application responses are supplied by Go. The fallback proxy is a
 // reserved loopback socket with no forwarding service, including for loopback.

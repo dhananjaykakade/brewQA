@@ -1,5 +1,7 @@
 package evidence
 
+// Treat every previous screenshot as input that must be checked again.
+
 import (
 	"bytes"
 	"image"
@@ -12,6 +14,8 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/visual"
 )
 
+// TestReadPinnedBaseline checks that a valid reference opens and an altered or mismatched image
+// is refused. This protects the meaning of a visual comparison.
 func TestReadPinnedBaseline(t *testing.T) {
 	root := project(t)
 	hash := strings.Repeat("b", 64)

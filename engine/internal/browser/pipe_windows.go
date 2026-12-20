@@ -1,5 +1,7 @@
 package browser
 
+// On Windows the browser needs an explicit pair of inherited communication handles.
+
 import (
 	"fmt"
 	"os"
@@ -7,6 +9,8 @@ import (
 	"syscall"
 )
 
+// configure passes only the chosen read and write handles to the hidden browser. The test can
+// ask it to open a page without attaching to an existing window.
 // Chromium on Windows expects inherited read and write HANDLEs.
 func configure(cmd *exec.Cmd, input, output *os.File) error {
 	handles := []syscall.Handle{syscall.Handle(input.Fd()), syscall.Handle(output.Fd())}

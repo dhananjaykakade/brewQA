@@ -1,5 +1,8 @@
 package plan
 
+// These tests use small plans and local servers to show when a checklist can run and how much
+// of it finished.
+
 import (
 	"bytes"
 	"context"
@@ -16,11 +19,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dhananjaykakade/brewQA/engine/internal/browser"
 	"github.com/dhananjaykakade/brewQA/engine/internal/evidence"
+	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
 )
 
+// example is a compact starting plan. Tests change individual fields so any rejection has a
+// clear cause.
 const example = `{"schemaVersion":"1.0","planId":"smoke","target":"http://localhost:3000","profile":"espresso","tasks":[{"id":"home","kind":"http","method":"GET","path":"/","expect":{"status":200},"timeoutMs":5000,"dependsOn":[],"required":true}]}`
 
+// fixture points a fresh copy of the sample plan at the temporary server chosen by the test.
 func fixture(t *testing.T, target string) Document {
 	t.Helper()
 	var p Document
@@ -31,6 +39,8 @@ func fixture(t *testing.T, target string) Document {
 	return p
 }
 
+// write stores a test plan in the supplied directory so the runner reads it just as it would a
+// user's plan.
 func write(t *testing.T, dir string, p Document) {
 	t.Helper()
 	data, err := json.Marshal(p)
@@ -42,6 +52,52 @@ func write(t *testing.T, dir string, p Document) {
 	}
 }
 
+// TestRuleRetestScope checks a saved row against the freshly approved task.
+// Even a report with a matching plan hash cannot substitute a different reason.
+func TestRuleRetestScope(t *testing.T) {
+	review, err := Load("../../..", "packages/contracts/examples/americano-rules.v1.6.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	task := review.Plan.Tasks[1]
+	tasks := map[string]Task{}
+	for _, item := range review.Plan.Tasks {
+		tasks[item.ID] = item
+	}
+	for _, rule := range []*browser.Rule{
+		nil,
+		{Case: "boundary", Expected: "stepMismatch", Observed: "stepMismatch"},
+		{Case: "invalid", Expected: "invalid", Observed: "stepMismatch"},
+	} {
+		row := evidence.TaskResult{ID: task.ID, Required: true, Kind: "browser", Browser: "chrome", Steps: len(task.Steps), Audit: true, Rule: rule,
+			Result: httpcheck.Result{Outcome: "PASS", Expected: 200, Actual: 200}}
+		report := evidence.Report{PlanID: review.Plan.ID, Hash: review.Hash, TotalTasks: len(tasks), Verdict: Passed,
+			RetestOf: strings.Repeat("a", 32), Selected: []string{task.ID}, Results: []evidence.TaskResult{row}}
+		writer, err := evidence.Begin(root, review.Hash, report.RetestOf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(writer.Finish(&report, "test"), writer.Close()); err != nil {
+			t.Fatal(err)
+		}
+		req := Request{RetestOf: report.RunID, Only: report.Selected, Browser: "chrome"}
+		if _, err := retestOrder(root, req, review, tasks); !errors.Is(err, evidence.ErrRead) {
+			t.Fatal("accepted different check", rule, err)
+		}
+	}
+}
+
+// TestStrictJSON rejects invalid or ambiguous details, including a repeated status and a
+// missing required flag.
 func TestStrictJSON(t *testing.T) {
 	for _, pair := range [][2]string{
 		{`"schemaVersion":"1.0"`, `"schemaVersion":"2.0"`}, {`"profile":"espresso"`, `"profile":"other"`},
@@ -68,6 +124,8 @@ func TestStrictJSON(t *testing.T) {
 	}
 }
 
+// TestCanonicalHash checks that formatting changes keep the fingerprint stable while a
+// different promise needs new approval.
 func TestCanonicalHash(t *testing.T) {
 	r, err := parse([]byte(example))
 	if err != nil {
@@ -89,6 +147,8 @@ func TestCanonicalHash(t *testing.T) {
 	}
 }
 
+// TestReadBoundaries tries paths and sizes outside the reader's limits so an unrelated file
+// cannot become a plan.
 func TestReadBoundaries(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "approved")
@@ -126,6 +186,8 @@ func TestReadBoundaries(t *testing.T) {
 	}
 }
 
+// TestInvalidDependencies checks that broken links between steps, such as circular
+// prerequisites, fail during review.
 func TestInvalidDependencies(t *testing.T) {
 	for _, tasks := range [][]Task{
 		{{ID: "a"}, {ID: "a"}},
@@ -140,6 +202,8 @@ func TestInvalidDependencies(t *testing.T) {
 	}
 }
 
+// TestApprovalBeforeNetwork counts requests and expects zero when approval is missing or
+// mismatched.
 func TestApprovalBeforeNetwork(t *testing.T) {
 	var count atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { count.Add(1) }))
@@ -151,6 +215,7 @@ func TestApprovalBeforeNetwork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Test the same plan with one specific combination of address and approval.
 	run := func(target, hash string) error {
 		_, err := Run(t.Context(), Request{Root: dir, File: "plan.json", Target: target, Approved: hash})
 		return err
@@ -176,6 +241,8 @@ func TestApprovalBeforeNetwork(t *testing.T) {
 	}
 }
 
+// TestExecutionOrderAndBlocking makes one prerequisite fail and checks that dependent work is
+// blocked while independent checks can still run.
 func TestExecutionOrderAndBlocking(t *testing.T) {
 	var mu sync.Mutex
 	var paths []string
@@ -192,6 +259,7 @@ func TestExecutionOrderAndBlocking(t *testing.T) {
 	defer srv.Close()
 	p := fixture(t, srv.URL)
 	dir := t.TempDir()
+	// Make a required task with the listed prerequisites for the ordering test.
 	task := func(id string, depends []string) Task {
 		task := p.Tasks[0]
 		task.ID = id
@@ -219,6 +287,8 @@ func TestExecutionOrderAndBlocking(t *testing.T) {
 	}
 }
 
+// TestCancellationAndTimeout uses a slow local reply to tell a cancelled run apart from an
+// expired deadline.
 func TestCancellationAndTimeout(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		select {
@@ -248,7 +318,10 @@ func TestCancellationAndTimeout(t *testing.T) {
 	}
 }
 
+// TestVerdictPrecedence checks which result wins when several checks disagree. A required
+// failure carries more weight than an optional failure.
 func TestVerdictPrecedence(t *testing.T) {
+	// Isolate one outcome and its importance when comparing overall decisions.
 	result := func(required bool, outcome string) evidence.TaskResult {
 		var row evidence.TaskResult
 		row.Required = required
@@ -269,6 +342,8 @@ func TestVerdictPrecedence(t *testing.T) {
 	}
 }
 
+// TestCancelledRunPreservesCompletedResults cancels during a later check and verifies the
+// earlier result survives in the saved report.
 func TestCancelledRunPreservesCompletedResults(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -314,6 +389,8 @@ func TestCancelledRunPreservesCompletedResults(t *testing.T) {
 	}
 }
 
+// TestSavePreflightBeforeRequests makes evidence storage unavailable and verifies the runner
+// stops before contacting the app.
 func TestSavePreflightBeforeRequests(t *testing.T) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))

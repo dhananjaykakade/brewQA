@@ -1,13 +1,26 @@
+/**
+ * This page explains the community rules and how to raise a concern. Someone reporting an
+ * incident can jump directly to the reporting section.
+ *
+ * @see https://nextjs.org/docs/app
+ * @see https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam
+ */
+
 import { Guide } from '../components/guide';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 
+/** Supply the page title and short description for browsers and search results. */
 export const metadata: Metadata = {
   title: 'Code of conduct',
   description:
     'How to work with other BrewQA contributors, report a concern privately and understand how maintainers respond.',
 };
 
+/**
+ * Organize expectations, reporting choices and the maintainer response in a guide with section
+ * links.
+ */
 export default function CodeOfConduct() {
   return (
     <Guide

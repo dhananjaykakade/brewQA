@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Compare valid, invalid and boundary examples with [Americano 1.6 rule checks](docs/testing/business-rules.md). The CLI, offline report and local viewer show the expected result and what happened. New [project checks](projects/README.md) cover invoice discounts and student name length.
+
+- Suggest invented answers with reasons, ask before uncertain choices and track conditional fields with [guided form checks](docs/testing/form-journeys.md). Version 1.5 can rehearse the local submit handler with a separate grant. [Local project examples](projects/README.md) exercise Get Invoice’s optional sections and Evolve AI’s student validation.
+
+- Add plain-language source comments, [worked examples](docs/code-guide.md) and [third-party sources](docs/engineering/third-party-sources.md). The [menu example](docs/testing/app-checks.md) has new script fingerprints because comments change the approved bytes. Review it again before a fresh run.
+
 - List visible form fields during [approved CLI audits](docs/testing/form-discovery.md), accept router history initialization at the exact reviewed URL and add [opt-in local regression checks](projects/README.md) with known failure cases.
 
 - Try an expected 404 in the [web examples](apps/web/app/examples/page.tsx) and copy a matching Node.js test. Add a [private package walkthrough](apps/web/app/packages/page.tsx), [contributor guidance](CONTRIBUTING.md) and a [code of conduct](CODE_OF_CONDUCT.md).

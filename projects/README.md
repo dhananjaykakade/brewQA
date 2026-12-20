@@ -1,19 +1,22 @@
 # Local project regression checks
 
-These four checks use operator-selected local inputs. They let you confirm that BrewQA recognizes the correct outcome and also catches a known bad outcome. They work without a live site, a test account or a database. No customer checkout, compiled bundle or run evidence is committed here.
+These seven profiles use operator-selected local inputs. They let you confirm that BrewQA recognizes the correct outcome and also catches a known bad outcome. They work without a live site, a test account or a database. No customer checkout, compiled bundle or run evidence is committed here.
 
-| Profile   | What runs                                                                       | Expected result                                                                                                                                              | Control that must fail                                                                |
-| --------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| `invoice` | Two inert fragments extracted from the built Get Invoice landing page           | The heading matches and the pause checkbox switches on                                                                                                       | Expecting it to remain off fails on the final step                                    |
-| `editor`  | Get Invoice's actual `InvoiceFields` component in a synthetic React form        | One line has 26 visible controls. Adding a line gives 32. Removing it restores 26. The first description survives both changes. Eleven controls stay hidden. | Expecting one line after adding another fails on the final step                       |
-| `exam`    | The Evolve AI exam app's compiled local entry module mounted in a minimal shell | The access error route displays the expected alert                                                                                                           | A missing route returns HTTP 200 in the shell but triggers a console error in the app |
-| `form`    | An anonymous reconstruction of native controls from one literal TSX form        | Visible and required counts match your independent expectations and labels pass the audit                                                                    | Adding one unlabeled field triggers exactly one missing-label finding                 |
+| Profile    | What runs                                                                            | Expected result                                                                                                                                                    | Control that must fail                                                                |
+| ---------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `invoice`  | Two inert fragments extracted from the built Get Invoice landing page                | The heading matches and the pause checkbox switches on                                                                                                             | Expecting it to remain off fails on the final step                                    |
+| `editor`   | Get Invoice's actual `InvoiceFields` component in a synthetic React form             | Expand two sections to go from 26 to 33 to 37 fields. Close them to reach 30 then 26. A second line adds six controls. Its removal keeps the original description. | Expecting one line after adding another fails on the final step                       |
+| `discount` | Get Invoice’s editor, validator and line calculation                                 | Two USD 20 units total USD 36.00 after 10% off, USD 0.00 at 100%, and trigger the percentage error at 100.01%                                                      | Expecting USD 35.99 after 10% off fails                                               |
+| `student`  | Evolve AI’s `StudentForm` component with the app’s validation and no account service | The empty form flags three fields. A valid name and malformed email leave two errors. Correcting the email leaves only the password error.                         | Expecting the corrected email to remain invalid fails on the final step               |
+| `name`     | Evolve AI’s student name validation                                                  | After the form checks the empty password, Sam and Jo have no name error and J is marked invalid                                                                    | Expecting J to pass fails                                                             |
+| `exam`     | The Evolve AI exam app's compiled local entry module mounted in a minimal shell      | The access error route displays the expected alert                                                                                                                 | A missing route returns HTTP 200 in the shell but triggers a console error in the app |
+| `form`     | An anonymous reconstruction of native controls from one literal TSX form             | Visible and required counts match your independent expectations and labels pass the audit                                                                          | Adding one unlabeled field triggers exactly one missing-label finding                 |
 
 The [CLI field inventory](../docs/testing/form-discovery.md) is available independently of these developer checks.
 
 ## Before you run
 
-Use the [BrewQA development setup](../README.md) with a supported Chrome, Chromium or Edge installation. Run from the BrewQA root. Choose a trusted local source tree and review the selected files. Use only builds prepared for local testing without production credentials or customer data. The exam and editor profiles execute the chosen JavaScript in a fresh, restricted browser. Do not use this as a sandbox for untrusted code.
+Use the [BrewQA development setup](../README.md) with a supported Chrome, Chromium or Edge installation. Run from the BrewQA root. Choose a trusted local source tree and review the selected files. Use only builds prepared for local testing without production credentials or customer data. The exam and four component profiles execute the chosen JavaScript in a fresh, restricted browser. Do not use this as a sandbox for untrusted code.
 
 The commands below preview the requested checks. Use absolute directory paths. The root for the exam profile is the Vite frontend package inside the workspace.
 
@@ -23,15 +26,15 @@ pnpm test:projects --profile exam --root /path/to/evolve/Evolve-Exam --browser c
 pnpm test:projects --profile form --root /path/to/next-app --source app/apply/page.tsx --fields 6 --required 3 --browser chrome
 ```
 
-After reviewing the requested actions and inputs, repeat **the same command** with `--approve REVIEWED_SHA256`. Replace the placeholder with the preview's digest. Confirm the expected counts independently. A changed file, browser, root, expectation or task changes the digest. To cancel, do not approve.
+After reviewing the requested actions and inputs, repeat **the same command** with `--approve REVIEWED_SHA256`. Replace the placeholder with the preview's digest. Confirm the expected counts independently. A changed file, browser, root, expectation or task changes the digest. To cancel, do not approve. For `student` and `name` only, add `--allow-submit` as a second, explicit grant. The rehearsal delivers an event to the isolated form handler. The password stays empty and an unexpected acceptance fails the check.
 
-The runner builds the local BrewQA CLI, runs bounded discovery on the chosen root and uses a temporary directory for its plan. It binds an ephemeral IPv4 loopback port and serves only the selected in-memory pages and optional module. The plan must match the approved checks with that origin before the CLI receives its own reviewed hash. No app server, package script, login, form submission, screenshot or report upload is requested. The server and temporary run directory are closed on success and on ordinary errors.
+The runner builds the local BrewQA CLI, runs bounded discovery on the chosen root and uses a temporary directory for its plan. It binds an ephemeral IPv4 loopback port and serves only the selected in-memory pages and optional module. The plan must match the approved checks with that origin before the CLI receives its own reviewed hash. No app server, package script, login, native form request, screenshot or report upload is requested. The server and temporary run directory are closed on success and on ordinary errors.
 
 Each plan includes a required negative control. The inner report must be `NOT READY` for exactly that expected reason. The outer command exits successfully only if the normal cases pass, the field counts match and the control fails as intended. Missing browsers, unexpected errors, extra omitted fields and changed pages fail the regression run. Review why a check changed before updating an expectation.
 
 ## Prepare the editor fixture
 
-This optional test uses the local Get Invoice component, its existing dependencies and the [fixture entry](invoice-editor.mjs). The entry attaches test identifiers, supplies synthetic state and prevents submission. Build the fixture separately after reviewing the checkout. The example uses an existing esbuild CLI (tested with 0.25.1) as a standalone compiler. BrewQA adds no package or lifecycle script for it. The other three profiles do not require esbuild.
+This optional test uses the local Get Invoice component, its existing dependencies and the [fixture entry](invoice-editor.mjs). The entry attaches test identifiers, supplies synthetic state and prevents submission. Build the fixture separately after reviewing the checkout. The example uses an existing esbuild CLI (tested with 0.25.1) as a standalone compiler. BrewQA adds no package or lifecycle script for it. The `discount` profile uses the same editor bundle. Both student profiles use the same compiler. The other three profiles do not require esbuild.
 
 From a shell with `BREWQA` and `INVOICE` pointing to the two absolute checkout directories and `ESBUILD` pointing to the reviewed binary, run the following. Output goes to BrewQA's ignored local directory. Rebuild when the component or dependencies change.
 
@@ -40,6 +43,7 @@ cd "$INVOICE"
 "$ESBUILD" --bundle --platform=browser --minify --jsx=automatic --loader=js --tsconfig-raw='{}' --legal-comments=none --outfile="$BREWQA/.brewqa/project-bundles/invoice-editor.js" < "$BREWQA/projects/invoice-editor.mjs"
 cd "$BREWQA"
 pnpm test:projects --profile editor --root "$INVOICE" --bundle "$BREWQA/.brewqa/project-bundles" --browser chrome
+pnpm test:projects --profile discount --root "$INVOICE" --bundle "$BREWQA/.brewqa/project-bundles" --browser chrome
 ```
 
 On Windows the equivalent build from the Get Invoice checkout uses PowerShell variables containing the same paths.
@@ -47,6 +51,32 @@ On Windows the equivalent build from the Get Invoice checkout uses PowerShell va
 ```powershell
 Get-Content -Raw -LiteralPath "$BREWQA/projects/invoice-editor.mjs" | & $ESBUILD --bundle --platform=browser --minify --jsx=automatic --loader=js '--tsconfig-raw={}' --legal-comments=none "--outfile=$BREWQA/.brewqa/project-bundles/invoice-editor.js"
 ```
+
+## Prepare the student fixture
+
+Set `EVOLVE_MAIN` to the absolute path of the reviewed `Evolve-main` package. Use the same `ESBUILD` and `BREWQA` variables as above. The [fixture entry](evolve-student.mjs) names the real controls for testing. The source alias is local to this build. This exercise does not load the application router or a registration service.
+
+```sh
+cd "$EVOLVE_MAIN"
+"$ESBUILD" --bundle --platform=browser --minify --jsx=automatic --loader=js --tsconfig-raw='{}' --alias:@=./src --legal-comments=none --outfile="$BREWQA/.brewqa/project-bundles/evolve-student.js" < "$BREWQA/projects/evolve-student.mjs"
+cd "$BREWQA"
+pnpm test:projects --profile student --root "$EVOLVE_MAIN" --bundle "$BREWQA/.brewqa/project-bundles" --browser chrome
+pnpm test:projects --profile name --root "$EVOLVE_MAIN" --bundle "$BREWQA/.brewqa/project-bundles" --browser chrome
+```
+
+The equivalent build from the `Evolve-main` directory in PowerShell is below.
+
+```powershell
+Get-Content -Raw -LiteralPath "$BREWQA/projects/evolve-student.mjs" | & $ESBUILD --bundle --platform=browser --minify --jsx=automatic --loader=js '--tsconfig-raw={}' '--alias:@=./src' --legal-comments=none "--outfile=$BREWQA/.brewqa/project-bundles/evolve-student.js"
+```
+
+Check that only the name and email are filled. Review the snapshot fingerprint, then repeat the preview command with `--approve REVIEWED_SHA256 --allow-submit`. The runner checks both the field counts and the app’s error markers. A required count of zero means the page did not declare HTML or ARIA requirements. The app still rejects missing answers.
+
+## Check the rule, then check the failure
+
+The [rule profiles](../docs/testing/business-rules.md) have independent previews. The `discount` profile enters synthetic details in the editor, confirms the initial USD 40.00 total and changes the discount. The fixture passes the real calculation to the editor and displays the validator’s own discount error. This tests the rule without invoking Save. The `name` profile leaves the password blank and waits for its error before checking the name. This avoids counting an untouched field as accepted.
+
+Read `rules` in the final local output in plan order. The first three examples must match, including the expected rejection. The last is the deliberate mistake. A different field error, an unchecked example or a failure at a different step fails the profile.
 
 ## Scope and limits
 
@@ -57,6 +87,17 @@ Get-Content -Raw -LiteralPath "$BREWQA/projects/invoice-editor.mjs" | & $ESBUILD
 
 ## Local verification record
 
-On 17 December 2026 all four profiles passed on Windows with Chrome. An independent, offline browser check matched the private form's total and required field counts. The editor's collapsed sections stayed untested because the approved click action does not support a native summary control. The development runner now tolerates same-URL history initialization by a router. It still blocks frame changes and unapproved URL changes.
+On 18 and 20 December 2026, Windows Chrome passed 14 expected cases and detected six deliberate failures per run on [two local checkouts](../docs/engineering/third-party-sources.md#checking-real-projects-by-choice). The four component profiles checked 96 observations in their successful cases, including the initial screen of each task. An observation counts a step even if the page looks the same.
+
+| Source and profile                 | Verified behavior                                                                                                                                                                              | Deliberate failure                   |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Get Invoice `2b99885` · `editor`   | 25 observations. Optional fields opened and closed. One, two and one invoice lines showed 26, 32 and 26 visible controls. The original description survived. File controls received questions. | `TEXT_MISMATCH` at step 6            |
+| Get Invoice `2b99885` · `discount` | 30 observations. The 10% and 100% totals matched. The validator rejected 100.01% with its percentage error.                                                                                    | `TEXT_MISMATCH` at step 9            |
+| Get Invoice `2b99885` · `invoice`  | The heading matched and the motion control changed from off to on.                                                                                                                             | `CHECKED_MISMATCH` at step 4         |
+| Evolve AI `cada16b` · `student`    | 23 observations. Three visible fields stayed on screen while the number of errors fell from three to two to one. The password received a question and was never filled.                        | `VALIDITY_MISMATCH` at step 11       |
+| Evolve AI `cada16b` · `name`       | 18 observations. The app marked a single letter invalid. Names with two and three letters showed no name error.                                                                                | `VALIDITY_MISMATCH` at step 5        |
+| Evolve AI `cada16b` · `exam`       | The built local error route displayed the expected alert.                                                                                                                                      | `CONSOLE_ERROR` on the missing route |
+
+The earlier four-profile run on 17 December also checked an anonymous private form against independent counts. That separate form was outside both later runs. The current editor exercise covers the previously untested collapsed sections. The runner allows same-URL router initialization and continues to block frame changes and unapproved URL changes.
 
 CI uses synthetic fixtures for protocol, scope, privacy and failure tests. The external profiles are deliberately opt-in. No check here demonstrates authenticated access, invoice creation, exam submission, server behavior, security controls or production readiness.

@@ -1,5 +1,8 @@
 package httpcheck
 
+// An assertion is a statement about the answer we expect. For example, receiving a 200 response
+// can still fail if the first item has the wrong quantity.
+
 import (
 	"bytes"
 	"encoding/json"
@@ -13,34 +16,55 @@ import (
 	"unicode/utf8"
 )
 
+// Field pairs a request name with a simple value, such as quantity set to 2.
 type Field struct {
 	Name  string          `json:"name"`
 	Value json.RawMessage `json:"value"`
 }
+
+// Assertion identifies one value in a reply. The path /items/0/quantity means the quantity of
+// the first item.
 type Assertion struct {
 	Pointer string          `json:"pointer"`
 	Equals  json.RawMessage `json:"equals"`
 }
+
+// Header describes one piece of response information, such as an expected X-Mode value of test.
 type Header struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
 }
+
+// Expectation groups the promises for one task. An API check can require both status 200 and a
+// JSON reply.
 type Expectation struct {
-	Status    int         `json:"status,omitempty"`
-	ExitCode  *int        `json:"exitCode,omitempty"`
-	MediaType string      `json:"mediaType,omitempty"`
-	Headers   []Header    `json:"headers,omitempty"`
-	JSON      []Assertion `json:"json,omitempty"`
+	// Status is the expected HTTP reply number, such as 200 for the home page.
+	Status int `json:"status,omitempty"`
+	// ExitCode describes a build result. The reviewed build must exit with zero.
+	ExitCode *int `json:"exitCode,omitempty"`
+	// MediaType checks the format of the answer, for example application/json.
+	MediaType string `json:"mediaType,omitempty"`
+	// Headers checks selected details sent alongside the answer.
+	Headers []Header `json:"headers,omitempty"`
+	// JSON checks individual values in the reply, such as the number of menu items.
+	JSON []Assertion `json:"json,omitempty"`
 }
 
 var (
+	// fieldName accepts short names such as item-count for API fields.
 	fieldName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)
+	// sensitive blocks names associated with secrets, including password and token.
 	sensitive = regexp.MustCompile(`(?i)pass(word|wd)|(^|/)pass($|/)|authorization|secret|credential|token|cookie|api[-_]?key|session`)
-	pointer   = regexp.MustCompile(`^(/[A-Za-z0-9_.-]{1,64}){1,8}$`)
+	// pointer limits a path such as /items/0/name to eight parts.
+	pointer = regexp.MustCompile(`^(/[A-Za-z0-9_.-]{1,64}){1,8}$`)
+	// printable limits short text to visible ASCII characters and spaces.
 	printable = regexp.MustCompile(`^[ -~]{1,256}$`)
-	media     = regexp.MustCompile(`^[a-z0-9.+-]+/[a-z0-9.+-]+$`)
+	// media recognizes the two parts of a type such as application/json.
+	media = regexp.MustCompile(`^[a-z0-9.+-]+/[a-z0-9.+-]+$`)
 )
 
+// validScalar allows short printable text, true or false, and safe whole numbers. A price with
+// a decimal point needs a different representation.
 func validScalar(raw json.RawMessage) bool {
 	if len(raw) > 1600 {
 		return false
@@ -63,6 +87,8 @@ func validScalar(raw json.RawMessage) bool {
 	return false
 }
 
+// ValidFields checks up to 16 request fields. Repeating quantity or including a password-like
+// name makes the request invalid.
 func ValidFields(fields []Field) bool {
 	if fields != nil && (len(fields) == 0 || len(fields) > 16) {
 		return false
@@ -77,9 +103,14 @@ func ValidFields(fields []Field) bool {
 	return true
 }
 
+// Plain reports whether only a status check was specified. Adding a header comparison makes
+// this false.
 func (e Expectation) Plain() bool {
 	return e.MediaType == "" && e.Headers == nil && e.JSON == nil && e.ExitCode == nil
 }
+
+// ValidAPI rejects impossible or unsafe combinations. A 204 response promises no content, so it
+// cannot also promise a JSON field.
 func (e Expectation) ValidAPI() bool {
 	if e.ExitCode != nil || e.Status < 200 || e.Status > 599 || e.Status/100 == 3 {
 		return false
@@ -111,8 +142,11 @@ func (e Expectation) ValidAPI() bool {
 	return true
 }
 
+// isJSON recognizes JSON media types, including formats ending in +json.
 func isJSON(kind string) bool { return kind == "application/json" || strings.HasSuffix(kind, "+json") }
 
+// uniqueResponse walks the whole reply before comparison. Two quantity keys could otherwise
+// make the result depend on which one was read.
 // Reject ambiguous keys and over-deep responses before checking paths. A
 // duplicate field must never mask a different value in the same response.
 func uniqueResponse(d *json.Decoder, depth int) bool {
@@ -147,6 +181,8 @@ func uniqueResponse(d *json.Decoder, depth int) bool {
 	return err == nil
 }
 
+// matches follows the approved path one step at a time. A number 2 fails an expectation for the
+// text "2".
 // The root is parsed JSON, never a path or executable expression.
 func (a Assertion) matches(root any) bool {
 	value := root
@@ -177,6 +213,8 @@ func (a Assertion) matches(root any) bool {
 	return expected == value
 }
 
+// compare returns the first mismatch code. For example, a wrong status takes priority over a
+// missing header.
 func (e Expectation) compare(resp *http.Response, body []byte) string {
 	if resp.StatusCode != e.Status {
 		return "STATUS_MISMATCH"

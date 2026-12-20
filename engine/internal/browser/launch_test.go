@@ -1,5 +1,8 @@
 package browser
 
+// These checks distinguish an app failure from a browser that could not safely start or load
+// its approved content.
+
 import (
 	"bytes"
 	"context"
@@ -16,6 +19,8 @@ import (
 	"time"
 )
 
+// TestStartupRefusal checks that only a known refusal stops startup. A harmless diagnostic
+// leaves the browser running.
 func TestStartupRefusal(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
@@ -28,6 +33,8 @@ func TestStartupRefusal(t *testing.T) {
 	}
 }
 
+// TestFallbackProxyRefusesConnections verifies that a fallback connection closes promptly
+// without a response. The browser should not sit waiting for an outside service.
 func TestFallbackProxyRefusesConnections(t *testing.T) {
 	sink, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -57,6 +64,8 @@ func TestFallbackProxyRefusesConnections(t *testing.T) {
 	}
 }
 
+// TestChromiumRedirect checks that a page cannot lead the browser to a second location without
+// review.
 func TestChromiumRedirect(t *testing.T) {
 	name := os.Getenv("BREWQA_TEST_BROWSER")
 	if name == "" {
@@ -84,6 +93,8 @@ func TestChromiumRedirect(t *testing.T) {
 	}
 }
 
+// TestScopeAndStartup rejects unsupported browser choices and invalid asset lists before
+// launch. An arbitrary executable path must fail.
 func TestScopeAndStartup(t *testing.T) {
 	target := "http://127.0.0.1:4173"
 	text := "Synthetic"
@@ -114,6 +125,8 @@ func TestScopeAndStartup(t *testing.T) {
 	}
 }
 
+// TestBrowserOrigin checks the address the browser displays. For example, HTTP port 80 can
+// disappear from the displayed URL while remaining in the approval.
 func TestBrowserOrigin(t *testing.T) {
 	for target, want := range map[string]string{
 		"http://127.0.0.1:80/":  "http://127.0.0.1",
@@ -128,6 +141,8 @@ func TestBrowserOrigin(t *testing.T) {
 	}
 }
 
+// TestScopedRequests allows only approved resources and checks the limits on each. A cookie set
+// by one response must not travel with another request.
 func TestScopedRequests(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -157,6 +172,7 @@ func TestScopedRequests(t *testing.T) {
 	defer srv.Close()
 	var sent bytes.Buffer
 	p := newPage(newClient(t.Context(), &sent, strings.NewReader("")), srv.URL, "/", []string{"/app.js", "/redirect", "/large"})
+	// Imitate a request for one resource to test which methods and addresses are allowed.
 	request := func(method, url, kind string) error {
 		raw := fmt.Sprintf(`{"requestId":"1","resourceType":%q,"request":{"url":%q,"method":%q,"headers":{"Cookie":"private-input"}}}`, kind, url, method)
 		return p.request(json.RawMessage(raw))
@@ -189,6 +205,8 @@ func TestScopedRequests(t *testing.T) {
 	}
 }
 
+// TestTypedInputAndEvents checks browser input and error events. An unexpected pop-up or a page
+// exception must produce a clear reason.
 func TestTypedInputAndEvents(t *testing.T) {
 	const ready = `{"result":{"value":{"state":"ready","x":10,"y":15}}}`
 	var in, out bytes.Buffer

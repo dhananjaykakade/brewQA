@@ -1,5 +1,7 @@
 package main
 
+// Keep permission to read a plan separate from permission to visit the pages in it.
+
 import (
 	"bytes"
 	"fmt"
@@ -12,6 +14,8 @@ import (
 	"testing"
 )
 
+// TestPlanCLI checks that preview sends no requests and execution returns the reviewed results.
+// The user can inspect the checklist first.
 func TestPlanCLI(t *testing.T) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -52,6 +56,8 @@ func TestPlanCLI(t *testing.T) {
 	}
 }
 
+// TestPlanRejectsImplicitScope rejects a missing or ambiguous scope. A convenient default must
+// never pick a project or target on the operator’s behalf.
 func TestPlanRejectsImplicitScope(t *testing.T) {
 	for _, args := range [][]string{
 		{"plan", "--plan", "plan.json"},

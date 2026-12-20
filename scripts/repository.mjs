@@ -1,15 +1,32 @@
+/**
+ * These checks keep the repository reproducible and its documentation navigable. For example, a
+ * guide linking to a deleted file should fail before it reaches GitHub.
+ *
+ * @see https://eemeli.org/yaml/
+ * @see https://pnpm.io/workspaces
+ */
+
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { parse } from 'yaml';
 import { resolve } from 'node:path';
 
+/** Read a tracked or proposed text file for inspection. */
 const read = (file) => readFileSync(file, 'utf8');
+/** Parse a JSON manifest so package details can be checked by field. */
 const manifest = (file) => JSON.parse(read(file));
+/** Confirm the root package is private and selects an exact package manager version. */
 const root = manifest('package.json');
 assert.ok(root.private && /^pnpm@\d+\.\d+\.\d+$/.test(root.packageManager));
+/** Load the workspace settings that describe which projects are built together. */
 const workspace = parse(read('pnpm-workspace.yaml'));
+/** Read the locked dependency list and compare it with the packages in this checkout. */
 const lock = parse(read('pnpm-lock.yaml'));
+/**
+ * Include the root and workspace package directories when checking for missing lockfile
+ * entries.
+ */
 const packages = [
   '.',
   ...workspace.packages.flatMap((glob) => {
@@ -48,11 +65,16 @@ for (const filename of readdirSync('.github/workflows')) {
   }
 }
 parse(read('.github/dependabot.yml'));
+/** Ask Git for the file list, including new files that have not been ignored. */
 const index = execFileSync(
   'git',
   ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
   { encoding: 'utf8' },
 );
+/**
+ * Keep a set of candidate repository files so required files and private source documents can
+ * be checked.
+ */
 const files = new Set(index.split('\0').filter(Boolean));
 for (const name of [
   'AGENTS.md',
@@ -74,6 +96,10 @@ for (const file of files) {
     'Keep private source documents out of Git.',
   );
 }
+/**
+ * Resolve the listed files to full paths so a link such as ../README.md can be checked from a
+ * nested guide.
+ */
 const included = new Set(Array.from(files, (file) => resolve(file)));
 for (const file of files) {
   if (file.endsWith('.md')) {

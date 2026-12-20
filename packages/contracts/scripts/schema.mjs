@@ -1,7 +1,17 @@
+/**
+ * The contracts package describes the fields a plan may contain. This build step checks each
+ * sample with two validators so tools reading the exported rules can agree with BrewQA.
+ *
+ * @see https://zod.dev/json-schema
+ * @see https://ajv.js.org/json-schema.html
+ */
+
 import {
   browserPlanSchema,
+  formPlanSchema,
   journeyPlanSchema,
   planSchema,
+  rulePlanSchema,
   suitePlanSchema,
   visualPlanSchema,
 } from '../dist/plan.js';
@@ -9,6 +19,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import Ajv from 'ajv';
 import { z } from 'zod';
 
+/**
+ * Convert one set of Zod rules to JSON Schema and check its examples with both Zod and Ajv.
+ * With --check, perform the comparisons without writing schema files.
+ */
 function validateExamples(source, name, examples) {
   const schema = z.toJSONSchema(source, { target: 'draft-7' });
   const validate = new Ajv({ strict: true }).compile(schema);
@@ -29,4 +43,6 @@ validateExamples(browserPlanSchema, 'americano-browser.v1.1', ['americano-browse
 validateExamples(journeyPlanSchema, 'americano-journey.v1.2', ['americano-journey.v1.2.json']);
 validateExamples(suitePlanSchema, 'americano-app.v1.3', ['americano-app.v1.3.json']);
 validateExamples(visualPlanSchema, 'americano-visual.v1.4', ['americano-visual.v1.4.json']);
-console.info('Validated Espresso HTTP, Americano browser, app and visual plans.');
+validateExamples(formPlanSchema, 'americano-forms.v1.5', ['americano-forms.v1.5.json']);
+validateExamples(rulePlanSchema, 'americano-rules.v1.6', ['americano-rules.v1.6.json']);
+console.info('Validated Espresso HTTP, Americano browser, app, visual, form and rule plans.');

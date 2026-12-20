@@ -1,9 +1,21 @@
 'use client';
 
+/**
+ * Two pictures of the same practice receipt share one frame. Moving the divider lets the reader
+ * see exactly where the color changed.
+ *
+ * @see https://ui.aceternity.com/components/compare
+ * @see https://react.dev/reference/react
+ */
+
 import Image from 'next/image';
 import { useState } from 'react';
 
 // Aceternity UI Compare, using a native slider for touch and keyboard support.
+/**
+ * Start halfway across the receipt. Drag the slider, tap it or use arrow keys to reveal more of
+ * the original or changed picture.
+ */
 export function Compare() {
   const [position, setPosition] = useState(50);
   return (

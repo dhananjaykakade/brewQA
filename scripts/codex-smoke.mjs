@@ -1,3 +1,12 @@
+/**
+ * This optional test uses an installed Codex client with a temporary home. It checks the local
+ * plugin connection by repeating a failed page check after the fixture is fixed.
+ *
+ * @see https://developers.openai.com/codex/mcp/
+ * @see https://developers.openai.com/codex/app-server/
+ * @see https://nodejs.org/api/
+ */
+
 // Optional: node scripts/codex-smoke.mjs PATH_TO_CODEX_BINARY PATH_TO_BREWQA.
 // Uses a disposable Codex home. No model turns, accounts or external apps.
 import { execFileSync, spawn } from 'node:child_process';
@@ -12,34 +21,54 @@ import { once } from 'node:events';
 import { setTimeout as pause } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 
+/** Choose the supplied Codex executable explicitly. */
 const codex = resolve(process.argv[2]);
+/** Choose the BrewQA binary being tested, independent of the shell search path. */
 const cli = resolve(process.argv[3]);
+/** Keep the client settings and test project under a disposable directory. */
 const temp = mkdtempSync(join(tmpdir(), 'brewqa-codex-'));
+/** Create the folder that the generated connection will be allowed to inspect. */
 const root = join(temp, 'app');
+/** Store the generated assistant configurations together for this test. */
 const bundle = join(temp, 'bundle');
+/** Use the local Codex plugin catalog from the generated files. */
 const market = join(bundle, 'codex');
+/** Give the client separate settings so the test leaves the user's Codex home alone. */
 const home = join(temp, 'home');
+/** Launch from the temporary directory and point the client at those temporary settings. */
 const options = { cwd: temp, env: { ...process.env, CODEX_HOME: home }, windowsHide: true };
+/** Decide whether the missing-page route will still give the deliberately wrong reply. */
 let fixed = false;
+/**
+ * Serve the home page and a second page that changes from 500 to the expected 404 after the
+ * fix.
+ */
 const http = createServer((req, res) =>
   res.writeHead(req.url === '/' ? 200 : fixed ? 404 : 500).end(),
 );
+/**
+ * Open a local client session for the check and shut it down afterward, including on failure.
+ */
 async function withServer(check) {
   const child = spawn(codex, ['--enable', 'plugins', 'app-server'], { ...options, timeout: 50000 });
   const finish = once(child, 'exit');
   const lines = createInterface({ input: child.stdout });
   child.stderr.resume();
   let id = 0;
+  /** Write one complete message for the client to read. */
   function send(value) {
     child.stdin.write(JSON.stringify(value) + '\n');
   }
+  /** Wait for the reply with the matching ID and stop waiting after a fixed deadline. */
   function call(method, params = {}) {
     const request = ++id;
     return new Promise((ok, fail) => {
+      /** Remove this request's listener and timer so they cannot affect a later reply. */
       function cleanup() {
         lines.off('line', read);
         clearTimeout(deadline);
       }
+      /** Ignore unrelated messages and return the requested result or an error. */
       function read(line) {
         const reply = JSON.parse(line);
         if (reply.id !== request) return;
@@ -116,6 +145,7 @@ try {
       sandbox: 'read-only',
       persistExtendedHistory: false,
     });
+    /** Ask Codex to invoke one BrewQA tool and check the returned outcome. */
     async function tool(name, args = {}) {
       const result = await call('mcpServer/tool/call', {
         threadId: thread.id,
@@ -136,6 +166,7 @@ try {
     assert.equal((await tool('doctor')).executionEnabled, true);
     const file = 'fixture.json';
     assert.equal((await tool('plan', { file })).sha256, approve);
+    /** Start a run or retest and wait until its report can be read. */
     async function run(name, extra = {}) {
       const { jobId } = await tool(name, {
         file,

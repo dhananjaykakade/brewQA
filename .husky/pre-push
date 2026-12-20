@@ -1,3 +1,6 @@
+# Before sending commits to GitHub, check the proposed branch updates and run the full
+# verification suite. A failed check stops the push.
+# See https://typicode.github.io/husky/
 set -eu
 node scripts/policy.mjs push
 pnpm verify

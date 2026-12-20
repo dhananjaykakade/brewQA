@@ -1,3 +1,11 @@
+/*
+ * Shared style choices keep the pages consistent. For example, --good is the text color for
+ * success and --good-paper is its lighter background. The display font is served from this
+ * site.
+ *
+ * @see https://github.com/googlefonts/dm-fonts
+ */
+
 :root {
   --blue: #1155d1;
   --sky: #478bf9;

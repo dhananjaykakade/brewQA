@@ -2,6 +2,9 @@
 // Run it from engine. It never installs packages or contacts a registry.
 package main
 
+// A package is a local bundle someone can install. This builder prepares platform files and the
+// offline test package in a new folder. Publishing is a separate decision.
+
 import (
 	"archive/tar"
 	"compress/gzip"
@@ -22,8 +25,11 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/buildinfo"
 )
 
+// version keeps the launcher, test helper and native programs on the same release number.
 const version = buildinfo.Version
 
+// manifest describes an npm package, including its supported machines, installed files and any
+// fingerprints for checking binaries.
 type manifest struct {
 	Name      string            `json:"name"`
 	Version   string            `json:"version"`
@@ -39,12 +45,16 @@ type manifest struct {
 	Checksums map[string]string `json:"brewqaChecksums,omitempty"`
 }
 
+// entry is one file selected for an archive. Its name, permissions and contents travel
+// together.
 type entry struct {
 	name string
 	mode int64
 	data []byte
 }
 
+// archive writes a package containing just the supplied files and its manifest. For example,
+// only the launcher needs to be executable among the JavaScript files.
 // Explicit archive entries prevent accidental source inclusion and preserve the
 // executable bit even for Linux and macOS packages assembled on Windows.
 func archive(file string, pkg manifest, files ...entry) (err error) {
@@ -71,6 +81,8 @@ func archive(file string, pkg manifest, files ...entry) (err error) {
 	return nil
 }
 
+// compile builds BrewQA for a particular operating system and processor and checks those
+// details in the finished file.
 func compile(ctx context.Context, file, goos, arch string) error {
 	cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-buildvcs=false", "-mod=readonly", "-o", file, "./cmd/brewqa")
 	cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+arch, "CGO_ENABLED=0",
@@ -94,6 +106,8 @@ func compile(ctx context.Context, file, goos, arch string) error {
 	return nil
 }
 
+// assemble packages six platform builds. The offline test bundle includes all six so projects
+// can share one dependency across machines.
 func assemble(ctx context.Context, dir string) error {
 	launcher := manifest{
 		Name: "brewqa", Version: version, Private: true,
@@ -177,6 +191,8 @@ func assemble(ctx context.Context, dir string) error {
 	return os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(sums.String()), 0644)
 }
 
+// run chooses a fresh output directory. An existing folder is refused so a previous build
+// cannot be overwritten.
 func run(ctx context.Context, args []string) error {
 	var dir string
 	switch {
@@ -207,6 +223,8 @@ func run(ctx context.Context, args []string) error {
 	return nil
 }
 
+// main gives packaging a time limit and handles a request to stop it. A failed build returns an
+// unsuccessful exit code.
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)

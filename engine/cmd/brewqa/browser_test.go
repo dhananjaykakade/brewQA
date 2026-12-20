@@ -1,5 +1,8 @@
 package main
 
+// Test what a real person can do in a fresh browser, including how a broken journey is
+// reported.
+
 import (
 	"bytes"
 	"encoding/json"
@@ -14,6 +17,8 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
+// fixtureFile reads a named sample from this repository. A missing menu page stops the test
+// before the browser opens.
 func fixtureFile(t *testing.T, name string) []byte {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "..", "..", name))
@@ -23,6 +28,8 @@ func fixtureFile(t *testing.T, name string) []byte {
 	return data
 }
 
+// browserFixture points the shared greeting plan at the temporary server and previews the exact
+// actions. The preview must show the greeting script as well as the expected text.
 func browserFixture(t *testing.T, target string) (string, plan.Review) {
 	t.Helper()
 	dir := t.TempDir()
@@ -38,6 +45,8 @@ func browserFixture(t *testing.T, target string) (string, plan.Review) {
 	return dir, *review.Review
 }
 
+// TestApprovedLinkJourney checks the journey from the menu to the options screen. A changed
+// link must be stopped before the other page is contacted.
 func TestApprovedLinkJourney(t *testing.T) {
 	name := os.Getenv("BREWQA_TEST_BROWSER")
 	if name == "" {
@@ -88,6 +97,8 @@ func TestApprovedLinkJourney(t *testing.T) {
 	}
 }
 
+// TestBrowserApprovalBeforeStartup proves that a changed expectation or stale approval cannot
+// start a browser. The server should receive zero requests.
 func TestBrowserApprovalBeforeStartup(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
@@ -122,8 +133,9 @@ func TestBrowserApprovalBeforeStartup(t *testing.T) {
 	}
 }
 
-// The CI command explicitly opts in on both runner operating systems. A missing
-// browser in an opted-in run must fail verification rather than count as a pass.
+// TestChromiumJourney types a name and clicks the greeting button. A wrong greeting must
+// remain a failed assertion when it is saved. CI opts in on both operating systems, so a
+// missing browser fails verification.
 func TestChromiumJourney(t *testing.T) {
 	name := os.Getenv("BREWQA_TEST_BROWSER")
 	if name == "" {

@@ -1,5 +1,8 @@
 package main
 
+// Packaging tests open a tiny example archive and inspect its contents. This catches mistakes
+// before anyone installs a bundle.
+
 import (
 	"archive/tar"
 	"bytes"
@@ -12,6 +15,8 @@ import (
 	"testing"
 )
 
+// TestArchive checks file names, bytes and permissions. In particular, an executable must still
+// be runnable after extraction.
 func TestArchive(t *testing.T) {
 	dir := t.TempDir()
 	pkg := manifest{
@@ -72,6 +77,8 @@ func TestArchive(t *testing.T) {
 	}
 }
 
+// TestRunRejectsUnsafeOutput tries a relative path and a folder that already exists. Neither
+// should receive build output.
 func TestRunRejectsUnsafeOutput(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

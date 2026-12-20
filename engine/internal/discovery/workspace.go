@@ -1,5 +1,9 @@
 package discovery
 
+// A workspace can hold several apps. Use its declared layout to decide which packages to
+// inspect, and report any pattern that is too broad or ambiguous.
+// See https://pnpm.io/workspaces
+
 import (
 	"context"
 	"encoding/json"
@@ -14,10 +18,16 @@ import (
 	"strings"
 )
 
+// maxMembers sets the maximum number of child packages. A larger workspace can be reviewed one
+// app at a time.
 const maxMembers = 32
 
+// directoryName limits each folder name to a simple segment. A path that reaches into a parent
+// folder is outside this format.
 var directoryName = regexp.MustCompile(`^[A-Za-z0-9_@][A-Za-z0-9_.@-]{0,99}$`)
 
+// workspacePatterns reads supported package lists from pnpm or package.json. For example,
+// apps/* asks for the immediate app folders.
 // Accept only the flat, block-list packages key. Never interpret arbitrary YAML,
 // follow aliases, expand ** globs or guess which folders an exclusion covers.
 func workspacePatterns(root *os.Root, raw json.RawMessage) ([]string, error) {
@@ -72,6 +82,8 @@ func workspacePatterns(root *os.Root, raw json.RawMessage) ([]string, error) {
 	return patterns, nil
 }
 
+// listEntries charges directory entries against the remaining inspection budget. Opening
+// another folder does not reset that budget.
 func listEntries(root *os.Root, dir string, remaining *int) ([]os.DirEntry, error) {
 	f, err := root.Open(dir)
 	if err != nil {
@@ -89,10 +101,14 @@ func listEntries(root *os.Root, dir string, remaining *int) ([]os.DirEntry, erro
 	return entries, nil
 }
 
+// eligibleDir excludes generated files and installed dependencies. This keeps a copied
+// library under node_modules out of the list of projects.
 func eligibleDir(name string) bool {
 	return directoryName.MatchString(name) && name != "node_modules" && name != "dist" && name != "build" && name != "coverage" && name != "out" && name != "vendor"
 }
 
+// members matches declared folders and inspects each supported package. An unsupported wildcard
+// produces a visible gap.
 func (p *Project) members(ctx context.Context, root *os.Root, raw json.RawMessage, remaining *int) error {
 	patterns, err := workspacePatterns(root, raw)
 	if errors.Is(err, ErrManifest) {

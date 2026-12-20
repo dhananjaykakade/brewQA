@@ -1,11 +1,22 @@
 'use client';
 
+/**
+ * This practice check uses a saved response, so changing a selection makes no network request.
+ * A missing page passes when the expectation is 404.
+ *
+ * @see https://react.dev/reference/react
+ */
+
 import { pages, statusExample } from '../examples/status';
 import { Chevron } from './icons';
 import { Code } from './copy';
 import Link from 'next/link';
 import { useState } from 'react';
 
+/**
+ * Let the reader choose a page and an expected status. Update the comparison and the matching
+ * code example together.
+ */
 export function PageCheck({ expanded = false }: { expanded?: boolean }) {
   const [page, setPage] = useState(pages[0]!);
   const [expected, setExpected] = useState(200);

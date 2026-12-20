@@ -1,3 +1,11 @@
+/**
+ * These small drawings accompany text links and actions. Screen readers can use the surrounding
+ * text without reading out the shapes.
+ *
+ * @see https://brand.github.com/foundations/logo
+ */
+
+/** Draw the BrewQA cup used alongside the product name. */
 export function Cup() {
   return (
     <svg viewBox="0 0 38 34" width="33" height="30" fill="none" aria-hidden="true">
@@ -15,6 +23,7 @@ export function Cup() {
     </svg>
   );
 }
+/** Show the direction of a link, with a different angle for links leaving the site. */
 export function Chevron({ external = false }: { external?: boolean }) {
   return (
     <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -28,6 +37,7 @@ export function Chevron({ external = false }: { external?: boolean }) {
     </svg>
   );
 }
+/** Draw the play symbol used for starting an example. */
 export function Play() {
   return (
     <svg viewBox="0 0 24 24" width="21" height="21" fill="none" aria-hidden="true">
@@ -36,6 +46,10 @@ export function Play() {
     </svg>
   );
 }
+/**
+ * Identify a link to GitHub with its familiar mark. See the GitHub brand guidance for use of
+ * the mark.
+ */
 export function GitHub() {
   return (
     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">

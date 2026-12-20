@@ -1,11 +1,23 @@
 'use client';
 
+/**
+ * The navigation offers the same destinations on a phone and a large screen. For example,
+ * Reports leads to the local file viewer.
+ *
+ * @see https://nextjs.org/docs/app
+ * @see https://react.dev/reference/react
+ */
+
 import { Cup, GitHub } from './icons';
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { repository } from './links';
 import { usePathname } from 'next/navigation';
 
+/**
+ * Pair each visible menu label with its destination, including the demo section on the home
+ * page.
+ */
 const links = [
   ['Demo', '/#demo'],
   ['Examples', '/examples'],
@@ -15,6 +27,10 @@ const links = [
   ['Contribute', '/contributing'],
 ] as const;
 
+/**
+ * Mark the current page and control the mobile menu. Escape closes the menu and returns focus
+ * to its button.
+ */
 export function Nav() {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
