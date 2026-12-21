@@ -31,6 +31,8 @@ The [code reading guide](docs/code-guide.md) traces a greeting check, a changing
 
 On 21 December 2026 the [release review](docs/testing/production-readiness.md) combined 13 saved café app, rule and workflow results with seven local checks on sample files and synthetic security evidence. The complete example returned `REVIEW` for a human decision. A four-page smoke run left all eleven categories open. A deliberate failed order stayed visible beside the successful retest. No production service was assessed.
 
+The same day, after shutting down the [local workflow fixtures](projects/README.md#workflow-checks), the offline review confirmed all three invoice checkpoints and the exam confirmation. It also caught both deliberate errors, on step 9 for Get Invoice and step 1 for Evolve AI. The single exam checkpoint left the multi-step workflow requirement open. On Windows, a disposable profile with a file held for 2.2 seconds was removed after release. A lasting lock left the check incomplete.
+
 On 20 December 2026 the [local security review](docs/testing/security-review.md) checked invented credential warnings, dependency counts and an isolated SQLite example with simulated access and request limits. A seeded advisory exited 3. Omitting the expected allowance exited 2 and kept the other observations visible. These exercises cover selected evidence only. Application configuration and production readiness remain open.
 
 On 18 December 2026 the [coffee tasting](docs/testing/form-journeys.md) verified examples, questions, validation, Next, Back and separate local submission approval.

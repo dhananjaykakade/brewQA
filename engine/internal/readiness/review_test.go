@@ -143,13 +143,15 @@ func TestFullLocalReview(t *testing.T) {
 func TestIncompleteAndOptional(t *testing.T) {
 	var r Report
 	covered := map[string]bool{}
-	r.includeRun(1, evidence.Report{TotalTasks: 3, Results: []evidence.TaskResult{
+	r.includeRun(1, evidence.Report{TotalTasks: 4, Results: []evidence.TaskResult{
 		{Required: false, Result: httpcheck.Result{Outcome: "FAIL", Code: "STATUS_MISMATCH"}},
 		{Required: true, Kind: "start", Result: httpcheck.Result{Outcome: "BLOCKED", Code: "TARGET_BUSY"}},
 		{Required: false, Result: httpcheck.Result{Outcome: "ERROR", Code: "CANCELLED"}},
+		{Required: true, Browser: "chrome", Result: httpcheck.Result{Outcome: "ERROR", Code: "BROWSER_PROFILE_CLEANUP", Expected: 200, Actual: 200}},
 	}}, covered)
 	r.finish()
-	if r.Verdict != plan.Incomplete || len(r.Missing) != 2 || len(r.Review) != 1 || len(covered) != 0 {
+	if r.Verdict != plan.Incomplete || len(r.Missing) != 3 || len(r.Review) != 1 || len(covered) != 0 ||
+		!strings.Contains(r.Missing[2].Evidence, "temporary browser profile") || r.Missing[2].Next == "" {
 		t.Fatal(r)
 	}
 }

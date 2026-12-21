@@ -162,6 +162,10 @@ func (r *Report) includeRun(index int, saved evidence.Report, covered map[string
 			}
 			item.Next = "Open the local result, fix the cause and rerun the complete plan with the same expectations."
 			r.Blockers = append(r.Blockers, item)
+		case row.Browser != "" && row.Outcome == "ERROR" && row.Code == "BROWSER_PROFILE_CLEANUP":
+			item.Evidence = "BrewQA could not remove the temporary browser profile."
+			item.Next = "Ask the test operator to verify cleanup on that computer, then repeat the check."
+			r.Missing = append(r.Missing, item)
 		case row.Required || row.Code == "CANCELLED" || row.Code == "RUN_TIMEOUT":
 			item.Evidence = "The comparison did not finish."
 			item.Next = "Check the local run for an unavailable service, blocked prerequisite or interruption, then repeat it."

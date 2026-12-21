@@ -33,6 +33,8 @@ The invented audit contains a high-severity package finding. Expect `NOT READY` 
 
 A possible credential match needs private confirmation. Optional failures and rate-limit mismatches also stay visible for review. Treat a severe signal as a reason to investigate before release. The tool cannot prove that a secret is active or that a live service is vulnerable.
 
+If the result mentions a temporary browser profile, the test computer could not finish cleaning up after the visit. For example, a Windows helper can keep a file open after the browser closes. BrewQA retries cleanup during shutdown without repeating any page actions. If cleanup still fails, the saved check reports `BROWSER_PROFILE_CLEANUP`. Have the operator confirm that the temporary test data is gone before repeating the check. A matching page result alone leaves this check incomplete.
+
 ## Use your own saved runs
 
 1. Choose one trusted, isolated workspace. Gather [saved results](../../engine/README.md#save-a-run-and-retest-a-fix) for the same candidate build. Each original test needs its own review and approvals before it can run. `--save` belongs on the original test.
