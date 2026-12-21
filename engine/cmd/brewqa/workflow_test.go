@@ -116,6 +116,12 @@ func TestLiveWorkflowRetest(t *testing.T) {
 		retry.Report.Hash != out.Report.Hash || retry.Report.Results[0].Workflow.Matched != 4 || retry.Report.Verdict != plan.Passed {
 		t.Fatal(retry.text())
 	}
+	release := invokeJSON(t, 1, "readiness", "--root", args[1], "--plan", args[3], "--run", out.Report.RunID,
+		"--plan", args[3], "--run", retry.Report.RunID).Readiness
+	if len(release.Blockers) != 1 || !strings.Contains(release.Blockers[0].Evidence, "step 7") || !strings.Contains(release.Blockers[0].Evidence, "3 of 4") ||
+		len(release.Checked) != 1 || !strings.Contains(release.Checked[0].Evidence, "4 of 4") || visits.Load() != 4 {
+		t.Fatal("a second result hid the original workflow failure or repeated the visit")
+	}
 }
 
 // TestLiveWorkflowStops keeps later steps and dependent visits out of the

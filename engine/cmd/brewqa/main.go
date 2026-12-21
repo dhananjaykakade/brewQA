@@ -25,6 +25,7 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
 	"github.com/dhananjaykakade/brewQA/engine/internal/mcp"
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
+	"github.com/dhananjaykakade/brewQA/engine/internal/readiness"
 	"github.com/dhananjaykakade/brewQA/engine/internal/security"
 )
 
@@ -40,6 +41,7 @@ const (
   brewqa discover [--root DIR] [--json]
   brewqa security --root DIR [--source FILE] [--bundle FILE] [--manifest package.json]
       [--audit REPORT.json] [--controls OBSERVATIONS.json --limit N] [--json]
+  brewqa readiness --root DIR [--plan FILE.json [--recording ID] --run ID]... [security file flags] [--json]
   brewqa espresso --target http://127.0.0.1:PORT [--path /] [--expect 200] [--json]
   brewqa draft --root DIR --target ORIGIN [--package DIR] [--path PAGE...] [--audit] [--capture] [--json]
   brewqa plan --root DIR --plan FILE.json [--recording ID] [--json]
@@ -54,6 +56,8 @@ Doctor and discover never start your app. Espresso makes one GET to an authorize
 local test server. Use an explicit port and a literal path. Redirects stop the check.
 Security reads 1 to 16 named local files offline. Repeat file flags except --controls.
 Supply the expected request allowance with --limit (1 to 100) for rate evidence.
+Readiness compares up to eight saved runs with their original plans, offline.
+Use --root alone for the checklist. A release always needs human confirmation.
 Plan previews the checks without contacting the app. Test requires the reviewed
 hash and exact loopback origin. Never approve a plan without reviewing it.
 For browser plans add --profile americano --browser chrome (or chromium or edge)
@@ -88,6 +92,7 @@ type output struct {
 	Capabilities *doctor.Capabilities             `json:"capabilities,omitempty"`
 	Project      *discovery.Project               `json:"project,omitempty"`
 	Security     *security.Report                 `json:"security,omitempty"`
+	Readiness    *readiness.Report                `json:"readiness,omitempty"`
 	Result       *httpcheck.Result                `json:"result,omitempty"`
 	Review       *plan.Review                     `json:"review,omitempty"`
 	RecordingID  string                           `json:"recordingId,omitempty"`
@@ -154,16 +159,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if result.Report != nil {
-		switch result.Report.Verdict {
-		case plan.Passed:
-			code = 0
-		case plan.NotReady:
-			code = 1
-		case plan.ReviewNeeded:
-			code = 3
-		default:
-			code = 2
-		}
+		code = verdictCode(result.Report.Verdict)
+	} else if result.Readiness != nil {
+		code = verdictCode(result.Readiness.Verdict)
 	}
 	if result.Result != nil {
 		switch result.Result.Outcome {
@@ -191,6 +189,21 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return emit(stdout, result.text(), code)
 }
 
+// verdictCode keeps test and release decisions consistent. For example,
+// a required failure returns 1 even when other evidence is missing.
+func verdictCode(verdict string) int {
+	switch verdict {
+	case plan.Passed:
+		return 0
+	case plan.NotReady:
+		return 1
+	case plan.ReviewNeeded:
+		return 3
+	default:
+		return 2
+	}
+}
+
 // emit writes one reply and preserves the result code. If the destination cannot receive it,
 // the command reports an incomplete result.
 func emit(w io.Writer, s string, code int) int {
@@ -205,8 +218,8 @@ func emit(w io.Writer, s string, code int) int {
 func execute(ctx context.Context, args []string, jsonMode *bool) output {
 	out := output{Version: version, Command: "unknown"}
 	command := args[0]
-	if command == "security" {
-		return securityCommand(ctx, args, jsonMode)
+	if command == "security" || command == "readiness" {
+		return reviewCommand(ctx, args, jsonMode)
 	}
 	if command == "draft" {
 		return draftCommand(ctx, args, jsonMode)
@@ -289,6 +302,9 @@ func (o output) text() string {
 	}
 	if o.Security != nil {
 		return o.Security.Text()
+	}
+	if o.Readiness != nil {
+		return o.Readiness.Text()
 	}
 	if c := o.Capabilities; c != nil {
 		browser := c.Browser

@@ -24,3 +24,5 @@ Task outcomes are PASS, FAIL, ERROR, SKIPPED and BLOCKED. A missing oracle is a 
 | PASSED CHECKED SCOPE | All required assertions verified with no higher-priority condition      |
 
 An infrastructure error cannot establish an application defect. No verdict certifies the entire product.
+
+The separate [offline release review](../testing/production-readiness.md) verifies selected saved summaries against their original plans. It keeps the same failure precedence and reserves `PASSED CHECKED SCOPE` for individual test runs. Release evidence always leaves human checks for the actual build, operating environment and recovery procedures.

@@ -100,6 +100,8 @@ The [recording file](../engine/internal/evidence/recording.go) holds choice numb
 
 ## Where to read next
 
+For a release decision, follow the [readiness walkthrough](testing/production-readiness.md). The [plan reader](../engine/internal/plan/saved.go) checks the saved results against what you asked to test. The [review](../engine/internal/readiness/review.go) keeps a failed order visible alongside a successful retest and lists checks that still need evidence.
+
 | If you want to understand…                           | Start here                                                                                                                                                                                                    |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | How to call a test from your own project             | [Install and run the private test package](../packages/npm/TESTING.md), then read [the editor hints and examples](../packages/npm/assertions.d.mts) and [the implementation](../packages/npm/assertions.mjs). |
