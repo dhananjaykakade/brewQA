@@ -7,15 +7,16 @@ import (
 	"io"
 	"strconv"
 
+	"github.com/dhananjaykakade/brewQA/engine/internal/readiness"
 	"github.com/dhananjaykakade/brewQA/engine/internal/security"
 )
 
-// securityCommand preserves the order of explicit file flags. For example,
+// reviewCommand preserves the order of explicit file flags. For example,
 // --bundle site.js --source app.ts makes the source file number two. No
 // implicit folder, package manager or running application is involved.
-func securityCommand(ctx context.Context, args []string, jsonMode *bool) output {
-	out := output{Version: version, Command: "security"}
-	flags := flag.NewFlagSet("security", flag.ContinueOnError)
+func reviewCommand(ctx context.Context, args []string, jsonMode *bool) output {
+	out := output{Version: version, Command: args[0]}
+	flags := flag.NewFlagSet(out.Command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.BoolVar(jsonMode, "json", *jsonMode, "print JSON")
 	var dir string
@@ -42,17 +43,47 @@ func securityCommand(ctx context.Context, args []string, jsonMode *bool) output 
 		limit = n
 		return nil
 	})
-	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 {
+	var runs []readiness.Run
+	var pending readiness.Run
+	if out.Command == "readiness" {
+		flags.Func("plan", "original plan for the next saved run", func(file string) error {
+			if file == "" || pending.Plan != "" || len(runs) >= readiness.MaxRuns {
+				return errors.New("invalid plan selection")
+			}
+			pending.Plan = file
+			return nil
+		})
+		flags.Func("recording", "recording for this replay", func(id string) error {
+			if id == "" || pending.Plan == "" || pending.Recording != "" {
+				return errors.New("invalid recording selection")
+			}
+			pending.Recording = id
+			return nil
+		})
+		flags.Func("run", "saved result for the preceding plan", func(id string) error {
+			if id == "" || pending.Plan == "" {
+				return errors.New("invalid run selection")
+			}
+			pending.ID = id
+			runs = append(runs, pending)
+			pending = readiness.Run{}
+			return nil
+		})
+	}
+	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 || pending.Plan != "" {
 		out.Error = "INVALID_ARGUMENTS"
 		return out
 	}
 	limited, cancel := context.WithTimeout(ctx, inspectionTimeout)
 	defer cancel()
-	report, err := security.Inspect(limited, dir, inputs, limit)
+	var err error
+	if out.Command == "readiness" {
+		out.Readiness, err = readiness.Inspect(limited, dir, runs, inputs, limit)
+	} else {
+		out.Security, err = security.Inspect(limited, dir, inputs, limit)
+	}
 	if err != nil {
 		out.Error = err.Error()
-		return out
 	}
-	out.Security = report
 	return out
 }

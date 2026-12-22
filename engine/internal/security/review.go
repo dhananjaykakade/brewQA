@@ -101,12 +101,38 @@ func read(root *os.Root, name string, remaining int) ([]byte, bool) {
 		utf8.Valid(data) && !bytes.ContainsRune(data, 0) && len(bytes.TrimSpace(data)) > 0
 }
 
-// Inspect validates the entire request before opening any file. For example,
+// OpenRoot pins one local workspace for a read-only review. For example, all
+// saved runs and browser bundles in a readiness report share that same root.
+func OpenRoot(dir string) (*os.Root, error) {
+	if strings.TrimSpace(dir) == "" || strings.HasPrefix(filepath.ToSlash(dir), "//") {
+		return nil, errors.New("SECURITY_SCOPE_INVALID")
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, errors.New("ROOT_UNAVAILABLE")
+	}
+	return root, nil
+}
+
+// Inspect reviews selected files in a new root and closes it before returning.
+func Inspect(ctx context.Context, dir string, inputs []Input, limit int) (*Report, error) {
+	root, err := OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	r, err := InspectRoot(ctx, root, inputs, limit)
+	if closeErr := root.Close(); closeErr != nil {
+		return nil, errors.New("ROOT_CLOSE_ERROR")
+	}
+	return r, err
+}
+
+// InspectRoot validates the entire request before reading any file. For example,
 // a denied second path rejects the request even when the first path is safe.
 // The expected rate limit comes from the operator, never from the observations.
-func Inspect(ctx context.Context, dir string, inputs []Input, limit int) (*Report, error) {
+func InspectRoot(ctx context.Context, root *os.Root, inputs []Input, limit int) (*Report, error) {
 	invalid := errors.New("SECURITY_SCOPE_INVALID")
-	if strings.TrimSpace(dir) == "" || strings.HasPrefix(filepath.ToSlash(dir), "//") || len(inputs) == 0 || len(inputs) > maxFiles {
+	if len(inputs) == 0 || len(inputs) > maxFiles {
 		return nil, invalid
 	}
 	selected := map[string]bool{}
@@ -121,10 +147,6 @@ func Inspect(ctx context.Context, dir string, inputs []Input, limit int) (*Repor
 	}
 	if limit < 0 || limit > 100 || limit != 0 && !selected["controls"] {
 		return nil, invalid
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, errors.New("ROOT_UNAVAILABLE")
 	}
 	r := &Report{
 		Verdict: Checked, FilesRequested: len(inputs), Unchecked: []string{},
@@ -157,9 +179,6 @@ func Inspect(ctx context.Context, dir string, inputs []Input, limit int) (*Repor
 		case "controls":
 			r.controls(i+1, data, limit)
 		}
-	}
-	if err := root.Close(); err != nil {
-		return nil, errors.New("ROOT_CLOSE_ERROR")
 	}
 	if ctx.Err() != nil {
 		return nil, errors.New("INSPECTION_INTERRUPTED")

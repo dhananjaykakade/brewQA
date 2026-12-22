@@ -177,6 +177,14 @@ func TestLiveRecordReplay(t *testing.T) {
 	if good.Report.Hash != r.Hash || good.Report.Results[0].Workflow.Matched != 2 {
 		t.Fatal(good.text())
 	}
+	release := invokeJSON(t, 2, "readiness", "--root", args[1], "--plan", args[3], "--recording", id, "--run", good.Report.RunID).Readiness
+	if len(release.Checked) != 1 || release.Checked[0].Area != "Visible workflow" || strings.Contains(release.Text(), id) {
+		t.Fatal("replay did not match its recording or exposed the recording ID")
+	}
+	without := invokeJSON(t, 2, "readiness", "--root", args[1], "--plan", args[3], "--run", good.Report.RunID).Readiness
+	if len(without.Checked) != 0 || without.Missing[0].Area != "Saved run" {
+		t.Fatal("credited a replay without its recording")
+	}
 	var failed string
 	for _, tc := range []struct {
 		from, to string

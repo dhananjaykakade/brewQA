@@ -287,6 +287,8 @@ func Observe(parent context.Context, name, target, route string, assets []string
 		result.Code = "BROWSER_DEBUG_DENIED"
 	case errors.Is(err, errProtocol):
 		result.Code = "BROWSER_PROTOCOL"
+	case errors.Is(err, errProfileCleanup):
+		result.Code = "BROWSER_PROFILE_CLEANUP"
 	case err != nil:
 		result.Code = "BROWSER_UNAVAILABLE"
 	default:

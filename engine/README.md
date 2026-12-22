@@ -11,7 +11,7 @@ go build -trimpath -o ./bin/brewqa ./cmd/brewqa
 ./bin/brewqa discover --root ../apps/web --json
 ```
 
-On Windows use [the PowerShell instructions](../INSTRUCTIONS.md). Omit `--json` for readable text. The JSON envelope has `version`, `command` and one of `capabilities`, `project`, `security`, `result`, `review`, `report` or `error`. These development records may change.
+On Windows use [the PowerShell instructions](../INSTRUCTIONS.md). Omit `--json` for readable text. The JSON envelope has `version`, `command` and one of `capabilities`, `project`, `security`, `readiness`, `result`, `review`, `report` or `error`. These development records may change.
 
 ## Inspect a project
 
@@ -31,6 +31,14 @@ Discovery uses Go's rooted file access. The manifest must be a regular file up t
 ```
 
 The [security walkthrough](../docs/testing/security-review.md) explains the expected results and how to review named source files, browser assets and dependency reports. The CLI reads existing files offline. `CHECKED` (0) applies only to the selected evidence. `REVIEW` (3) calls for investigation. `INCOMPLETE` (2) preserves warnings and points out missing evidence. No plan approval, browser, registry or running app is involved.
+
+## Review release evidence
+
+```sh
+./bin/brewqa readiness --root ../fixtures/security --controls controls.json --limit 2 --audit audit.json
+```
+
+This [release review](../docs/testing/production-readiness.md) deliberately exits 1 for a sample high-severity advisory. Omit the audit for an incomplete review (2). Add up to eight `--plan FILE --run ID` pairs and security file flags to review your own evidence. Fully covered local checks still require a release decision (3). No tests are executed.
 
 ## Check one HTTP status
 

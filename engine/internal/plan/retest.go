@@ -28,6 +28,23 @@ func retestOrder(root *os.Root, req Request, review Review, tasks map[string]Tas
 	if err != nil {
 		return nil, err
 	}
+	available, err := matchSaved(prior, review, tasks, req.Browser)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range req.Only {
+		if !available[id] {
+			return nil, errSelection
+		}
+	}
+	return subset(review.Order, tasks, req.Only)
+}
+
+// matchSaved verifies the plan identity, selected tasks and original assertions
+// for both retests and offline reviews. Changing even one expected status
+// prevents an older run from speaking for the new plan.
+func matchSaved(prior evidence.Report, review Review, tasks map[string]Task, browserID string) (map[string]bool, error) {
+	var err error
 	if prior.Hash != review.Hash || prior.PlanID != review.Plan.ID || prior.TotalTasks != len(tasks) {
 		return nil, errors.New("RUN_PLAN_MISMATCH")
 	}
@@ -46,7 +63,7 @@ func retestOrder(root *os.Root, req Request, review Review, tasks map[string]Tas
 		row, task := prior.Results[i], tasks[id]
 		var browserName, kind string
 		if task.Kind == "browser" {
-			browserName = req.Browser
+			browserName = browserID
 		}
 		if review.Plan.Suite() {
 			kind = task.Kind
@@ -64,12 +81,7 @@ func retestOrder(root *os.Root, req Request, review Review, tasks map[string]Tas
 		}
 		available[id] = true
 	}
-	for _, id := range req.Only {
-		if !available[id] {
-			return nil, errSelection
-		}
-	}
-	return subset(review.Order, tasks, req.Only)
+	return available, nil
 }
 
 // subset adds all steps needed by the selection and keeps their original order. Two pages

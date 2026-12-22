@@ -26,6 +26,10 @@ The [Go reviewer](../../engine/internal/security/review.go) uses [rooted file ac
 
 The [isolated example](../../fixtures/security/observe.mjs) uses [Node's built-in SQLite module](https://nodejs.org/api/sqlite.html). Its synthetic identities, local counter and numeric summary are BrewQA examples. No new package or install script is required. The [review guidance](../testing/security-review.md) draws on OWASP's [secret lifecycle](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html), [parameterized queries](https://cheatsheetseries.owasp.org/cheatsheets/Query_Parameterization_Cheat_Sheet.html), [authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) and [resource limits](https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/). These examples cover a small subset of those recommendations.
 
+## Reviewing release evidence
+
+The [readiness command](../testing/production-readiness.md) uses the Go standard library and BrewQA's [saved-result checks](../../engine/internal/plan/saved.go). Its local coverage rules are project choices. The manual questions draw on the [OWASP Application Security Verification Standard](https://owasp.org/www-project-application-security-verification-standard/), [Google SRE launch checklist](https://sre.google/sre-book/launch-checklist/) and [AWS guidance on testing data recovery](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_periodic_recovery_testing_data.html). The command does not connect to those services or claim compliance with those references.
+
 ## Website and plan validation
 
 The [website manifest](../../apps/web/package.json) and [contracts manifest](../../packages/contracts/package.json) give the exact versions. `@brewqa/contracts` refers to the package in this repository.
