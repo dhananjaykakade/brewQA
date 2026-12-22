@@ -26,6 +26,8 @@ Discovery uses Go's rooted file access. The manifest must be a regular file up t
 
 ## Review local security evidence
 
+Both `security` and `readiness` show [how much evidence was evaluated](../docs/testing/security-review.md#how-much-did-we-check). For example, the source and controls below cover two categories. The other three stay visible even when these checks succeed.
+
 ```sh
 ./bin/brewqa security --root ../fixtures/security --source observe.mjs --controls controls.json --limit 2
 ```

@@ -24,6 +24,32 @@ The native exit codes are 0, 3 and 2 respectively. An incomplete review keeps an
 
 **CHECKED is limited to the supplied evidence.** A complete example, an old report or an invented observation cannot establish that a deployed app is safe. The command cannot authenticate the origin, age or build identity of these files.
 
+## How much did we check?
+
+The first security review above evaluates **2 of 5 categories**. One is the example source file. The other is a set of observations about a database query, access to a receipt and a request limit. Those three observations count together as one category. The remaining three are a browser asset, a dependency list and an audit report.
+
+Try the same three categories as the [Get Invoice and Evolve AI form checks](../../projects/README.md#security-evidence-for-two-forms) using the files in this repository. This exercise demonstrates the count with local examples.
+
+```sh
+./engine/bin/brewqa security --root . --source fixtures/security/observe.mjs --bundle fixtures/browser/clean/greeting.js --manifest package.json
+```
+
+Expect `3 of 5 security evidence categories`, with the audit and controls still missing. Declaring a dependency in `package.json` tells you it was requested. The advisory report answers a different question about known issues. Only use reports and observations for the build under review.
+
+Each category counts once, even if you select several files. One unreadable file keeps that category incomplete. A warning can occur in a completed or incomplete category. For example, a missing owner response leaves the comparison incomplete while another user's unexpected success still needs investigation. Always read the warnings, even at **5 of 5**.
+
+With `--json`, read `security.coverage` or `readiness.securityCoverage`. Both return the same counts for the same inputs.
+
+| Field          | Meaning                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------- |
+| `total`        | The five supported evidence categories.                                                     |
+| `evaluated`    | All requested comparisons in these categories finished, including any that raised warnings. |
+| `incomplete`   | A selected file or comparison could not be evaluated fully.                                 |
+| `notRequested` | No file was selected for that category. The security report lists these in `unchecked`.     |
+| `withWarnings` | Categories with one or more warnings. This can overlap `evaluated` and `incomplete`.        |
+
+`evaluated`, `incomplete` and `notRequested` add up to five. The terminal combines `incomplete` and `notRequested` under **missing or incomplete**. This measures the evidence provided for a particular review. It cannot measure the percentage of an application that is secure.
+
 ## Choose the files
 
 For a second example, review two existing files in this checkout. The inventory gives counts. An advisory review requires its own report.

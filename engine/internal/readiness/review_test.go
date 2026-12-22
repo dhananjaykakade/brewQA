@@ -113,7 +113,7 @@ func TestFullLocalReview(t *testing.T) {
 	}
 	r, err := Inspect(t.Context(), dir, runs, inputs, 2)
 	if err != nil || r.Verdict != plan.ReviewNeeded || len(r.Missing) != 0 || len(r.Blockers) != 0 || len(r.Review) != 0 ||
-		len(r.Manual) == 0 || len(r.Checked) != 20 {
+		len(r.Manual) == 0 || len(r.Checked) != 20 || r.SecurityCoverage != (security.Coverage{Total: 5, Evaluated: 5}) {
 		t.Fatalf("incomplete example: %v %+v", err, r)
 	}
 	data, err := json.Marshal(r)
@@ -168,6 +168,7 @@ func TestControlPriority(t *testing.T) {
 	put(t, dir, "observations.json", []byte(data))
 	r, err := Inspect(t.Context(), dir, nil, []security.Input{{Kind: "controls", Path: "observations.json"}}, 2)
 	if err != nil || r.Verdict != plan.NotReady || len(r.Blockers) != 2 || len(r.Review) != 1 ||
+		r.SecurityCoverage != (security.Coverage{Total: 5, Incomplete: 1, WithWarnings: 1, NotRequested: 4}) ||
 		r.Blockers[0].Area != "query" || r.Blockers[1].Area != "authorization" || r.Review[0].Area != "rateLimit" ||
 		!strings.Contains(r.Text(), "could not be compared") {
 		t.Fatal("mixed findings lost their severity or the missing access evidence")

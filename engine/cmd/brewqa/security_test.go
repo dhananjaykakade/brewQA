@@ -16,7 +16,8 @@ func TestSecurityCommand(t *testing.T) {
 	root := filepath.Join("..", "..", "..", "fixtures", "security")
 	args := []string{"security", "--root", root, "--controls", "controls.json", "--limit", "2", "--source", "observe.mjs"}
 	good := invokeJSON(t, 0, args...)
-	if good.Command != "security" || good.Security == nil || good.Security.Verdict != security.Checked || len(good.Security.Checks) != 4 {
+	if good.Command != "security" || good.Security == nil || good.Security.Verdict != security.Checked || len(good.Security.Checks) != 4 ||
+		good.Security.Coverage != (security.Coverage{Total: 5, Evaluated: 2, NotRequested: 3}) {
 		t.Fatal("missing isolated results")
 	}
 	args = append(args, "--audit", "audit.json")
@@ -27,6 +28,52 @@ func TestSecurityCommand(t *testing.T) {
 	both := invokeJSON(t, 2, append(args, "--bundle", "private-input.js")...)
 	if both.Security == nil || both.Security.Verdict != security.Incomplete || both.Security.Checks[4].Status != security.Review {
 		t.Fatal("partial result dropped a warning")
+	}
+}
+
+// TestSecurityCoverage exercises every selection of the five categories.
+// For example, a manifest adds one evaluated category, while the invented
+// advisory adds one and must also block release. No live project is needed.
+func TestSecurityCoverage(t *testing.T) {
+	options := [][]string{
+		{"--source", "fixtures/security/observe.mjs"},
+		{"--bundle", "fixtures/browser/clean/greeting.js"},
+		{"--manifest", "package.json"},
+		{"--audit", "fixtures/security/audit.json"},
+		{"--controls", "fixtures/security/controls.json", "--limit", "2"},
+	}
+	// Each bit turns one option on or off, giving 32 combinations.
+	for mask := range 1 << len(options) {
+		args := []string{"--root", filepath.Join("..", "..", "..")}
+		want := security.Coverage{Total: len(options)}
+		securityExit, releaseExit := 0, 2
+		for i, option := range options {
+			if mask&(1<<i) == 0 {
+				want.NotRequested++
+				continue
+			}
+			args = append(args, option...)
+			want.Evaluated++
+			if option[0] == "--audit" {
+				want.WithWarnings = 1
+				securityExit, releaseExit = 3, 1
+			}
+		}
+		r := invokeJSON(t, releaseExit, append([]string{"readiness"}, args...)...).Readiness
+		if r == nil || r.SecurityCoverage != want || len(r.Blockers) != want.WithWarnings || !strings.Contains(r.Text(), want.Text()) {
+			t.Fatal("unexpected release coverage or blocker count for", args)
+		}
+		// Only readiness offers an empty checklist. Security requires a file.
+		if mask == 0 {
+			if invokeJSON(t, 2, "security", "--root", args[1]).Error != "SECURITY_SCOPE_INVALID" {
+				t.Fatal("accepted an empty security review")
+			}
+			continue
+		}
+		s := invokeJSON(t, securityExit, append([]string{"security"}, args...)...).Security
+		if s == nil || s.Coverage != want || !strings.Contains(s.Text(), want.Text()) {
+			t.Fatal("the two commands disagree for", args)
+		}
 	}
 }
 

@@ -95,7 +95,8 @@ func TestReadinessSmoke(t *testing.T) {
 			t.Fatal("private evidence in report")
 		}
 	}
-	for _, expected := range []string{"Run 1, check 4", "Visible workflow", "Boundary example", "--controls", "rollback"} {
+	for _, expected := range []string{"0 of 5 security evidence categories", "Run 1, check 4", "Visible workflow", "Boundary example",
+		"--source", "--bundle", "--manifest", "--audit", "--controls", "rollback"} {
 		if !strings.Contains(out.String(), expected) {
 			t.Error("missing guidance", expected)
 		}

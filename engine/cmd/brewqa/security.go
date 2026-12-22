@@ -29,7 +29,7 @@ func reviewCommand(ctx context.Context, args []string, jsonMode *bool) output {
 		dir = value
 		return nil
 	})
-	for _, kind := range []string{"source", "bundle", "manifest", "audit", "controls"} {
+	for _, kind := range security.InputKinds() {
 		flags.Func(kind, "approved file below root", func(name string) error {
 			inputs = append(inputs, security.Input{Kind: kind, Path: name})
 			return nil

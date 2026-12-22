@@ -181,8 +181,11 @@ func (r *Report) includeRun(index int, saved evidence.Report, covered map[string
 // includeSecurity keeps possible credentials separate from high-severity
 // audit or control findings. A pattern match needs private confirmation.
 func (r *Report) includeSecurity(s *security.Report) {
-	missing := []string{"source", "bundle", "manifest", "audit", "controls"}
-	if s != nil {
+	missing := security.InputKinds()
+	if s == nil {
+		r.SecurityCoverage = security.Coverage{Total: len(missing), NotRequested: len(missing)}
+	} else {
+		r.SecurityCoverage = s.Coverage
 		missing = s.Unchecked
 		for _, c := range s.Checks {
 			item := Item{File: c.File, Area: c.Area, Evidence: c.Evidence, Severity: c.Severity}
@@ -201,14 +204,7 @@ func (r *Report) includeSecurity(s *security.Report) {
 			}
 		}
 	}
-	next := map[string]string{
-		"source":   "Select an approved source file with --source.",
-		"bundle":   "Select an actual browser asset from this build with --bundle.",
-		"manifest": "Name the package.json file with --manifest.",
-		"audit":    "Provide an existing npm audit report for the build with --audit.",
-		"controls": "Supply isolated query, access and rate-limit evidence with --controls and the expected --limit.",
-	}
 	for _, kind := range missing {
-		r.Missing = append(r.Missing, Item{Area: kind, Evidence: "No evidence selected.", Next: next[kind]})
+		r.Missing = append(r.Missing, Item{Area: kind, Evidence: "No evidence selected.", Next: security.NextInput(kind)})
 	}
 }

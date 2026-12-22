@@ -152,7 +152,7 @@ func InspectRoot(ctx context.Context, root *os.Root, inputs []Input, limit int) 
 		Verdict: Checked, FilesRequested: len(inputs), Unchecked: []string{},
 		Scope: "Only the selected files were reviewed, numbered in input order. This review cannot establish production readiness.",
 	}
-	for _, kind := range []string{"source", "bundle", "manifest", "audit", "controls"} {
+	for _, kind := range InputKinds() {
 		if !selected[kind] {
 			r.Unchecked = append(r.Unchecked, kind)
 		}
@@ -183,5 +183,6 @@ func InspectRoot(ctx context.Context, root *os.Root, inputs []Input, limit int) 
 	if ctx.Err() != nil {
 		return nil, errors.New("INSPECTION_INTERRUPTED")
 	}
+	r.summarize(inputs)
 	return r, nil
 }
