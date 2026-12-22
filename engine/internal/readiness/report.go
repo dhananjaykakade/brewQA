@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
+	"github.com/dhananjaykakade/brewQA/engine/internal/security"
 )
 
 // Item points back to a numbered input without exposing its name or contents.
@@ -24,13 +25,14 @@ type Item struct {
 // Report separates a demonstrated failure from a missing check. Human decisions
 // remain explicit even if every selected local comparison succeeded.
 type Report struct {
-	Verdict  string   `json:"verdict"`
-	Scope    string   `json:"scope"`
-	Blockers []Item   `json:"blockers"`
-	Missing  []Item   `json:"missing"`
-	Review   []Item   `json:"review"`
-	Checked  []Item   `json:"checked"`
-	Manual   []string `json:"manual"`
+	Verdict          string            `json:"verdict"`
+	Scope            string            `json:"scope"`
+	SecurityCoverage security.Coverage `json:"securityCoverage"`
+	Blockers         []Item            `json:"blockers"`
+	Missing          []Item            `json:"missing"`
+	Review           []Item            `json:"review"`
+	Checked          []Item            `json:"checked"`
+	Manual           []string          `json:"manual"`
 }
 
 // finish puts failures first. For example, a missing bundle cannot hide a
@@ -58,7 +60,7 @@ func (r *Report) finish() {
 // first, followed by gaps, warnings, completed checks and manual follow-up.
 func (r Report) Text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Release review | %s\n%s", r.Verdict, r.Scope)
+	fmt.Fprintf(&b, "Release review | %s\n%s\n%s", r.Verdict, r.SecurityCoverage.Text(), r.Scope)
 	for _, section := range []struct {
 		label string
 		items []Item

@@ -101,7 +101,8 @@ func TestRedaction(t *testing.T) {
 	sample(t, dir, name, strings.Join([]string{"// demo", marker, value, assignment, assignment}, "\n"))
 	sample(t, dir, "safe.ts", "const value = process.env.API_KEY")
 	r := review(t, dir, 0, Review, Input{"bundle", name}, Input{"source", "safe.ts"})
-	if len(r.Checks) != 4 || len(r.Unchecked) != 3 || r.Checks[3].Status != Checked {
+	if len(r.Checks) != 4 || len(r.Unchecked) != 3 || r.Checks[3].Status != Checked ||
+		r.Coverage != (Coverage{Total: 5, Evaluated: 2, WithWarnings: 1, NotRequested: 3}) {
 		t.Fatal("incorrect coverage")
 	}
 	raw, err := json.Marshal(r)

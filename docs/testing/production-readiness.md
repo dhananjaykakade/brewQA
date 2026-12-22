@@ -23,6 +23,8 @@ Try a [synthetic security example](security-review.md) next.
 
 The invented audit contains a high-severity package finding. Expect `NOT READY` with one blocker, eight gaps and four completed comparisons. File 3 is `audit.json`, the third file you named. Open the original report privately and have a developer verify that it belongs to this build. Review the affected package, test a compatible fix and supply a fresh report.
 
+The [security evidence count](security-review.md#how-much-did-we-check) for this example is **3 of 5**. The source, controls and audit were evaluated. The browser asset and dependency list are missing. The audit still blocks release. In JSON, `readiness.securityCoverage` gives the same counts as a separate security review of those inputs. Saved browser visits alone leave this count at zero.
+
 ## Read the decision
 
 | First applicable result | Exit | What to do                                                                                                                                                                 |

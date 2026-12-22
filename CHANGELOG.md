@@ -6,6 +6,8 @@
 
 - Combine selected saved runs and local security checks in an [offline release review](docs/testing/production-readiness.md). `brewqa readiness` explains blockers, missing evidence and remaining manual checks. A partial retest cannot silently replace a full plan.
 
+- Show [security evidence coverage](docs/testing/security-review.md#how-much-did-we-check) in both local reviews. Count each category once and keep warnings visible alongside missing evidence.
+
 - [Record and replay a local visit](docs/testing/record-replay.md) with an Americano 1.8 menu. Choose actions by number, review their order without field values and approve replay separately. A changed control stops the run before use. The local project checks cover Get Invoice and Evolve AI.
 
 - Check [visible workflow results](docs/testing/rendered-workflows.md) with Americano 1.7. A marked error can fail a page returning HTTP 200. The terminal and both report viewers show progress, including the last failed step. Local exercises cover a changing invoice total and the Evolve AI exam screens.

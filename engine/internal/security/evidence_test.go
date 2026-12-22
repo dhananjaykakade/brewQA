@@ -18,6 +18,40 @@ func fixture(t *testing.T, name string) string {
 	return string(data)
 }
 
+// TestCoverage counts each category once. For example, two source
+// files and one browser asset cover two of the five evidence categories.
+func TestCoverage(t *testing.T) {
+	dir := t.TempDir()
+	sample(t, dir, "page.ts", "export const title = 'Welcome'")
+	sample(t, dir, "form.tsx", "export const fields = []")
+	sample(t, dir, "app.js", "const total = 36")
+	sample(t, dir, "package.json", `{"dependencies":{}}`)
+	sample(t, dir, "controls.json", fixture(t, "controls.json"))
+	sample(t, dir, "audit.json", fixture(t, "audit.json"))
+	files := []Input{{"source", "page.ts"}, {"source", "form.tsx"}, {"bundle", "app.js"}, {"manifest", "package.json"}}
+	r := review(t, dir, 0, Checked, files...)
+	if r.Coverage != (Coverage{Total: 5, Evaluated: 3, NotRequested: 2}) ||
+		!strings.Contains(r.Text(), "3 of 5 security evidence categories | 2 missing or incomplete") || strings.Join(r.Unchecked, ",") != "audit,controls" ||
+		!strings.Contains(r.Text(), "--audit") || !strings.Contains(r.Text(), "--controls") || strings.Contains(r.Text(), "--source") {
+		t.Fatal("source, bundle and manifest should leave two inputs open", r.Coverage)
+	}
+
+	// Three control comparisons count once. A known advisory needs review
+	// even when all five categories have enough data to evaluate.
+	files = append(files, Input{"controls", "controls.json"}, Input{"audit", "audit.json"})
+	r = review(t, dir, 2, Review, files...)
+	if r.Coverage != (Coverage{Total: 5, Evaluated: 5, WithWarnings: 1}) || !strings.Contains(r.Text(), "0 missing or incomplete | 1 with warnings") {
+		t.Fatal("a completed comparison hid its warning", r.Coverage)
+	}
+
+	// Omitting the allowance leaves controls incomplete. An unreadable
+	// source keeps that entire category open despite a readable first file.
+	r = review(t, dir, 0, Incomplete, append(files, Input{"source", "missing.ts"})...)
+	if r.Coverage != (Coverage{Total: 5, Evaluated: 3, Incomplete: 2, WithWarnings: 1}) {
+		t.Fatal("partial evidence counted as evaluated", r.Coverage)
+	}
+}
+
 // TestInventory counts declarations without exposing a package registry,
 // package name or version. An invalid later section must stop a clean result.
 func TestInventory(t *testing.T) {
@@ -92,7 +126,7 @@ func TestPartialAccess(t *testing.T) {
 			warning = warning || (c.Status == Review && c.Severity == "high")
 		}
 	}
-	if !missing || !warning {
+	if !missing || !warning || r.Coverage != (Coverage{Total: 5, Incomplete: 1, NotRequested: 4, WithWarnings: 1}) {
 		t.Fatal("partial access evidence hid an outcome")
 	}
 }

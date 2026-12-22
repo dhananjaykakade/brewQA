@@ -17,6 +17,41 @@ const (
 	Incomplete Verdict = "INCOMPLETE"
 )
 
+// InputKinds is the common checklist for both commands. For example, a
+// package manifest and an audit report answer two different questions.
+func InputKinds() []string {
+	return []string{"source", "bundle", "manifest", "audit", "controls"}
+}
+
+// NextInput describes what can fill an unrequested category. For example,
+// counting packages leaves the advisory report as a separate next step.
+func NextInput(kind string) string {
+	return map[string]string{
+		"source":   "Select an approved source file with --source.",
+		"bundle":   "Select a browser asset from this build with --bundle.",
+		"manifest": "Name the app's package.json with --manifest to count declared dependencies.",
+		"audit":    "Provide an existing npm audit report for this build with --audit.",
+		"controls": "Supply isolated database, access and rate-limit results with --controls and the expected allowance with --limit.",
+	}[kind]
+}
+
+// Coverage tracks the five kinds of evidence, never a percentage of app
+// security. For example, a partial access check can also carry a warning.
+type Coverage struct {
+	Total        int `json:"total"`
+	Evaluated    int `json:"evaluated"`
+	Incomplete   int `json:"incomplete"`
+	NotRequested int `json:"notRequested"`
+	WithWarnings int `json:"withWarnings"`
+}
+
+// Text keeps the counts together. For example, checking only a package
+// manifest leaves four categories unrequested even when the command succeeds.
+func (c Coverage) Text() string {
+	return fmt.Sprintf("Evaluated %d of %d security evidence categories | %d missing or incomplete | %d with warnings",
+		c.Evaluated, c.Total, c.Incomplete+c.NotRequested, c.WithWarnings)
+}
+
 // Check uses a one-based file number in flag order. Only fixed messages, bounded
 // counts and line numbers may reach the operator. A private filename, value,
 // package name or parser error should never be copied into the report.
@@ -36,8 +71,30 @@ type Report struct {
 	Verdict        Verdict  `json:"verdict"`
 	Scope          string   `json:"scope"`
 	FilesRequested int      `json:"filesRequested"`
+	Coverage       Coverage `json:"coverage"`
 	Checks         []Check  `json:"checks"`
 	Unchecked      []string `json:"unchecked"`
+}
+
+// summarize groups results by the original flag. For example, the query,
+// access and rate-limit results all belong to one controls file. A gap in
+// any selected file leaves its category open without erasing other warnings.
+func (r *Report) summarize(inputs []Input) {
+	gaps, warnings := map[string]bool{}, map[string]bool{}
+	for _, c := range r.Checks {
+		kind := inputs[c.File-1].Kind
+		switch c.Status {
+		case Incomplete:
+			gaps[kind] = true
+		case Review:
+			warnings[kind] = true
+		}
+	}
+	total := len(InputKinds())
+	r.Coverage = Coverage{
+		Total: total, Evaluated: total - len(r.Unchecked) - len(gaps),
+		Incomplete: len(gaps), NotRequested: len(r.Unchecked), WithWarnings: len(warnings),
+	}
 }
 
 // add retains all findings. Missing evidence takes priority over a review
@@ -60,7 +117,11 @@ func (r *Report) missing(file int, area, evidence, fix string) {
 // each warning. File 2 means the second input, regardless of its type.
 func (r Report) Text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Security evidence | %s | %d file(s) requested\n%s", r.Verdict, r.FilesRequested, r.Scope)
+	files := "files"
+	if r.FilesRequested == 1 {
+		files = "file"
+	}
+	fmt.Fprintf(&b, "Security evidence | %s | %d %s requested\n%s\n%s", r.Verdict, r.FilesRequested, files, r.Coverage.Text(), r.Scope)
 	for _, c := range r.Checks {
 		fmt.Fprintf(&b, "\nFile %d | %s | %s", c.File, c.Area, c.Status)
 		if c.Severity != "" {
@@ -72,7 +133,10 @@ func (r Report) Text() string {
 		}
 	}
 	if len(r.Unchecked) > 0 {
-		fmt.Fprintf(&b, "\nNot requested: %s", strings.Join(r.Unchecked, ", "))
+		fmt.Fprintf(&b, "\n\nNot requested (%d)", len(r.Unchecked))
+		for _, kind := range r.Unchecked {
+			fmt.Fprintf(&b, "\n- %s", NextInput(kind))
+		}
 	}
 	return b.String()
 }

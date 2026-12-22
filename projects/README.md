@@ -112,6 +112,26 @@ Check the synthetic inputs, the numbered order and the deliberate label change. 
 
 Both controls serve the same address and return HTTP 200. The browser must report `REPLAY_TARGET_CHANGED` with exactly **one of two** results confirmed. A missing script or console error cannot satisfy the check.
 
+## Security evidence for two forms
+
+On 22 December 2026 we reviewed two isolated form builds offline. We rebuilt each test bundle with the compiler and entries above and confirmed it matched the previously exercised bundle byte for byte. For each form, the reviewer read one component, its test bundle and the corresponding package manifest. Temporary copies were removed after review.
+
+| Form                  | Source                | Browser asset       | Manifest              | Advisory report | Control observations |
+| --------------------- | --------------------- | ------------------- | --------------------- | --------------- | -------------------- |
+| Get Invoice `2b99885` | Invoice editor fields | Editor test bundle  | App package           | Missing         | Missing              |
+| Evolve AI `cada16b`   | Student form          | Student test bundle | Main frontend package | Missing         | Missing              |
+
+Both commands reported **3 of 5** categories evaluated for each form. The selected files raised no warnings. The release result remained `INCOMPLETE`. These counts apply only to these local inputs. No deployed application was examined.
+
+To repeat the exercise, prepare a separate private folder for each build with the approved component as `component.tsx`, its matching test bundle as `fixture.js` and its original `package.json`. Use regular files and keep them outside version control. From the BrewQA root, use the [local CLI](../engine/README.md) and replace `/path/to/one-form` with that folder.
+
+```sh
+./engine/bin/brewqa security --root /path/to/one-form --source component.tsx --bundle fixture.js --manifest package.json
+./engine/bin/brewqa readiness --root /path/to/one-form --source component.tsx --bundle fixture.js --manifest package.json
+```
+
+Leave the other categories missing until you have an approved dependency report and [isolated control observations](../docs/testing/security-review.md#read-the-control-evidence) from that build. The café fixture belongs to a separate exercise.
+
 ## Scope and limits
 
 - The landing-page check reads `.next/server/app/index.html` and selects the expected heading and checkbox structure. It does not load the rest of Next.js. The editor uses the supplied bundle. The digest identifies the selected bytes. Verify build provenance separately.
