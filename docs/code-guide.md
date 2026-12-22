@@ -75,6 +75,8 @@ The list appears in local command output only. It does not fill fields, prove th
 
 ## How can a failure be a good result?
 
+Try the [testing dashboard](../apps/web/README.md#testing-dashboard). A 100.01% discount stops an invoice journey. In a test of the limit, the same warning confirms the rule. In [the examples](../apps/web/app/dashboard/checks.ts), compare the last row of `workflows` with `rules`. Each row lists the action, expectation and observation in that order. The [dashboard](../apps/web/app/dashboard/planner.tsx) displays those rows. The `checklist` function turns the chosen steps and expectations into text for a person to review.
+
 On the [examples page](../apps/web/app/examples/page.tsx), choose the missing page. Expecting 200 fails because the recorded reply was 404. Expecting 404 passes when the question is “Does the app correctly report a missing page?” The [example code](../apps/web/app/examples/status.ts) keeps whichever answer you chose.
 
 The [project tests](../projects/run.mjs) go one step further. They deliberately try a wrong expectation and require BrewQA to catch that specific mistake. If a missing label is expected, a browser timeout cannot stand in for the label problem. This explains how a successful test of BrewQA can include a deliberately failed app check.

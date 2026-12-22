@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Choose a check in the [testing dashboard](apps/web/README.md#testing-dashboard), compare sample results from Get Invoice and Evolve AI and copy a checklist for your team. The guides explain which steps need permission on the test computer.
+
 - Allow Windows browser helpers to release temporary files during the remaining shutdown time. A persistent cleanup failure has its own reason code and [follow-up instructions](docs/testing/production-readiness.md#read-the-decision).
 
 - Combine selected saved runs and local security checks in an [offline release review](docs/testing/production-readiness.md). `brewqa readiness` explains blockers, missing evidence and remaining manual checks. A partial retest cannot silently replace a full plan.

@@ -44,6 +44,8 @@ The [website manifest](../../apps/web/package.json) and [contracts manifest](../
 
 The report reader also uses the browser's [Web Crypto API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API) to compare a checksum locally. The [copy control](../../apps/web/app/components/copy.tsx) uses the browser's [clipboard API](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText). Neither requires a separate npm library.
 
+The [testing dashboard](../../apps/web/app/dashboard/planner.tsx) uses React’s [useSyncExternalStore](https://react.dev/reference/react/useSyncExternalStore) to display the public example selected in the address. The browser’s [history entries](https://developer.mozilla.org/en-US/docs/Web/API/History/pushState) and [fragment change events](https://developer.mozilla.org/en-US/docs/Web/API/Window/hashchange_event) let Back return to the previous choice. It shares the guide’s copy control and adds a selectable checklist when automatic copying is blocked.
+
 ### Design elements and media
 
 | What you see                 | Source and local use                                                                                                                                                                                                                                                     |

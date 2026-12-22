@@ -112,6 +112,8 @@ export default function Docs() {
         ['rules', 'Business rules'],
         ['app', 'Login and APIs'],
         ['visual', 'Visual checks'],
+        ['security', 'Security evidence'],
+        ['readiness', 'Release readiness'],
         ['assistants', 'AI assistants'],
         ['benchmarks', 'Benchmarks'],
       ]}
@@ -134,6 +136,11 @@ export default function Docs() {
         <p>
           No setup needed. In the viewer, choose <strong>View a sample report</strong>. The missing
           page passes because the check expected a 404 and got one.
+        </p>
+        <p>
+          Unsure what to test? Open the <Link href="/dashboard">testing dashboard</Link>, choose a
+          question and compare two examples. Copy the checklist for the person preparing your local
+          test. Review the real steps and permissions together before running anything.
         </p>
         <p>
           To check your own site, follow the local setup below. Already writing JavaScript tests?{' '}
@@ -659,6 +666,47 @@ export default function Docs() {
           image hash and run ID to catch a color change. The{' '}
           <Link href="/reports">report&nbsp;viewer</Link> checks each PNG you choose against the
           summary. Stop the example with Ctrl+C when you finish.
+        </p>
+      </section>
+
+      <section id="security">
+        <h2>Who can read a private receipt?</h2>
+        <p>
+          In the <Link href="/dashboard#security">security example</Link>, the owner gets the
+          receipt and a second person is turned away. Switch to the request limit to see why a
+          blocked request needs more context.
+        </p>
+        <p>
+          After <a href="#install">local setup</a>, try these invented observations. The file
+          records two allowed requests and a third refusal. Supply the agreed limit of two so BrewQA
+          can compare them. The reviewer reads the named files offline.
+        </p>
+        <Code
+          label="Review the sample observations"
+          text={cli + ' security --root ../fixtures/security --controls controls.json --limit 2'}
+        />
+        <p>
+          Expect <strong>CHECKED</strong> for the selected comparisons. Follow the{' '}
+          <a href={source + 'docs/testing/security-review.md'}>security walkthrough</a> to review
+          selected source files, browser files and package reports. Keep private files on your
+          computer and confirm any warnings with your team.
+        </p>
+      </section>
+
+      <section id="readiness">
+        <h2>What still needs checking before release?</h2>
+        <p>
+          Compare the <Link href="/dashboard#readiness">two release examples</Link>. Four pages can
+          open successfully while the checkout still needs testing. Start with the empty checklist
+          from the BrewQA folder after <a href="#install">local setup</a>.
+        </p>
+        <Code label="Show missing evidence" text={cli + ' readiness --root ..'} />
+        <p>
+          Expect <strong>INCOMPLETE</strong>. Follow the{' '}
+          <a href={source + 'docs/testing/production-readiness.md'}>release walkthrough</a> to pair
+          saved runs with their original plans. <strong>NOT READY</strong> means a blocker needs
+          attention. <strong>REVIEW</strong> still needs a person to check the build, settings,
+          stored data, outside services and recovery.
         </p>
       </section>
 
