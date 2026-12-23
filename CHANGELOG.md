@@ -2,13 +2,13 @@
 
 ## Unreleased
 
-- Match pnpm lockfiles to [offline OSV reports](docs/testing/security-review.md#check-a-pnpm-lockfile-offline). Both review commands now accept the redacted summary and support `--access admin` for administrator-only checks. Existing owner checks remain the default.
-
 - Allow Windows browser helpers to release temporary files during the remaining shutdown time. A persistent cleanup failure has its own reason code and [follow-up instructions](docs/testing/production-readiness.md#read-the-decision).
 
 - Combine selected saved runs and local security checks in an [offline release review](docs/testing/production-readiness.md). `brewqa readiness` explains blockers, missing evidence and remaining manual checks. A partial retest cannot silently replace a full plan.
 
 - Show [security evidence coverage](docs/testing/security-review.md#how-much-did-we-check) in both local reviews. Count each category once and keep warnings visible alongside missing evidence.
+
+- Match pnpm lockfiles to [offline OSV reports](docs/testing/security-review.md#check-a-pnpm-lockfile-offline). Both review commands now accept the redacted summary and support `--access admin` for administrator-only checks. Existing owner checks remain the default.
 
 - [Record and replay a local visit](docs/testing/record-replay.md) with an Americano 1.8 menu. Choose actions by number, review their order without field values and approve replay separately. A changed control stops the run before use. The local project checks cover Get Invoice and Evolve AI.
 
