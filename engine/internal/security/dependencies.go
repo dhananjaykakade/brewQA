@@ -115,26 +115,69 @@ func auditTotals(report object) ([5]int, bool) {
 	return counts, true
 }
 
+// pnpmTotals checks the redacted output of projects/pnpm-audit.mjs. For
+// example, three affected versions need three ratings, including any that
+// lack a published score. A missing list is different from an empty list.
+func pnpmTotals(report object) ([5]int, int, bool) {
+	var counts [5]int
+	var ratings []string
+	total, affected := report.number("packages"), report.number("affected")
+	if len(report) != 4 || report.number("pnpmAuditVersion") != 1 || total < 1 ||
+		affected < 0 || affected > total || json.Unmarshal(report["ratings"], &ratings) != nil ||
+		ratings == nil || len(ratings) != affected {
+		return counts, 0, false
+	}
+	unrated := 0
+	for _, rating := range ratings {
+		if rating == "unrated" {
+			unrated++
+			continue
+		}
+		i := slices.Index(levels[:], rating)
+		if i < 0 {
+			return counts, 0, false
+		}
+		counts[i]++
+	}
+	return counts, unrated, true
+}
+
 // audit reads an existing report offline. For example, two affected packages
-// remain a warning even if the manifest itself is well formed.
+// remain a warning even if the manifest itself is well formed. An unrated
+// advisory still needs review, even when no rated findings are present.
 func (r *Report) audit(file int, data []byte) {
-	counts, ok := auditTotals(document(data))
+	report := document(data)
+	var counts [5]int
+	var ok bool
+	var unrated int
+	c := Check{File: file, Area: "audit", Status: Checked}
+	if report["pnpmAuditVersion"] != nil {
+		counts, unrated, ok = pnpmTotals(report)
+		c.Evidence = fmt.Sprintf("The offline pnpm review flags %d of %d locked versions. %d critical, %d high, %d moderate, %d low, %d informational and %d unrated.",
+			report.number("affected"), report.number("packages"), counts[4], counts[3], counts[2], counts[1], counts[0], unrated)
+	} else {
+		counts, ok = auditTotals(report)
+		c.Evidence = fmt.Sprintf("The supplied report flags %d critical, %d high, %d moderate, %d low and %d informational package findings.",
+			counts[4], counts[3], counts[2], counts[1], counts[0])
+	}
 	if !ok {
-		r.missing(file, "audit", "The npm report is incomplete or its counts disagree.",
-			"Use a complete npm audit JSON report (format 2) from the approved test build.")
+		r.missing(file, "audit", "The dependency report is incomplete or its counts disagree.",
+			"Use an npm audit v2 report or a verified pnpm summary from projects/pnpm-audit.mjs for this build.")
 		return
 	}
-	c := Check{File: file, Area: "audit", Status: Checked, Evidence: fmt.Sprintf(
-		"The supplied report flags %d critical, %d high, %d moderate, %d low and %d informational package findings. Build identity and report age are unverified.",
-		counts[4], counts[3], counts[2], counts[1], counts[0])}
+	c.Evidence += " Build identity and report age are unverified."
+	if unrated > 0 {
+		c.Status, c.Severity = Review, "unknown"
+	}
 	for i := len(counts) - 1; i >= 0; i-- {
 		if counts[i] > 0 {
-			c.Status = Review
-			c.Severity = levels[i]
-			c.Fix = "Open the original report privately. Review affected packages and apply compatible updates in a test copy."
-			c.Verify = "Run regression tests and review a fresh report for the same updated build."
+			c.Status, c.Severity = Review, levels[i]
 			break
 		}
+	}
+	if c.Status == Review {
+		c.Fix = "Open the original report privately. Review affected packages and apply compatible updates in a test copy."
+		c.Verify = "Run regression tests and review a fresh report for the same updated build."
 	}
 	r.add(c)
 }

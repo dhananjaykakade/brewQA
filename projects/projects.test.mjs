@@ -9,10 +9,44 @@ import { checkOrder, main, previewServer, verifyResults } from './run.mjs';
 import { formMarkup, planFor, prepare } from './snapshots.mjs';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { pnpmAudit } from './pnpm-audit.mjs';
 import { request } from 'node:http';
+import { spawnSync } from 'node:child_process';
+import { summarizeQueries } from './query-evidence.mjs';
 import test from 'node:test';
 import { tmpdir } from 'node:os';
+
+/** Two different IDs can share one database statement. Only the counts should survive. */
+test('counts observed bindings without retaining test values or SQL', () => {
+  const samples = ['cedar', 'maple'].map((input) => ({
+    input,
+    text: 'select $2::text',
+    params: ['fixture', input],
+  }));
+  assert.deepEqual(summarizeQueries(samples), {
+    samples: 2,
+    distinctInputs: 2,
+    boundSamples: 2,
+    distinctTemplates: 1,
+    literalOccurrences: 0,
+  });
+  samples[0].text = 'select $20, cedar';
+  const partial = summarizeQueries(samples);
+  assert.equal(partial.boundSamples, 1);
+  assert.equal(partial.literalOccurrences, 1);
+  assert.equal(partial.distinctTemplates, 2);
+  assert.equal(summarizeQueries([samples[1], samples[1]]).distinctInputs, 1);
+  for (const bad of [
+    [],
+    [samples[1]],
+    [null, null],
+    [samples[1], { ...samples[0], params: null }],
+  ]) {
+    assert.throws(() => summarizeQueries(bad), /observation/);
+  }
+});
 
 /**
  * Make a separate folder for one test and arrange its removal even if an assertion fails. Two
@@ -23,6 +57,136 @@ function workspace(t) {
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
   return root;
 }
+
+/** Invent one matching package and one or more advisory groups, without running any software. */
+function dependency(version, scores = []) {
+  const row = { package: { name: '@example/private-input', version, ecosystem: 'npm' } };
+  if (scores.length) {
+    row.vulnerabilities = scores.map((_, i) => ({ id: 'sample-' + i }));
+    row.groups = scores.map((score, i) => ({ ids: ['sample-' + i], max_severity: score }));
+  }
+  return row;
+}
+
+/** Make a version 9 lockfile and one OSV result. For example, two versions of the same name are distinct. */
+function auditFiles(root, rows) {
+  const packages = Object.fromEntries(
+    rows.map((row) => [row.package.name + '@' + row.package.version, {}]),
+  );
+  writeFileSync(join(root, 'pnpm-lock.yaml'), JSON.stringify({ lockfileVersion: '9.0', packages }));
+  const report = {
+    results: [
+      { source: { type: 'lockfile', path: 'private-input/pnpm-lock.yaml' }, packages: rows },
+    ],
+  };
+  writeFileSync(join(root, 'osv.json'), JSON.stringify(report));
+  return report;
+}
+
+/** The highest rating wins for each version, even with multiple advisory identifiers. */
+test('matches the full pnpm inventory and emits ratings without names', (t) => {
+  const root = workspace(t);
+  auditFiles(root, [dependency('1.0.0')]);
+  assert.deepEqual(pnpmAudit(root), { pnpmAuditVersion: 1, packages: 1, affected: 0, ratings: [] });
+  auditFiles(root, [
+    dependency('1.0.0', ['2.5', '9.0']),
+    dependency('1.1.0', ['7.0']),
+    dependency('1.2.0', ['4.0']),
+    dependency('1.3.0', ['3.9']),
+    dependency('1.4.0', ['']),
+    dependency('1.5.0', ['0.0']),
+    dependency('2.0.0'),
+  ]);
+  assert.deepEqual(pnpmAudit(root), {
+    pnpmAuditVersion: 1,
+    packages: 7,
+    affected: 6,
+    ratings: ['critical', 'high', 'info', 'low', 'moderate', 'unrated'],
+  });
+});
+
+/** A filtered report, a changed version or an unaccounted warning must never look clean. */
+test('rejects partial, conflicting and malformed advisory evidence', (t) => {
+  const root = workspace(t);
+  for (const mutate of [
+    (r) => r.results.push(r.results[0]),
+    (r) => {
+      r.error = 'private-input';
+    },
+    (r) => {
+      r.results[0].source.type = 'other';
+    },
+    (r) => {
+      r.results[0].packages[0].package.ecosystem = 'other';
+    },
+    (r) => {
+      r.results[0].packages[1].package.version = '1.0.0';
+    },
+    (r) => {
+      r.results[0].packages[0].package.version = '5.0.0';
+    },
+    (r) => r.results[0].packages.pop(),
+    (r) => {
+      delete r.results[0].packages[0].groups;
+    },
+    (r) => {
+      r.results[0].packages[0].groups[0].ids = ['other'];
+    },
+    (r) => {
+      r.results[0].packages[0].groups[0].max_severity = '10.1';
+    },
+    (r) => {
+      r.results[0].packages[0].groups[0].max_severity = null;
+    },
+    (r) => {
+      r.results[0].packages[0].vulnerabilities.push({ id: 'missing' });
+    },
+  ]) {
+    const report = auditFiles(root, [dependency('1.0.0', ['5.1']), dependency('1.1.0')]);
+    mutate(report);
+    writeFileSync(join(root, 'osv.json'), JSON.stringify(report));
+    assert.throws(() => pnpmAudit(root));
+  }
+  const report = auditFiles(root, [dependency('1.0.0')]);
+  writeFileSync(
+    join(root, 'osv.json'),
+    JSON.stringify(report).replace('"results":', '"results":[],"results":'),
+  );
+  assert.throws(() => pnpmAudit(root));
+  writeFileSync(join(root, 'pnpm-lock.yaml'), 'lockfileVersion: "8.0"');
+  assert.throws(() => pnpmAudit(root), /INVALID_LOCKFILE/);
+});
+
+/** A malformed file can contain private text, so the command must print only safe messages. */
+test('pnpm summary command keeps errors private and never follows extra file arguments', (t) => {
+  const root = workspace(t);
+  const tool = new URL('pnpm-audit.mjs', import.meta.url);
+  const run = (...args) =>
+    spawnSync(process.execPath, [fileURLToPath(tool), ...args], {
+      encoding: 'utf8',
+      timeout: 15000,
+    });
+  auditFiles(root, [dependency('1.0.0', ['8.3'])]);
+  const pass = run('--root', root);
+  assert.equal(pass.status, 0);
+  assert.deepEqual(JSON.parse(pass.stdout), {
+    pnpmAuditVersion: 1,
+    packages: 1,
+    affected: 1,
+    ratings: ['high'],
+  });
+  writeFileSync(join(root, 'osv.json'), '{"private-input":');
+  for (const args of [
+    ['--root', root],
+    ['--root', root, 'private-input'],
+    ['--root', 'relative'],
+  ]) {
+    const invalid = run(...args);
+    assert.equal(invalid.status, 2);
+    assert.equal(invalid.stdout, '');
+    assert.doesNotMatch(invalid.stderr, /private-input|brewqa-snapshot/);
+  }
+});
 
 /**
  * Describe a one-field Next.js example expected to contain one required control. Individual

@@ -111,7 +111,7 @@ func TestFullLocalReview(t *testing.T) {
 		{Kind: "source", Path: "private-input.ts"}, {Kind: "bundle", Path: "app.js"}, {Kind: "manifest", Path: "package.json"},
 		{Kind: "controls", Path: "controls.json"}, {Kind: "audit", Path: "audit.json"},
 	}
-	r, err := Inspect(t.Context(), dir, runs, inputs, 2)
+	r, err := Inspect(t.Context(), dir, runs, inputs, security.Expectations{Limit: 2})
 	if err != nil || r.Verdict != plan.ReviewNeeded || len(r.Missing) != 0 || len(r.Blockers) != 0 || len(r.Review) != 0 ||
 		len(r.Manual) == 0 || len(r.Checked) != 20 || r.SecurityCoverage != (security.Coverage{Total: 5, Evaluated: 5}) {
 		t.Fatalf("incomplete example: %v %+v", err, r)
@@ -126,13 +126,13 @@ func TestFullLocalReview(t *testing.T) {
 		}
 	}
 	put(t, dir, "private-input.ts", []byte("password: "+"\"private-input-value\""))
-	r, err = Inspect(t.Context(), dir, runs, inputs, 2)
+	r, err = Inspect(t.Context(), dir, runs, inputs, security.Expectations{Limit: 2})
 	if err != nil || r.Verdict != plan.ReviewNeeded || len(r.Review) != 1 || r.Review[0].Next == "" || strings.Contains(r.Text(), "private-input") {
 		t.Fatal("credential warning lost or overstated")
 	}
 	put(t, dir, "audit.json", example(t, "fixtures/security/audit.json"))
 	put(t, dir, runs[0].Plan, []byte("{}"))
-	r, err = Inspect(t.Context(), dir, runs, inputs, 2)
+	r, err = Inspect(t.Context(), dir, runs, inputs, security.Expectations{Limit: 2})
 	if err != nil || r.Verdict != plan.NotReady || len(r.Blockers) != 1 || len(r.Missing) != 3 || len(r.Review) != 1 {
 		t.Fatal("a damaged plan or warning hid a blocker")
 	}
@@ -166,7 +166,7 @@ func TestControlPriority(t *testing.T) {
 	data = strings.Replace(data, `"boundSamples": 2`, `"boundSamples": 1`, 1)
 	data = strings.Replace(data, `"afterReset": 200`, `"afterReset": 429`, 1)
 	put(t, dir, "observations.json", []byte(data))
-	r, err := Inspect(t.Context(), dir, nil, []security.Input{{Kind: "controls", Path: "observations.json"}}, 2)
+	r, err := Inspect(t.Context(), dir, nil, []security.Input{{Kind: "controls", Path: "observations.json"}}, security.Expectations{Limit: 2})
 	if err != nil || r.Verdict != plan.NotReady || len(r.Blockers) != 2 || len(r.Review) != 1 ||
 		r.SecurityCoverage != (security.Coverage{Total: 5, Incomplete: 1, WithWarnings: 1, NotRequested: 4}) ||
 		r.Blockers[0].Area != "query" || r.Blockers[1].Area != "authorization" || r.Review[0].Area != "rateLimit" ||
@@ -179,12 +179,12 @@ func TestControlPriority(t *testing.T) {
 // it can publish a partial result as complete.
 func TestReadinessBounds(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := Inspect(t.Context(), dir, make([]Run, 9), nil, 0); err == nil {
+	if _, err := Inspect(t.Context(), dir, make([]Run, 9), nil, security.Expectations{}); err == nil {
 		t.Fatal("too many reports")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if r, err := Inspect(ctx, dir, []Run{{Plan: "sample.json", ID: strings.Repeat("a", 32)}}, nil, 0); err == nil || r != nil {
+	if r, err := Inspect(ctx, dir, []Run{{Plan: "sample.json", ID: strings.Repeat("a", 32)}}, nil, security.Expectations{}); err == nil || r != nil {
 		t.Fatal("ignored cancellation")
 	}
 }

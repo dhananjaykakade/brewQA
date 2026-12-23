@@ -53,12 +53,12 @@ Use up to eight different run IDs. Numbering starts at one, in the order you pro
 
 ### What counts as evidence
 
-| Area              | What to supply                                                                                                                                                                                          |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Build and startup | A [local application run](app-checks.md) with a successful required build and an approved startup health check. API, sign-in and sign-out results also appear when present.                             |
-| Business rules    | Required [valid, invalid and boundary examples](business-rules.md) agreed with the owner. For instance, check an ordinary discount, a discount over the limit and the exact limit.                      |
-| Visible workflow  | A required [rendered journey](rendered-workflows.md) or replay with at least two visible checkpoints. A successful status request alone cannot fill this gap.                                           |
-| Security          | Named source and browser files, a dependency inventory, an existing npm audit report, and isolated query, permission and request-limit observations. See the [format and examples](security-review.md). |
+| Area              | What to supply                                                                                                                                                                                             |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Build and startup | A [local application run](app-checks.md) with a successful required build and an approved startup health check. API, sign-in and sign-out results also appear when present.                                |
+| Business rules    | Required [valid, invalid and boundary examples](business-rules.md) agreed with the owner. For instance, check an ordinary discount, a discount over the limit and the exact limit.                         |
+| Visible workflow  | A required [rendered journey](rendered-workflows.md) or replay with at least two visible checkpoints. A successful status request alone cannot fill this gap.                                              |
+| Security          | Named source and browser files, a dependency inventory, an npm audit v2 report or [pnpm summary](security-review.md#check-a-pnpm-lockfile-offline) and isolated query, access and rate-limit observations. |
 
 This starter checklist assumes a web app with a build and a local service. If an area does not apply to your product, record that decision with the release owner. BrewQA leaves the gap visible.
 

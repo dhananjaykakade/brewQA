@@ -26,6 +26,14 @@ type Input struct {
 	Path string
 }
 
+// Expectations come from the operator. For example, Access "admin" and
+// Limit 20 mean an administrator-only operation with 20 calls per window.
+// An empty Access keeps the original owner-only comparison.
+type Expectations struct {
+	Limit  int
+	Access string
+}
+
 // allowed limits each flag to its documented file types. Hidden folders are
 // excluded except for built assets directly under a Next.js static tree.
 func (in Input) allowed() bool {
@@ -115,12 +123,12 @@ func OpenRoot(dir string) (*os.Root, error) {
 }
 
 // Inspect reviews selected files in a new root and closes it before returning.
-func Inspect(ctx context.Context, dir string, inputs []Input, limit int) (*Report, error) {
+func Inspect(ctx context.Context, dir string, inputs []Input, expected Expectations) (*Report, error) {
 	root, err := OpenRoot(dir)
 	if err != nil {
 		return nil, err
 	}
-	r, err := InspectRoot(ctx, root, inputs, limit)
+	r, err := InspectRoot(ctx, root, inputs, expected)
 	if closeErr := root.Close(); closeErr != nil {
 		return nil, errors.New("ROOT_CLOSE_ERROR")
 	}
@@ -129,8 +137,8 @@ func Inspect(ctx context.Context, dir string, inputs []Input, limit int) (*Repor
 
 // InspectRoot validates the entire request before reading any file. For example,
 // a denied second path rejects the request even when the first path is safe.
-// The expected rate limit comes from the operator, never from the observations.
-func InspectRoot(ctx context.Context, root *os.Root, inputs []Input, limit int) (*Report, error) {
+// Neither a rate limit nor an access policy can be selected by an evidence file.
+func InspectRoot(ctx context.Context, root *os.Root, inputs []Input, expected Expectations) (*Report, error) {
 	invalid := errors.New("SECURITY_SCOPE_INVALID")
 	if len(inputs) == 0 || len(inputs) > maxFiles {
 		return nil, invalid
@@ -145,7 +153,10 @@ func InspectRoot(ctx context.Context, root *os.Root, inputs []Input, limit int) 
 		seen[key] = true
 		selected[in.Kind] = true
 	}
-	if limit < 0 || limit > 100 || limit != 0 && !selected["controls"] {
+	if expected.Limit < 0 || expected.Limit > 100 || expected != (Expectations{}) && !selected["controls"] {
+		return nil, invalid
+	}
+	if expected.Access != "" && expected.Access != "owner" && expected.Access != "admin" {
 		return nil, invalid
 	}
 	r := &Report{
@@ -177,7 +188,7 @@ func InspectRoot(ctx context.Context, root *os.Root, inputs []Input, limit int) 
 		case "audit":
 			r.audit(i+1, data)
 		case "controls":
-			r.controls(i+1, data, limit)
+			r.controls(i+1, data, expected)
 		}
 	}
 	if ctx.Err() != nil {

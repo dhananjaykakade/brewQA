@@ -27,7 +27,7 @@ func sample(t *testing.T, dir, name, text string) {
 // For example, an unreadable file must still give the user a next step.
 func review(t *testing.T, dir string, limit int, want Verdict, inputs ...Input) *Report {
 	t.Helper()
-	r, err := Inspect(t.Context(), dir, inputs, limit)
+	r, err := Inspect(t.Context(), dir, inputs, Expectations{Limit: limit})
 	if err != nil || r == nil || r.Verdict != want || r.FilesRequested != len(inputs) || len(r.Checks) < len(inputs) {
 		t.Fatalf("expected %s, got %+v, %v", want, r, err)
 	}
@@ -65,7 +65,7 @@ func TestScope(t *testing.T) {
 		{"other", "input.js"}, {"source", strings.Repeat("a/", 33) + "a.ts"},
 		{"source", strings.Repeat("a", 513) + ".ts"}, {"source", "APP.ts"},
 	} {
-		if r, err := Inspect(t.Context(), dir, []Input{first, in}, 0); err == nil || r != nil {
+		if r, err := Inspect(t.Context(), dir, []Input{first, in}, Expectations{}); err == nil || r != nil {
 			t.Errorf("accepted %q", in)
 		}
 	}
@@ -74,18 +74,18 @@ func TestScope(t *testing.T) {
 		tooMany[i] = Input{"source", fmt.Sprintf("%d.js", i)}
 	}
 	for _, inputs := range [][]Input{nil, tooMany, {{"controls", "a.json"}, {"controls", "b.json"}}} {
-		if r, err := Inspect(t.Context(), dir, inputs, 0); err == nil || r != nil {
+		if r, err := Inspect(t.Context(), dir, inputs, Expectations{}); err == nil || r != nil {
 			t.Fatal("invalid scope accepted")
 		}
 	}
 	for _, root := range []string{"", "//private-input/share", filepath.Join(dir, "private-input")} {
-		if r, err := Inspect(t.Context(), root, []Input{first}, 0); err == nil || r != nil || strings.Contains(err.Error(), "private-input") {
+		if r, err := Inspect(t.Context(), root, []Input{first}, Expectations{}); err == nil || r != nil || strings.Contains(err.Error(), "private-input") {
 			t.Fatal("unsafe root handling")
 		}
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if r, err := Inspect(ctx, dir, []Input{first}, 0); err == nil || err.Error() != "INSPECTION_INTERRUPTED" || r != nil {
+	if r, err := Inspect(ctx, dir, []Input{first}, Expectations{}); err == nil || err.Error() != "INSPECTION_INTERRUPTED" || r != nil {
 		t.Fatal("ignored cancellation")
 	}
 }
