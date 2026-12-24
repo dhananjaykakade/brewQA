@@ -19,6 +19,7 @@ import { usePathname } from 'next/navigation';
  * page.
  */
 const links = [
+  ['Dashboard', '/dashboard'],
   ['Demo', '/#demo'],
   ['Examples', '/examples'],
   ['Packages', '/packages'],

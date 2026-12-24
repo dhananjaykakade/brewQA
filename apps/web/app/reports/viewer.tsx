@@ -143,6 +143,8 @@ const reasons: Record<string, string> = {
   APP_EXITED: 'The app stopped during the run.',
   PREREQUISITE_FAILED: 'An earlier check had to pass first.',
   BROWSER_MISSING: 'BrewQA couldn’t find the selected browser.',
+  BROWSER_PROFILE_CLEANUP:
+    'BrewQA could not remove the temporary browser profile. Verify cleanup on the test computer before repeating the check.',
   HTTP_UNAVAILABLE: 'Check that the app is running at the approved address.',
   REDIRECT_DENIED: 'BrewQA stopped at a redirect.',
   TARGET_BUSY: 'Another app is using the selected port.',

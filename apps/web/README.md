@@ -1,10 +1,11 @@
 # BrewQA on the web
 
-This Next.js App Router site pre-renders seven pages at build time. It never starts the CLI, visits the target in a plan or accepts uploaded reports. See the [design guide](DESIGN.md) for shared layout, typography and interaction choices.
+This Next.js App Router site pre-renders eight pages at build time. It never starts the CLI, visits the target in a plan or accepts uploaded reports. See the [design guide](DESIGN.md) for shared layout, typography and interaction choices.
 
 | Page                                            | What to try                                                                             |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------- |
 | [Home](app/page.tsx)                            | Change a sample page check, replay the greeting fix and compare two receipts.           |
+| [Testing dashboard](app/dashboard/page.tsx)     | Pick a question, compare two sample outcomes and copy the steps for a local check.      |
 | [Examples](app/examples/page.tsx)               | Copy a Node.js test, review a two-page plan, save a local report and retest a change.   |
 | [Packages](app/packages/page.tsx)               | Verify a trusted private archive and install the test package or the command-line tool. |
 | [Guides](app/docs/page.tsx)                     | Set up a checkout and try page, form, browser, API and visual checks.                   |
@@ -13,6 +14,19 @@ This Next.js App Router site pre-renders seven pages at build time. It never sta
 | [Code of conduct](app/code-of-conduct/page.tsx) | Find the [community standards](../../CODE_OF_CONDUCT.md) and reporting options.         |
 
 The page check matches task IDs in the [plan](../../packages/contracts/examples/espresso-dependencies.v1.json) to the [sample report](app/reports/sample.json). Changing the expectation updates only the displayed outcome and code. Review the generated test before running it on your own machine.
+
+## Testing dashboard
+
+Start the [local site](#local-development), open [Dashboard](http://127.0.0.1:3000/dashboard) and pick what you want to find out. Every example shows the action, what you expected and what appeared.
+
+1. **Can a customer finish an invoice?** Under **User journeys**, choose **Get Invoice**. Two items at $20 come to $36 after 10% off. Try **100.01% off**. The editor stops at the discount warning, after two of three checks. No invoice was saved.
+2. **Did the limit work?** Choose **Business rules** and **Over the limit**. This time the warning is exactly what you asked to see. The check passes.
+3. **What happens as someone fills a form?** Under **Forms and fields**, choose **Evolve AI**, then **Correct email**. The error count falls from three to one. The sample leaves the password empty and creates no account.
+4. **What should I send my team?** Choose **Copy checklist**. Paste it into your own notes and replace the sample steps and expectations with yours. If the browser blocks copying, use the selected text. **Read the guide** opens the setup for that check. Review the exact test and permissions on the test computer.
+
+The [example data](app/dashboard/checks.ts) includes shortened [local project exercises](../../projects/README.md#local-verification-record) and invented teaching cases. The [dashboard controls](app/dashboard/planner.tsx) keep a public choice such as [the exam error](http://127.0.0.1:3000/dashboard#workflows/exam/2) in the address after `#`. Back restores the previous choice. The page cannot connect to a project, grant access or start a test. With JavaScript disabled you can still read the nine checklists and follow their guide links.
+
+For actual results, choose **Open a report** and select one original `summary.json` on this computer. Keep the plan, recordings and private evidence in the local workspace. For release decisions, use the [offline review](../../docs/testing/production-readiness.md) and check the remaining questions with a person.
 
 ## Dependencies and privacy
 
@@ -42,4 +56,4 @@ No manual environment settings, API tokens, database, browser binaries or Go too
 
 Keep the root workspace pinned to the reviewed pnpm version. Review [Vercel plan eligibility](https://vercel.com/docs/plans/hobby) and usage in the destination team before enabling production. Hobby is for personal non-commercial use. A commercial deployment needs an eligible plan. No hosting entitlement is assumed.
 
-Before promoting a preview, check all seven routes on a phone and desktop. Try both expected responses in `/examples`, copy the code and check the matching assertion. Follow the package and community links. Open the sample report, then try a damaged copy. Inspect the network panel to confirm that selecting a file creates no request. Use only non-sensitive identifiers. Report bytes stay in memory until cleared or the page is closed. The checksum cannot authenticate a source.
+Before promoting a preview, check all eight routes on a phone and desktop. Follow the [dashboard exercise](#testing-dashboard) with a keyboard, try the manual copy fallback and use Back from a guide. Try both expected responses in `/examples`, copy the code and check the matching assertion. Follow the package and community links. Open the sample report, then try a damaged copy. Inspect the network panel to confirm that selecting a file creates no request. Use only non-sensitive identifiers. Report bytes stay in memory until cleared or the page is closed. The checksum cannot authenticate a source.
