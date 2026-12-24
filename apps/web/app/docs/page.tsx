@@ -103,6 +103,7 @@ export default function Docs() {
       sections={[
         ['start', 'Quickstart'],
         ['install', 'Local setup'],
+        ['connect', 'Connect a project'],
         ['http', 'HTTP checks'],
         ['browser', 'Browser checks'],
         ['reports', 'Retest a fix'],
@@ -194,6 +195,59 @@ export default function Docs() {
             The launcher checks the native program’s version and SHA-256 before it starts. Offline
             installs were tested on Windows x64 and Linux x64 under WSL. The other four targets were
             built only. See the <a href={source + 'packages/npm/README.md'}>install guide</a>.
+          </p>
+        </details>
+      </section>
+
+      <section id="connect">
+        <h2>Connect a project</h2>
+        <p>
+          BrewQA asks for permission on the computer running your test app. Keep the private link
+          there. This website never needs a project folder, password or link.
+        </p>
+        <ol>
+          <li>
+            <strong>Choose a test copy.</strong> Ask your teammate to start it with invented data
+            and prepare the checks you chose in the <Link href="/dashboard">dashboard</Link>. Use
+            the <a href={source + 'docs/testing/project-connection.md'}>local setup guide</a>{' '}
+            together.
+          </li>
+          <li>
+            <strong>Open the private link</strong> printed by <code>brewqa connect</code>. Check the
+            folder, local address and every step. If anything looks wrong, choose{' '}
+            <strong>Cancel</strong>.
+          </li>
+          <li>
+            <strong>Choose permissions for one run.</strong> For example, filling in a name and
+            rehearsing a form submission need different access. Select{' '}
+            <strong>Approve and run</strong> when you agree. See the result in the terminal. Press{' '}
+            <kbd>Ctrl+C</kbd> there to stop.
+          </li>
+        </ol>
+        <h3>Try it with two sample pages</h3>
+        <p>
+          Follow <a href="#install">local setup</a> first. With BrewQA running at{' '}
+          <code>{http.target}</code>, use terminal 2 to open a review. The command alone visits no
+          pages.
+        </p>
+        <Code
+          label="Review the sample pages"
+          text={cli + ' connect ' + planArgs('http') + ' --target ' + http.target}
+        />
+        <p>
+          The home page should open and the missing page should return 404. Both count as a match.
+          Try cancelling first. Start again for a fresh link. Each link expires in five minutes.
+        </p>
+        <details>
+          <summary>What can the private page approve?</summary>
+          <p>
+            It covers page and browser checks against an already running local app. Screenshots
+            require both capture and saving. To see a saved result, open the run’s{' '}
+            <code>summary.json</code> in the <Link href="/reports">report viewer</Link>.
+          </p>
+          <p>
+            For builds, sign-in or API changes, follow <a href="#app">Login and APIs</a>. Use the{' '}
+            <a href="#recording">recording guide</a> to record or replay a visit.
           </p>
         </details>
       </section>

@@ -6,6 +6,16 @@ The assistant can propose a plan and explain evidence. It cannot override engine
 
 The website may publish versioned public metadata. Keep remote command execution, arbitrary URL fetching, hosted test workers, automatic report ingestion and credential handling outside its scope. The report viewer treats content as inert data and bounds resource usage.
 
+## Private project review
+
+The operator starts [connect](../testing/project-connection.md) with an explicit folder, relative plan and exact loopback address. A validated plan determines which permissions to display. The command supports existing HTTP and browser checks only. A separate CLI flow is required for program startup, builds, accounts, API calls and recordings.
+
+Use a trusted, isolated computer and browser. Treat the temporary link like a key. Anyone with the link and local access may be able to make this decision. Keep private windows, terminal output, browser history and extensions in mind. A loopback service may still depend on real systems. Verify the test app and its data before granting access.
+
+The [listener](../../engine/internal/connection/server.go) binds only to IPv4 loopback on a temporary port. It checks the exact host and random path. A GET can only show a review. A decision requires a bounded same-origin form POST with the listed choices. One decision, cancellation or a five-minute timeout closes the listener. The page uses embedded styles and no scripts, cookies or external resources. It never accepts a target, file, command, plan or fingerprint from the browser.
+
+After approval the [command](../../engine/cmd/brewqa/connect.go) passes the same open directory and reviewed fingerprint to the shared runner. The fingerprint covers the plan, not the contents of the running app. Cancellation before approval does not start a test or write evidence. Ctrl+C during execution cannot reverse earlier effects.
+
 ## Chromium checks
 
 The operator explicitly selects a supported browser and approves the reviewed interaction plan. Each task starts a new headless process with a disposable data directory, no existing profile, no debugging port and a private [Chromium pipe](https://developer.chrome.com/blog/remote-debugging-port). The engine closes its pipes, waits for its child and removes its temporary profile. It never requests sandbox deactivation. Restricted hosts may prevent startup.

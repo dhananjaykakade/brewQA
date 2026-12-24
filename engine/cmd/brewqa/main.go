@@ -45,6 +45,7 @@ const (
   brewqa espresso --target http://127.0.0.1:PORT [--path /] [--expect 200] [--json]
   brewqa draft --root DIR --target ORIGIN [--package DIR] [--path PAGE...] [--audit] [--capture] [--json]
   brewqa plan --root DIR --plan FILE.json [--recording ID] [--json]
+  brewqa connect --root DIR --plan FILE.json --target ORIGIN [--browser NAME]
   brewqa record --root DIR --plan MENU.json --target ORIGIN --browser NAME --approve MENU_SHA256 --save [--json]
   brewqa replay --root DIR --plan MENU.json --recording ID --target ORIGIN --browser NAME --approve REPLAY_SHA256 [--save] [--json]
   brewqa test --root DIR --plan FILE.json --target ORIGIN --approve SHA256 [--save] [--json]
@@ -61,6 +62,9 @@ Readiness compares up to eight saved runs with their original plans, offline.
 Use --root alone for the checklist. A release always needs human confirmation.
 Plan previews the checks without contacting the app. Test requires the reviewed
 hash and exact loopback origin. Never approve a plan without reviewing it.
+Connect prints a private review link for an already running local test app.
+Open it on this computer within five minutes. Choose Cancel or press Ctrl+C to stop.
+For browser checks add --browser chrome, chromium or edge. Use test for app commands and APIs.
 For browser plans add --profile americano --browser chrome (or chromium or edge)
 to test or retest. This permits a temporary profile and the reviewed interactions.
 For app plans add --profile americano and explicitly approve the required actions
@@ -140,7 +144,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	jsonMode := slices.Contains(args, "--json") || slices.Contains(args, "--json=true")
 	var result output
-	if args[0] == "record" {
+	if args[0] == "connect" {
+		result = connectCommand(ctx, args[1:], stderr)
+	} else if args[0] == "record" {
 		result = recordCommand(ctx, args, &jsonMode, os.Stdin, stderr)
 	} else {
 		result = execute(ctx, args, &jsonMode)
@@ -182,6 +188,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return emit(stdout, string(data), code)
 	}
 	if result.Error != "" {
+		if result.Command == "connect" {
+			return emit(stderr, "BrewQA: "+result.Error+"\n"+connectHint(result.Error), code)
+		}
 		if hint := recordingHint(result.Command, result.Error); hint != "" {
 			return emit(stderr, "BrewQA: "+result.Error+"\n"+hint, code)
 		}

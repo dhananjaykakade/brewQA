@@ -13,6 +13,16 @@ go build -trimpath -o ./bin/brewqa ./cmd/brewqa
 
 On Windows use [the PowerShell instructions](../INSTRUCTIONS.md). Omit `--json` for readable text. The JSON envelope has `version`, `command` and one of `capabilities`, `project`, `security`, `readiness`, `result`, `review`, `report` or `error`. These development records may change.
 
+## Review project access in a browser
+
+With the local BrewQA preview running on port 3000, use this command from the engine folder.
+
+```sh
+./bin/brewqa connect --root .. --plan packages/contracts/examples/espresso-dependencies.v1.json --target http://127.0.0.1:3000
+```
+
+Open the private link printed in the terminal. It expires in five minutes. Check the test folder, address and instructions, then cancel or grant access once. The [walkthrough](../docs/testing/project-connection.md) explains browser selection, saving and cancellation. This interactive command does not accept `--json`, `--approve` or permission flags. Use the existing commands for automated runs.
+
 ## Inspect a project
 
 - `doctor` verifies that the project directory opens and looks for Node, npm, pnpm, Git and a Chromium-family executable. Missing tools appear as capability flags or warnings. It never launches those programs or verifies their versions.

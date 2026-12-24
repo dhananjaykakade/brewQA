@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{if .Decision}}Review closed{{else}}Review project access{{end}} | BrewQA</title>
+    <style>{{styles}}</style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <strong>
+          {{/* Same local cup as apps/web/app/components/icons.tsx. No website assets are requested. */}}
+          <svg width="36" height="40" viewBox="0 0 36 40" fill="none" aria-hidden="true">
+            <path d="M27 12h3a5.5 5.5 0 1 1 0 11h-4M9 2c-2 3 3 3 1 6m6-6c-2 3 3 3 1 6m6-6c-2 3 3 3 1 6" stroke="currentColor" stroke-width="2.15" stroke-linecap="round"/>
+            <path fill="currentColor" fill-rule="evenodd" d="M2 11h27v6a13.5 13.5 0 1 1-27 0Zm7.4 8.8 5.1 5.2 8.4-9-1.9-1.8-6.6 7-3.2-3.2Z"/>
+          </svg>
+          BrewQA
+        </strong>
+        <span>Private on this computer</span>
+      </div>
+    </header>
+    {{if .Decision}}
+    <main class="wrap">
+      {{if eq .Decision "cancel"}}
+      <h1>Review cancelled</h1>
+      <p>No test started. No report was saved.</p>
+      {{else}}
+      <h1>Approval sent</h1>
+      <p>Return to the terminal for results. BrewQA checks the plan again before it starts. Press Ctrl+C there to stop.</p>
+      {{end}}
+      <p>This link is closed. You can close this tab.</p>
+    </main>
+    {{else}}
+    <main class="wrap">
+      <h1>Review project access</h1>
+      <p>Nothing has run yet. Check the folder, address and steps before you decide.</p>
+      <a class="jump" href="#access">Go to permissions or cancel</a>
+      <div class="review">
+        <div>
+          <h2>Your project</h2>
+          <dl>
+            <dt>Test folder</dt><dd><bdi>{{.Root}}</bdi></dd>
+            <dt>Local test app</dt><dd><bdi>{{.Target}}</bdi></dd>
+            <dt>Plan file</dt><dd><bdi>{{.File}}</bdi></dd>
+          </dl>
+          <h2>Checks in order</h2>
+          {{range .Tasks}}
+          <section>
+            <h3>{{.ID}}</h3>
+            <p>Open <code>{{.Path}}</code> and expect status {{.Expect.Status}}{{if eq .Expect.Status 200}} (page opens){{else if eq .Expect.Status 404}} (page missing){{end}}.</p>
+            {{if optional .}}<p>Optional check</p>{{end}}
+            {{if .DependsOn}}<p>Needs{{range .DependsOn}} <code>{{.}}</code>{{end}} to pass first.</p>{{end}}
+            {{if .Assets}}<p>Also load{{range .Assets}} <code>{{.}}</code>{{end}}</p>{{end}}
+            {{if .RuleCase}}<p>Check the {{.RuleCase}} example.</p>{{end}}
+            {{if .ErrorTestID}}<p>Stop if <code>{{.ErrorTestID}}</code> appears.</p>{{end}}
+            {{if .Steps}}
+            <ol>
+              {{range .Steps}}<li>{{step .}}</li>{{end}}
+            </ol>
+            {{end}}
+            {{if .Audit}}<p>Check the final screen for page issues.</p>{{end}}
+            {{with .Visual}}
+            <p>Take a screenshot.{{if .BaselineRun}} Compare with run <code>{{.BaselineRun}}</code> and allow up to {{.MaxChangedPixels}} changed pixels. Reference fingerprint <code>{{.SHA256}}</code>.{{end}}</p>
+            {{end}}
+          </section>
+          {{end}}
+          <details>
+            <summary>Plan fingerprint</summary>
+            <p>{{.PlanID}} <code>{{.Hash}}</code></p>
+            <p>A change to these instructions stops the run.</p>
+          </details>
+        </div>
+        <form id="access" tabindex="-1" method="post" autocomplete="off">
+          <fieldset>
+            <legend>Access for one run</legend>
+            <p>Choose what to allow. Cancel if any required access looks wrong.</p>
+            {{range .Permissions}}
+            <label>
+              <input type="checkbox" name="{{.Key}}" value="yes" {{if not .Optional}}required{{end}} />
+              <span><strong>{{.Label}}</strong> {{if .Optional}}(optional){{else}}(required){{end}}
+                <small>{{.Detail}}</small>
+              </span>
+            </label>
+            {{end}}
+          </fieldset>
+          <div class="actions">
+            <button type="submit" name="decision" value="approve">Approve and run</button>
+            <button type="submit" name="decision" value="cancel" formnovalidate>Cancel</button>
+          </div>
+          <p class="note">The link expires after five minutes. You can also press Ctrl+C in the terminal to stop.</p>
+        </form>
+      </div>
+    </main>
+    {{end}}
+  </body>
+</html>

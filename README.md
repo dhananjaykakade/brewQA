@@ -65,6 +65,8 @@ pnpm dev
 
 Open [the local preview](http://127.0.0.1:3000). On the [testing dashboard](http://127.0.0.1:3000/dashboard), compare a 10% invoice discount with one over the limit. Copy a checklist for your team, follow [the quickstart](http://127.0.0.1:3000/docs) or view a [saved summary](http://127.0.0.1:3000/reports). The site never executes a plan or uploads reports.
 
+Choose **Connect a project** to [practice a private review](docs/testing/project-connection.md). The local runner shows the selected folder, test address, steps and requested access. Cancel or approve one run on the test computer.
+
 Try [a page check](http://127.0.0.1:3000/examples) with a saved response. Choose a missing page and see when a 404 passes. The [package walkthrough](http://127.0.0.1:3000/packages) shows how to verify the private archive, install it offline and run the same test on your computer.
 
 ## Try the CLI
