@@ -34,7 +34,7 @@ func connectCommand(ctx context.Context, args []string, terminal io.Writer) (out
 	flags := flag.NewFlagSet("connect", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	for name, dst := range map[string]*string{
-		"root": &req.Root, "plan": &req.File, "target": &req.Target, "browser": &req.Browser,
+		"root": &req.Root, "plan": &req.File, "target": &req.Target, "browser": &req.Browser, "run": &req.RetestOf,
 	} {
 		flags.Func(name, "one explicit choice", func(value string) error {
 			if *dst != "" || !readableChoice(value) {
@@ -44,7 +44,17 @@ func connectCommand(ctx context.Context, args []string, terminal io.Writer) (out
 			return nil
 		})
 	}
-	if flags.Parse(args) != nil || flags.NArg() != 0 || req.Root == "" || req.File == "" || req.Target == "" {
+	// For example, --only cart selects one result. The saved plan supplies
+	// prerequisites. Neither the web page nor the report can add a command.
+	flags.Func("only", "check to repeat, repeatable", func(id string) error {
+		if !readableChoice(id) {
+			return fmt.Errorf("missing check name")
+		}
+		req.Only = append(req.Only, id)
+		return nil
+	})
+	if flags.Parse(args) != nil || flags.NArg() != 0 || req.Root == "" || req.File == "" || req.Target == "" ||
+		(req.RetestOf == "") != (len(req.Only) == 0) {
 		out.Error = "INVALID_ARGUMENTS"
 		return out
 	}
@@ -69,6 +79,9 @@ func connectCommand(ctx context.Context, args []string, terminal io.Writer) (out
 		}
 	}()
 	review, err := plan.LoadRoot(root, req.File)
+	if err == nil && req.RetestOf != "" {
+		review.Order, err = review.RetestOrder(root, req)
+	}
 	if err != nil {
 		out.Error = err.Error()
 		return out
@@ -99,12 +112,18 @@ func connectHint(code string) string {
 		return "No test started. No report was saved. Run connect again for a new link."
 	case "APPROVAL_MISMATCH":
 		return "The plan or address changed. Check the local address and review the plan again."
+	case "RUN_PLAN_MISMATCH":
+		return "This run used a different plan. Use the original plan or start a new full check."
+	case "RUN_UNREADABLE":
+		return "Check the folder, saved run ID and original browser. Keep the saved summary unchanged."
+	case "INVALID_RETEST_SELECTION":
+		return "Choose each check once from the saved run. For other checks, start a new full run."
 	case "CONNECTION_SCOPE_DENIED":
 		return "Choose page or browser checks for an already running app. Use the separate test or record guide for other plans."
 	case "PROFILE_SCOPE_MISMATCH":
 		return "Add --browser chrome, chromium or edge for browser checks only."
 	case "INVALID_ARGUMENTS":
-		return "Supply --root, --plan and --target once. Choose permissions in the private page."
+		return "Supply --root, --plan and --target once. For a retest, add --run and at least one --only."
 	case "CONNECTION_UNAVAILABLE":
 		return "Could not finish the private review on this computer. No test started."
 	default:

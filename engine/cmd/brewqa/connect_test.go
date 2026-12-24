@@ -9,10 +9,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
 // privateLink receives only the link printed to the operator, never a command
@@ -152,6 +155,7 @@ func TestConnectRejectsScope(t *testing.T) {
 		nil, base[:4], append(base, "--approve", "yes"), append(base, "--save"),
 		append(base, "--root", "."), append(base, "--browser", "chrome"),
 		append(base, "--json"), append(base[:4:4], "--target", "https://example.invalid"),
+		append(slices.Clone(base), "--only", "home"), append(slices.Clone(base), "--run", "missing"),
 	} {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		var terminal bytes.Buffer
@@ -163,5 +167,100 @@ func TestConnectRejectsScope(t *testing.T) {
 	}
 	if readableChoice("one\ntwo") || readableChoice("folder\u202e") || !readableChoice("Café & co") {
 		t.Fatal("ambiguous folder name")
+	}
+}
+
+// TestConnectRetest follows a failed cart to a fresh, scoped approval. The cart
+// needs two earlier checks. The unrelated fourth page must stay untouched.
+func TestConnectRetest(t *testing.T) {
+	var hits atomic.Int32
+	var repaired atomic.Bool
+	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if strings.HasSuffix(r.URL.Path, "/cart") && !repaired.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer app.Close()
+	dir, review := saveFixture(t, app.URL)
+	args := []string{"--root", dir, "--plan", "plan.json", "--target", app.URL}
+	first := invokeJSON(t, 1, append([]string{"test", "--approve", review.Hash, "--save"}, args...)...).Report
+	if first == nil || first.Verdict != plan.NotReady || first.RunID == "" {
+		t.Fatal("expected a saved failure")
+	}
+	hits.Store(0)
+	repaired.Store(true)
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	base := append(args, "--run", first.RunID, "--only", "cart")
+	for _, extra := range [][]string{{"--only", "unknown"}, {"--only", "cart"}, {"--run", first.RunID}} {
+		var terminal bytes.Buffer
+		out := connectCommand(ctx, append(slices.Clone(base), extra...), &terminal)
+		if out.Error == "" || terminal.Len() != 0 {
+			t.Fatal("invalid selection reached the approval page")
+		}
+	}
+	for _, damaged := range []bool{false, true} {
+		hits.Store(0)
+		links, done := make(privateLink, 1), make(chan output, 1)
+		go func() { done <- connectCommand(ctx, base, links) }()
+		var link string
+		select {
+		case link = <-links:
+		case result := <-done:
+			t.Fatal("retest stopped before review", result.Error)
+		case <-ctx.Done():
+			t.Fatal("no review")
+		}
+		client := http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: 5 * time.Second}
+		response, err := client.Get(link)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, err := io.ReadAll(response.Body)
+		if closeErr := response.Body.Close(); err != nil || closeErr != nil || response.StatusCode != 200 {
+			t.Fatal("could not read the review")
+		}
+		for _, label := range []string{first.RunID, "3 of 4 checks", "/ready", "/home", "/cart"} {
+			if !bytes.Contains(page, []byte(label)) {
+				t.Fatal("missing retest detail", label)
+			}
+		}
+		if bytes.Contains(page, []byte("/other")) || hits.Load() != 0 {
+			t.Fatal("broader than the requested preview")
+		}
+		if damaged {
+			// Even after a valid preview, removing the earlier evidence stops the run.
+			if err := os.WriteFile(filepath.Join(dir, ".brewqa", "runs", first.RunID, "summary.json"), []byte("{}"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		req, err := http.NewRequestWithContext(ctx, "POST", link, strings.NewReader("decision=approve&visit=yes&save=yes"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Origin", "http://"+req.URL.Host)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		reply, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := reply.Body.Close(); err != nil || reply.StatusCode != 200 {
+			t.Fatal("could not approve retest")
+		}
+		select {
+		case result := <-done:
+			run := result.Report
+			if damaged {
+				if result.Error != "RUN_UNREADABLE" || run != nil || hits.Load() != 0 {
+					t.Fatal("changed evidence accepted")
+				}
+			} else if run == nil || run.RunID == "" || run.RunID == first.RunID || run.RetestOf != first.RunID ||
+				run.Hash != first.Hash || run.Verdict != plan.Passed || !slices.Equal(run.Selected, []string{"cart"}) || hits.Load() != 3 {
+				t.Fatal("retest lost scope or history", result.Error)
+			}
+		case <-ctx.Done():
+			t.Fatal("retest did not finish")
+		}
 	}
 }

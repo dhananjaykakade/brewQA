@@ -95,6 +95,9 @@ p {
   align-items: start;
   gap: 3rem;
 }
+.review p + h2 {
+  margin-top: 2rem;
+}
 dl {
   display: grid;
   grid-template-columns: 8rem minmax(0, 1fr);

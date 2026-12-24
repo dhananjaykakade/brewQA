@@ -55,6 +55,8 @@ Start at the BrewQA root with the [local tools](../../README.md) and Chrome avai
 
    Expect **4 of 4 confirmed** and `PASSED CHECKED SCOPE`. The new report links to the original. Stop the shop with Ctrl+C. If you change the plan itself, preview and approve a new full run.
 
+6. In the [viewer](../../apps/web/README.md#compare-a-retest), open the earlier summary, choose **Compare a retest** and select the new one. Check that step 7 failed before the repair and passed afterward. To approve the retest on a private page instead of using step 5, follow the [guided version](project-connection.md#for-the-person-preparing-the-retest).
+
 ## Choose markers for your app
 
 Ask a developer to identify one stable element for each result and a distinct error panel. A test ID is a short name on the page. It lets the runner find the right element even if its position changes. For a one-screen check, the developer could start with this markup.

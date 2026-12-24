@@ -33,7 +33,7 @@
     </main>
     {{else}}
     <main class="wrap">
-      <h1>Review project access</h1>
+      <h1>{{if .RetestOf}}Review your retest{{else}}Review project access{{end}}</h1>
       <p>Nothing has run yet. Check the folder, address and steps before you decide.</p>
       <a class="jump" href="#access">Go to permissions or cancel</a>
       <div class="review">
@@ -43,7 +43,13 @@
             <dt>Test folder</dt><dd><bdi>{{.Root}}</bdi></dd>
             <dt>Local test app</dt><dd><bdi>{{.Target}}</bdi></dd>
             <dt>Plan file</dt><dd><bdi>{{.File}}</bdi></dd>
+            {{if .RetestOf}}<dt>Earlier run</dt><dd><code>{{.RetestOf}}</code></dd>{{end}}
           </dl>
+          {{if .RetestOf}}
+          <h2>What will repeat</h2>
+          <p>You chose {{range $i, $name := .Selected}}{{if $i}}, {{end}}<strong>{{$name}}</strong>{{end}}. BrewQA will repeat {{len .Tasks}} of {{.Total}} {{if eq .Total 1}}check{{else}}checks{{end}}, including any required earlier steps. The original expectations still apply.</p>
+          <p>Choose <strong>Save a local report</strong> to compare both results later. The earlier report stays unchanged.</p>
+          {{end}}
           <h2>Checks in order</h2>
           {{range .Tasks}}
           <section>

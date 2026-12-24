@@ -34,13 +34,21 @@ Choose **Connect a project** on the dashboard. The [guide](http://127.0.0.1:3000
 
 For example, open a review for the two sample pages. Cancel and check that neither page was visited. Repeat with a fresh link, allow the visits and leave saving off. Both checks should pass, including the expected missing page. Check keyboard focus, phone layout, and Back to the previously selected dashboard example.
 
+## Compare a retest
+
+Open [Reports](http://127.0.0.1:3000/reports), choose **Try a failed order**, then **See the fix**. The [illustrative pair](app/reports/coffee.json) uses the public [coffee order](../../packages/contracts/examples/americano-workflow.v1.7.json). It shows how an HTTP 200 response can accompany an order error at step 7. Its IDs, times and durations are sample data.
+
+For a private result, open the original `summary.json`. **How to retest a check** gives you a plain-language request you can review before sharing. The [runner](../../docs/testing/project-connection.md#retest-a-saved-check) handles approval separately. Choose **Compare a retest** and open the saved result. You can also start with a retest and open its parent. **Back to first report** returns to the first file you chose. **Close report** clears both from the viewer.
+
+The [comparison](app/reports/retest.ts) uses the saved run link, plan ID and fingerprint, task count, ordered check names and available expectations. An unrelated or edited file leaves the first result open. A partial pass covers only the repeated checks. The viewer cannot reconstruct the plan, prove authorship or approve a run.
+
 ## Dependencies and privacy
 
 The viewer uses the [Zod](https://github.com/colinhacks/zod) 4.6.7 schema validator already pinned in the contracts workspace (MIT, no new transitive dependencies or lifecycle scripts). It rejects unknown fields, verifies the summary digest using Web Crypto and renders only typed fields. Keep the schema and [evidence writer](../../engine/internal/evidence/store.go) in sync. Removing the viewer removes the web package's need for Zod.
 
 The [business rules guide](../../docs/testing/business-rules.md) uses the shared 1.6 group size plan. The viewer accepts its version 1 reports, shows expected and actual rule results and explains incomplete steps. Compare a correct rejection with a mismatched reason. Check the mobile reading order and keep the file local.
 
-The [visible results guide](../../docs/testing/rendered-workflows.md) uses the shared 1.7 coffee order. Open the broken shop’s summary and its retest separately. Both show HTTP 200. Expect three of four results at step 7 on the first visit and all four after the fix. The viewer rejects impossible progress and never reads the plan from disk.
+The [visible results guide](../../docs/testing/rendered-workflows.md) uses the shared 1.7 coffee order. Compare the broken shop’s summary with its linked retest. Both show HTTP 200. Expect three of four results at step 7 on the first visit and all four after the fix. The viewer rejects impossible progress and never reads the plan from disk.
 
 The [recording guide](../../docs/testing/record-replay.md) on `/docs#recording` shows the menu preview, record, review and replay commands. The website never records a visit. The viewer takes a run’s `summary.json`. When the milk label changes, expect one of two results confirmed and an explanation of why replay stopped. Keep `recording.json` in the original project.
 

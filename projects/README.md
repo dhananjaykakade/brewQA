@@ -160,6 +160,20 @@ Replace `security` with `readiness` to review release blockers and open checks. 
 - The form check expects a Next.js app with a discoverable home page. Supply one relative TSX path under `app`, `src`, `pages` or `components`. BrewQA's existing TypeScript parser reads the file without importing it. Only native form structure and selected literal attributes are reconstructed. Real labels, identifiers, values, handlers, options and styles are not served. Custom components and CSS visibility cannot be verified this way. Use an approved rendered audit for runtime behavior.
 - The HTML and TSX inputs are limited to 256 KiB each and a bundle to 2 MiB. Linked input files and directories below the root are refused. Keep checkouts stable during review. Do not point checks at production or treat a passing sample as release approval.
 
+## Linked retest checks
+
+On 24 December 2026 we used Windows Chrome with Get Invoice `2b99885` and Evolve AI `cada16b`. The five standard profiles confirmed 11 expected cases and caught five deliberate mismatches. In a separate [guided retest](../docs/testing/project-connection.md#retest-a-saved-check) exercise, we kept each plan and address fixed, repeated one check per profile and compared the two saved summaries in both opening orders across the five pairs.
+
+| Local profile                    | Earlier observation                                                                   | Targeted retest                                                                                               |
+| -------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Get Invoice · `invoice-workflow` | A temporary warning in the test shell stopped step 9 with two of three confirmations. | Removing the warning allowed all three confirmations. The separate over-limit case stayed outside the retest. |
+| Evolve AI · `exam-workflow`      | A temporary alert in the test shell blocked confirmation at step 1.                   | After removing the alert the confirmation matched. The separate error route still needed review.              |
+| Get Invoice · `editor`           | Adding a row passed.                                                                  | The same check passed again.                                                                                  |
+| Get Invoice · `discount`         | An intentionally wrong total failed at step 9.                                        | With no change, the same incorrect expectation still failed.                                                  |
+| Evolve AI · `student`            | The corrected email passed with the password left empty.                              | The approved local rehearsal passed again.                                                                    |
+
+The two temporary warnings were controlled test conditions. Neither app needed a source edit. Cancelling both workflow retests produced no new report. The approved repeats left all five earlier summaries unchanged. The viewer rejected a wrong pair and changed files without sending the reports. No production service, invoice save, account creation or exam submission was involved.
+
 ## Local verification record
 
 On 24 December 2026 we repeated five profiles through the [private connection review](../docs/testing/project-connection.md) in Windows Chrome. The ordinary regression commands and the guided route each confirmed the same 11 expected cases and caught the same five deliberate problems. These are two paths through the same cases.
