@@ -162,6 +162,17 @@ Replace `security` with `readiness` to review release blockers and open checks. 
 
 ## Local verification record
 
+On 24 December 2026 we repeated five profiles through the [private connection review](../docs/testing/project-connection.md) in Windows Chrome. The ordinary regression commands and the guided route each confirmed the same 11 expected cases and caught the same five deliberate problems. These are two paths through the same cases.
+
+| Local revision        | Profiles                                 | What the guided run confirmed                                                                                                                     |
+| --------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Get Invoice `2b99885` | `editor`, `discount`, `invoice-workflow` | Seven expected cases, two text mismatches and a discount warning that stopped the visit at step 9.                                                |
+| Evolve AI `cada16b`   | `student`, `exam-workflow`               | Four expected cases, a field validation mismatch and an exam error screen at step 1. The student form needed its own submit rehearsal permission. |
+
+To repeat the guided route, use the reviewed inputs above. Pass each prepared suite to [previewServer](run.mjs). Inside its callback, write the [planFor](snapshots.mjs) result for that exact address to a disposable folder. Keep the server open while running `brewqa connect` with that folder, relative file, address and `--browser chrome`. Compare each result with the original profile. The deliberate final problem should yield `NOT READY`. Run the exercise with invented data only.
+
+Cancelling the invoice and student reviews started no checks and saved no report. Changing the exam plan before approval blocked execution. Only the two approved workflow exercises saved local results. No live service, invoice saving, student registration or exam submission was involved.
+
 On 20 December 2026, Windows Chrome ran the eight profiles below and [both recording checks](#recording-checks) on Get Invoice `2b99885` and Evolve AI `cada16b`. The ten profiles passed 18 expected cases and caught ten deliberate problems. Both replays confirmed the two visible results, then stopped at the intended field in the changed versions. The individual recording visits are setup for the replays and do not add to the case count. The separate private form was outside this run.
 
 On 20 December 2026, Windows Chrome ran the [two new workflow profiles](#workflow-checks) alongside the six profiles below. In that eight-profile run, 16 expected cases passed and eight deliberate failures were detected. The invoice workflow confirmed steps 1, 8 and 10. The control stopped at step 9 with two results confirmed. The exam confirmation passed and the error page stopped at step 1 with zero confirmed. Both controls returned `SCREEN_ERROR`. The five component profiles contributed 107 observations. The separate private form was outside this run.

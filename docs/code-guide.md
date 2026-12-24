@@ -30,6 +30,8 @@ The same [practice page](../fixtures/browser/index.html) can load the [broken re
 
 ### Who can do what?
 
+For a [private connection](testing/project-connection.md), follow the [folder and plan selection](../engine/cmd/brewqa/connect.go), [required permissions](../engine/internal/connection/review.go) and [one-use form](../engine/internal/connection/server.go). For example, the student form needs a separate submission rehearsal. The [command tests](../engine/cmd/brewqa/connect_test.go) show what happens when a person cancels or the file changes.
+
 1. **Find possible pages.** [Discovery](../engine/internal/discovery/discovery.go) reads project files. A page appearing in the list means it was found. It might still be broken.
 2. **Suggest checks.** A person or a connected assistant can [draft a plan](../engine/internal/plan/draft.go). The draft is a suggestion. It cannot open the page or submit a form.
 3. **Review the details.** [Plan review](../engine/internal/plan/plan.go) checks limits and puts prerequisites in order. A long code called a SHA-256 fingerprint identifies the reviewed instructions. Changing “Sam” to “Alex” changes that code.

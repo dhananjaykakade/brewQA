@@ -16,6 +16,12 @@ A protocol describes how programs exchange messages. The [assistant server](../.
 
 The [settings generator](../../plugins/configure.mjs) produces files for [Codex](https://developers.openai.com/codex/mcp/), [Claude Code](https://code.claude.com/docs/en/mcp), [Cursor](https://cursor.com/docs/context/mcp) and [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/). The optional [Codex check](../../scripts/codex-smoke.mjs) also uses the [app-server interface](https://developers.openai.com/codex/app-server/). See the [compatibility record](../integrations/host-compatibility.md) for what was actually tested. These clients are separate installations.
 
+### Private project review
+
+The [connection page](../../engine/internal/connection/approval.gohtml) uses the project's cup from [the web icons](../../apps/web/app/components/icons.tsx) and the local system font. Go [embed](https://pkg.go.dev/embed) packages the template and CSS. [html/template](https://pkg.go.dev/html/template) escapes dynamic text such as a folder containing an ampersand.
+
+The [local listener](../../engine/internal/connection/server.go) uses [net/http](https://pkg.go.dev/net/http#Server.Shutdown), [crypto/rand.Text](https://pkg.go.dev/crypto/rand#Text) and the browser's [Origin header](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Origin). The [CLI](../../engine/cmd/brewqa/connect.go) keeps the directory open with [os.OpenRoot](https://pkg.go.dev/os#OpenRoot). No new runtime dependency, external service or install script is required.
+
 ### Field examples and validation
 
 The [suggestion reader](../../engine/internal/browser/suggestions.go) uses browser [constraint validation](https://developer.mozilla.org/en-US/docs/Web/HTML/Guides/Constraint_validation), [autocomplete hints](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/autocomplete) and the reserved test domain in [RFC 2606](https://www.rfc-editor.org/rfc/rfc2606). Its fixed examples are written for BrewQA. The [step runner](../../engine/internal/browser/actions.go) checks [ValidityState](https://developer.mozilla.org/en-US/docs/Web/API/ValidityState) and uses [SubmitEvent](https://developer.mozilla.org/en-US/docs/Web/API/SubmitEvent/SubmitEvent) with [dispatchEvent](https://developer.mozilla.org/en-US/docs/Web/API/EventTarget/dispatchEvent) for the approved local rehearsal. These APIs are built into the test browser. No additional runner package or installation script is required.

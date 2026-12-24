@@ -10,6 +10,21 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+/** The public handoff can explain a private review, never approve it.
+ * For example, the practice command uses the shared two-page plan and
+ * leaves the choice to save a report on the test computer.
+ */
+test('the dashboard opens a local connection guide without sending project data', () => {
+  const dashboard = readFileSync(new URL('../app/dashboard/page.tsx', import.meta.url), 'utf8');
+  const guide = readFileSync(new URL('../app/docs/page.tsx', import.meta.url), 'utf8');
+  assert.match(dashboard, /href="\/docs#connect"/);
+  const section = guide.split('<section id="connect">')[1]?.split('</section>')[0];
+  assert.ok(section);
+  assert.ok(section.includes("cli + ' connect ' + planArgs('http') + ' --target ' + http.target"));
+  assert.match(section, /Cancel/);
+  assert.doesNotMatch(section + dashboard, /--approve|--allow-|--save|<input|<form|fetch\(/);
+});
+
 /** Every choice, e.g. the second invoice example, opens its own case and a real guide. */
 test('every dashboard choice has a working fragment, comparison and guide', () => {
   const guide = readFileSync(new URL('../app/docs/page.tsx', import.meta.url), 'utf8');

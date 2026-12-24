@@ -28,6 +28,12 @@ The [example data](app/dashboard/checks.ts) includes shortened [local project ex
 
 For actual results, choose **Open a report** and select one original `summary.json` on this computer. Keep the plan, recordings and private evidence in the local workspace. For release decisions, use the [offline review](../../docs/testing/production-readiness.md) and check the remaining questions with a person.
 
+## Connect a project
+
+Choose **Connect a project** on the dashboard. The [guide](http://127.0.0.1:3000/docs#connect) shows the practice command and how to ask a teammate for a test copy. The site never asks for the private link. The [local runner](../../docs/testing/project-connection.md) shows one real plan on a separate temporary page that also works without JavaScript.
+
+For example, open a review for the two sample pages. Cancel and check that neither page was visited. Repeat with a fresh link, allow the visits and leave saving off. Both checks should pass, including the expected missing page. Check keyboard focus, phone layout, and Back to the previously selected dashboard example.
+
 ## Dependencies and privacy
 
 The viewer uses the [Zod](https://github.com/colinhacks/zod) 4.6.7 schema validator already pinned in the contracts workspace (MIT, no new transitive dependencies or lifecycle scripts). It rejects unknown fields, verifies the summary digest using Web Crypto and renders only typed fields. Keep the schema and [evidence writer](../../engine/internal/evidence/store.go) in sync. Removing the viewer removes the web package's need for Zod.

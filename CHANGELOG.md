@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Connect a project](docs/testing/project-connection.md) with `brewqa connect`. Review the actual folder, address and steps on this computer. Cancel or grant specific permissions for one local page or browser run.
+
 - Choose a check in the [testing dashboard](apps/web/README.md#testing-dashboard), compare sample results from Get Invoice and Evolve AI and copy a checklist for your team. The guides explain which steps need permission on the test computer.
 
 - Allow Windows browser helpers to release temporary files during the remaining shutdown time. A persistent cleanup failure has its own reason code and [follow-up instructions](docs/testing/production-readiness.md#read-the-decision).

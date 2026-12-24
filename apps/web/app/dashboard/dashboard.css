@@ -38,6 +38,14 @@
   font-size: 18px;
   margin-top: 8px;
 }
+.dashboard-head .actions {
+  gap: 8px 16px;
+}
+.dashboard-head .button {
+  min-height: 44px;
+  padding: 12px 16px;
+  border-radius: 10px;
+}
 .report-link,
 .dashboard select {
   min-height: 44px;
@@ -406,6 +414,11 @@
   }
 }
 @media (max-width: 360px) {
+  .dashboard-head .actions,
+  .dashboard-head .button {
+    width: 100%;
+    justify-content: center;
+  }
   .mobile-picker {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
