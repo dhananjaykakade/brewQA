@@ -30,8 +30,8 @@ func NextInput(kind string) string {
 		"source":   "Select an approved source file with --source.",
 		"bundle":   "Select a browser asset from this build with --bundle.",
 		"manifest": "Name the app's package.json with --manifest to count declared dependencies.",
-		"audit":    "Provide an existing npm audit report for this build with --audit.",
-		"controls": "Supply isolated database, access and rate-limit results with --controls and the expected allowance with --limit.",
+		"audit":    "Provide an npm audit v2 report or a verified pnpm summary for this build with --audit.",
+		"controls": "Supply isolated results with --controls and the expected allowance with --limit. Use --access admin for an administrator-only operation.",
 	}[kind]
 }
 

@@ -24,9 +24,9 @@ type Run struct {
 
 // Inspect compares up to eight named runs and a bounded set of security files.
 // Selecting just the root gives a starting checklist without discovering files.
-func Inspect(ctx context.Context, dir string, runs []Run, inputs []security.Input, limit int) (*Report, error) {
+func Inspect(ctx context.Context, dir string, runs []Run, inputs []security.Input, expected security.Expectations) (*Report, error) {
 	seen := map[string]bool{}
-	if len(runs) > MaxRuns || (len(inputs) == 0 && limit != 0) {
+	if len(runs) > MaxRuns || (len(inputs) == 0 && expected != (security.Expectations{})) {
 		return nil, errors.New("READINESS_SCOPE_INVALID")
 	}
 	for _, run := range runs {
@@ -39,7 +39,7 @@ func Inspect(ctx context.Context, dir string, runs []Run, inputs []security.Inpu
 	if err != nil {
 		return nil, err
 	}
-	report, err := inspectRoot(ctx, root, runs, inputs, limit)
+	report, err := inspectRoot(ctx, root, runs, inputs, expected)
 	if closeErr := root.Close(); closeErr != nil {
 		return nil, errors.New("ROOT_CLOSE_ERROR")
 	}
@@ -51,12 +51,12 @@ func Inspect(ctx context.Context, dir string, runs []Run, inputs []security.Inpu
 
 // inspectRoot keeps all reads below the same folder. A damaged summary adds a
 // gap while a confirmed failure in a different run remains a blocker.
-func inspectRoot(ctx context.Context, root *os.Root, runs []Run, inputs []security.Input, limit int) (*Report, error) {
+func inspectRoot(ctx context.Context, root *os.Root, runs []Run, inputs []security.Input, expected security.Expectations) (*Report, error) {
 	r := &Report{Blockers: []Item{}, Missing: []Item{}, Review: []Item{}, Checked: []Item{}}
 	var controls *security.Report
 	if len(inputs) > 0 {
 		var err error
-		controls, err = security.InspectRoot(ctx, root, inputs, limit)
+		controls, err = security.InspectRoot(ctx, root, inputs, expected)
 		if err != nil {
 			return nil, err
 		}

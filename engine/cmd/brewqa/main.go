@@ -40,7 +40,7 @@ const (
   brewqa doctor [--root DIR] [--json]
   brewqa discover [--root DIR] [--json]
   brewqa security --root DIR [--source FILE] [--bundle FILE] [--manifest package.json]
-      [--audit REPORT.json] [--controls OBSERVATIONS.json --limit N] [--json]
+      [--audit REPORT.json] [--controls OBSERVATIONS.json --limit N [--access owner|admin]] [--json]
   brewqa readiness --root DIR [--plan FILE.json [--recording ID] --run ID]... [security file flags] [--json]
   brewqa espresso --target http://127.0.0.1:PORT [--path /] [--expect 200] [--json]
   brewqa draft --root DIR --target ORIGIN [--package DIR] [--path PAGE...] [--audit] [--capture] [--json]
@@ -56,6 +56,7 @@ Doctor and discover never start your app. Espresso makes one GET to an authorize
 local test server. Use an explicit port and a literal path. Redirects stop the check.
 Security reads 1 to 16 named local files offline. Repeat file flags except --controls.
 Supply the expected request allowance with --limit (1 to 100) for rate evidence.
+Access defaults to an owner-only read. Use --access admin for an administrator-only check.
 Readiness compares up to eight saved runs with their original plans, offline.
 Use --root alone for the checklist. A release always needs human confirmation.
 Plan previews the checks without contacting the app. Test requires the reviewed

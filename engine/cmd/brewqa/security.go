@@ -21,7 +21,7 @@ func reviewCommand(ctx context.Context, args []string, jsonMode *bool) output {
 	flags.BoolVar(jsonMode, "json", *jsonMode, "print JSON")
 	var dir string
 	var inputs []security.Input
-	var limit int
+	var expected security.Expectations
 	flags.Func("root", "approved project directory", func(value string) error {
 		if dir != "" || value == "" {
 			return errors.New("invalid root")
@@ -37,10 +37,17 @@ func reviewCommand(ctx context.Context, args []string, jsonMode *bool) output {
 	}
 	flags.Func("limit", "expected request allowance", func(value string) error {
 		n, err := strconv.Atoi(value)
-		if err != nil || limit != 0 || n < 1 || n > 100 {
+		if err != nil || expected.Limit != 0 || n < 1 || n > 100 {
 			return errors.New("invalid allowance")
 		}
-		limit = n
+		expected.Limit = n
+		return nil
+	})
+	flags.Func("access", "expected access policy", func(value string) error {
+		if expected.Access != "" || (value != "owner" && value != "admin") {
+			return errors.New("invalid access policy")
+		}
+		expected.Access = value
 		return nil
 	})
 	var runs []readiness.Run
@@ -78,9 +85,9 @@ func reviewCommand(ctx context.Context, args []string, jsonMode *bool) output {
 	defer cancel()
 	var err error
 	if out.Command == "readiness" {
-		out.Readiness, err = readiness.Inspect(limited, dir, runs, inputs, limit)
+		out.Readiness, err = readiness.Inspect(limited, dir, runs, inputs, expected)
 	} else {
-		out.Security, err = security.Inspect(limited, dir, inputs, limit)
+		out.Security, err = security.Inspect(limited, dir, inputs, expected)
 	}
 	if err != nil {
 		out.Error = err.Error()

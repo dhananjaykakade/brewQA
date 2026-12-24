@@ -32,10 +32,10 @@ export function check(condition, code) {
 
 // Only named files are eligible. No globbing, project imports or environment loading.
 /**
- * Read one regular file within the size limit and include the bytes in the review fingerprint.
- * A changed script invalidates the earlier approval.
+ * Read one regular file within the size limit. When a review fingerprint is
+ * requested, include the bytes so a changed script invalidates the approval.
  */
-function read(root, relative, limit, hash) {
+export function read(root, relative, limit, hash) {
   let path = root;
   for (const part of relative.split('/')) {
     check(part && part !== '.' && part !== '..' && !/[\\:]/.test(part), 'PATH_DENIED');
@@ -52,7 +52,7 @@ function read(root, relative, limit, hash) {
     check(stat.isFile() && stat.size > 0 && stat.size <= limit, 'INPUT_LIMIT');
     const data = Buffer.alloc(stat.size);
     check(readSync(fd, data) === data.length, 'INPUT_CHANGED');
-    hash.update(JSON.stringify([relative, data.length])).update(data);
+    hash?.update(JSON.stringify([relative, data.length])).update(data);
     return data.toString('utf8');
   } finally {
     closeSync(fd);
@@ -561,7 +561,7 @@ function studentName(js) {
  * Resolve the operator’s chosen directory and refuse ambiguous locations. A drive root or a
  * link cannot stand in for an approved project.
  */
-function approvedRoot(root) {
+export function approvedRoot(root) {
   check(
     root && isAbsolute(root) && !/^[\\/]{2}/.test(root) && !lstatSync(root).isSymbolicLink(),
     'EXPLICIT_ROOT_REQUIRED',

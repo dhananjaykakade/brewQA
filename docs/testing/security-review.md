@@ -20,7 +20,7 @@ go -C engine build -o ./bin/brewqa ./cmd/brewqa
 ./engine/bin/brewqa security --root fixtures/security --controls controls.json
 ```
 
-The native exit codes are 0, 3 and 2 respectively. An incomplete review keeps any warnings and exits 2. An invalid request also exits 2 and gives a fixed error code. `--json` returns the same evidence in `security.checks`, with `file`, `area`, `status` and `evidence`. Warnings and gaps include `severity`, `fix` and `verify`. `unchecked` lists categories you did not select. Match file numbers to file flags from left to right, starting at 1. Do not count `--root`, `--limit` or `--json`.
+The native exit codes are 0, 3 and 2 respectively. An incomplete review keeps any warnings and exits 2. An invalid request also exits 2 and gives a fixed error code. `--json` returns the same evidence in `security.checks`, with `file`, `area`, `status` and `evidence`. Warnings and gaps include `severity`, `fix` and `verify`. `unchecked` lists categories you did not select. Match file numbers to file flags from left to right, starting at 1. Do not count `--root`, `--limit`, `--access` or `--json`.
 
 **CHECKED is limited to the supplied evidence.** A complete example, an old report or an invented observation cannot establish that a deployed app is safe. The command cannot authenticate the origin, age or build identity of these files.
 
@@ -58,19 +58,54 @@ For a second example, review two existing files in this checkout. The inventory 
 ./engine/bin/brewqa security --root . --bundle fixtures/browser/clean/greeting.js --manifest package.json --json
 ```
 
-| Option       | What it checks                                                                                                                                | What remains unknown                                                         |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `--source`   | A named source file for private key markers, some service credential formats and long quoted credential assignments                           | Other files, history, computed values and whether a match is real            |
-| `--bundle`   | The same warning signs in a named browser JS, MJS, CSS or HTML file                                                                           | Other chunks, source maps, runtime responses and what was deployed           |
-| `--manifest` | Regular, development, optional and peer entries in one `package.json`                                                                         | Installed versions, duplicates across sections and indirect dependencies     |
-| `--audit`    | A previously exported npm audit JSON report with `auditReportVersion` 2. Per-package severities must agree with all five counts and the total | Freshness, affected code paths and whether it belongs to a selected manifest |
-| `--controls` | One [isolated test summary](../../fixtures/security/controls.json) with the fields below                                                      | Other operations, users, infrastructure and production configuration         |
+| Option       | What it checks                                                                                                                      | What remains unknown                                                         |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `--source`   | A named source file for private key markers, some service credential formats and long quoted credential assignments                 | Other files, history, computed values and whether a match is real            |
+| `--bundle`   | The same warning signs in a named browser JS, MJS, CSS or HTML file                                                                 | Other chunks, source maps, runtime responses and what was deployed           |
+| `--manifest` | Regular, development, optional and peer entries in one `package.json`                                                               | Installed versions, duplicates across sections and indirect dependencies     |
+| `--audit`    | A saved npm audit v2 report or a [pnpm summary](#check-a-pnpm-lockfile-offline). The item count must agree with the reported total. | Freshness, affected code paths and whether it belongs to a selected manifest |
+| `--controls` | One [isolated test summary](../../fixtures/security/controls.json) with the fields below                                            | Other operations, users, infrastructure and production configuration         |
 
 Only the first line matching each warning family is reported per file. Review that file privately. A sample string may trigger a warning. If a real private value reached a public file, revoke or rotate it, remove it from the client, rebuild and review the corrected output. Never put the value into an issue. See the [privacy guide](../security/secrets-and-privacy.md).
 
 Choose one local root and 1–16 individual files beneath it. You may repeat every file flag except `--controls`. Use relative paths without wildcards, links, parent steps or hidden components. A bundle may use `.next/static/`. The [allowed extensions](../../engine/internal/security/review.go) include common web sources, Go, Python, Java, Ruby and PHP. Paths are limited to 512 bytes and 32 components. Select nonempty UTF-8 text up to 2 MiB per file and 8 MiB overall. Keep files stable during the cooperative ten-second inspection. Duplicate keys, excessive JSON depth and trailing documents are rejected.
 
 The CLI never runs the selected code, opens an app, executes a package manager, contacts a registry or saves a report. Producing an [npm audit report](https://docs.npmjs.com/cli/v11/commands/npm-audit/) separately can send dependency information to the configured registry. Only use reports from a process approved for that project.
+
+## Check a pnpm lockfile offline
+
+A lockfile lists the versions chosen for a project. A security advisory describes a known issue in a published package. The comparison below checks the whole lockfile, including tools used during development. It cannot say which packages reached production.
+
+Start with a private local folder that holds a copy of **one approved** `pnpm-lock.yaml` in format 9.0. Use a clean folder outside the repository, with no scanner overrides. Record the project revision and advisory snapshot date separately. The [OSV-Scanner offline guide](https://google.github.io/osv-scanner/usage/offline-mode/) explains how to prepare its public npm database. The scanner is a separate tool. The example was tested with [version 2.8.1](https://github.com/google/osv-scanner/releases/tag/v2.8.1).
+
+From that private folder, save a complete [lockfile report](https://google.github.io/osv-scanner/usage/scan-source). Use a new output name or directory for a new run. Keep the report private because it includes package names and advisory details.
+
+```sh
+osv-scanner scan source --offline --all-packages --lockfile=pnpm-lock.yaml --format=json --output-file=osv.json
+```
+
+Inspect the result before continuing. OSV-Scanner can return 1 when it finds matches. Stop on a tool error, partial comparison or unavailable database. Never reuse an older file after a failed run.
+
+From the BrewQA checkout with its existing Node dependencies installed, substitute your absolute private directory for `/private/check`. Run the second command only when the first succeeds. Save the summary as UTF-8.
+
+```sh
+node projects/pnpm-audit.mjs --root /private/check > /private/check/audit-summary.json
+./engine/bin/brewqa security --root /private/check --audit audit-summary.json
+```
+
+The [local importer](../../projects/pnpm-audit.mjs) reads only two regular files in that directory. It accepts a lockfile up to 2 MiB and a single OSV JSON report up to 8 MiB. Each npm name and version must match exactly once. A missing version, an extra result or a mismatch between advisories and groups stops the import. This checks consistency. Only use evidence you trust from the intended build.
+
+The [small summary](../../fixtures/security/pnpm-summary.json) carries the format number, total versions, affected versions and one rating per affected version. For example, two advisories on one version count once at the highest available score. The importer uses the [CVSS severity bands](https://www.first.org/cvss/specification-document), labels medium scores `moderate` and records zero as `info`. A version without any score stays `unrated` and still needs review. High and critical findings block release. Keep the original report for a developer to check affected code paths and plan compatible updates.
+
+## Try a complete review with a blocker
+
+This invented example supplies all five categories. One administrator-only action succeeds for the administrator, refuses a regular member and refuses a signed-out visitor. A high dependency rating still blocks release. Use these fixtures only for the tutorial.
+
+```sh
+./engine/bin/brewqa readiness --root . --source fixtures/security/observe.mjs --bundle fixtures/browser/clean/greeting.js --manifest package.json --audit fixtures/security/pnpm-summary.json --controls fixtures/security/admin-controls.json --access admin --limit 2
+```
+
+Expect `NOT READY` with exit 1 and five evaluated categories. Change `readiness` to `security` to see `REVIEW` with exit 3. Removing `--access admin` leaves the access comparison incomplete because the default asks about ownership.
 
 ## Read the control evidence
 
@@ -83,5 +118,9 @@ For another project, ask its maintainer for a version 1 summary from an isolated
 | `query`         | `samples` counts calls. `distinctInputs` counts different invented values. `boundSamples` counts calls with the value supplied separately. `distinctTemplates` counts different statement texts. `literalOccurrences` counts appearances of invented values in that text. | Use at least two distinct inputs to the same operation. Expect one statement template, every value bound separately and zero literal occurrences. A mismatch warrants inspecting the implementation. |
 | `authorization` | Record the response status for the same private test record as `owner`, `other` and `anonymous`.                                                                                                                                                                          | Expect 200 for the owner, 403 or 404 for another user, and 401 or 403 when signed out. A success response for another identity needs review. Check access to the actual contents separately.         |
 | `rateLimit`     | `statuses` lists the first allowance plus one call in a single window. `afterReset` is the next response after advancing the local clock.                                                                                                                                 | Supply the intended allowance with `--limit` from 1 to 100. Expect 200 through the allowance, 429 on the extra call and 200 after reset. Use a simulated counter without traffic to a live site.     |
+
+Owner access is the default. Set `--access owner` explicitly to request the same comparison. For an administrator-only operation, choose `--access admin` and supply [the three corresponding statuses](../../fixtures/security/admin-controls.json) under `admin`, `member` and `anonymous`. Expect 200, 403 or 404, and 401 or 403 respectively. Verify the operation and identities separately. An administrator role check leaves ownership and access between organizations untested.
+
+For a PostgreSQL read, the [query example](../../projects/query-evidence.mjs) reduces observations from two successful test calls to five numbers. For each call, pass the invented string, statement and separate parameter array from the same driver event. The helper matches numbered parameter positions. It does not parse SQL or inspect stored procedures. Use distinct test values, verify returned records separately and discard the inputs.
 
 A redirect, server error or missing observation cannot demonstrate protection. If the owner gets a server error while another user gets a success response, the report keeps both the incomplete comparison and the high-priority warning. See the [control tests](../../engine/internal/security/evidence_test.go) for examples. A different access policy or throttle needs a separate test. This review does not assess application configuration, prove every database query safe or replace an independent security and production-readiness assessment.

@@ -34,6 +34,8 @@ Both `security` and `readiness` show [how much evidence was evaluated](../docs/t
 
 The [security walkthrough](../docs/testing/security-review.md) explains the expected results and how to review named source files, browser assets and dependency reports. The CLI reads existing files offline. `CHECKED` (0) applies only to the selected evidence. `REVIEW` (3) calls for investigation. `INCOMPLETE` (2) preserves warnings and points out missing evidence. No plan approval, browser, registry or running app is involved.
 
+Use `--audit` with npm audit v2 or a [redacted pnpm summary](../docs/testing/security-review.md#check-a-pnpm-lockfile-offline). Controls default to an owner-only read. For example, `./bin/brewqa security --root ../fixtures/security --controls admin-controls.json --access admin --limit 2` compares the three test identities for an administrator-only operation.
+
 ## Review release evidence
 
 ```sh

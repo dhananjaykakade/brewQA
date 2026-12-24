@@ -102,6 +102,10 @@ The [recording file](../engine/internal/evidence/recording.go) holds choice numb
 
 For a security review, start with [the coverage count](testing/security-review.md#how-much-did-we-check). In [the report code](../engine/internal/security/report.go), `summarize` uses the original file number to group observations. The query, account access and request limit can produce several messages from one controls file. They still count as one category, and a missing observation keeps it open.
 
+For a pnpm workspace, [the importer](../projects/pnpm-audit.mjs) matches each version once and checks the group IDs against the advisories. A missing version stops the import. [The Go reader](../engine/internal/security/dependencies.go) checks the resulting counts and keeps unrated findings visible. Try the [invented blocker](testing/security-review.md#try-a-complete-review-with-a-blocker) to see why a complete checklist can still require a fix.
+
+For [control comparisons](../engine/internal/security/controls.go), the operator selects the policy. For example, a membership check can confirm that a regular user cannot enter an administrator-only operation. It cannot confirm who owns an invoice. The [PostgreSQL helper](../projects/query-evidence.mjs) keeps only counts from observations made by the project's own test.
+
 For a release decision, follow the [readiness walkthrough](testing/production-readiness.md). The [plan reader](../engine/internal/plan/saved.go) checks the saved results against what you asked to test. The [review](../engine/internal/readiness/review.go) keeps a failed order visible alongside a successful retest and lists checks that still need evidence.
 
 | If you want to understand…                           | Start here                                                                                                                                                                                                    |

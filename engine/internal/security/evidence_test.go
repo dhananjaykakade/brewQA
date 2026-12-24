@@ -112,6 +112,41 @@ func TestAudit(t *testing.T) {
 	}
 }
 
+// TestPnpmSummary rejects contradictory or mixed formats. For example, an
+// advisory without a score needs review even when it is the only finding.
+func TestPnpmSummary(t *testing.T) {
+	dir := t.TempDir()
+	in := Input{"audit", "private-input.json"}
+	const clean = `{"pnpmAuditVersion":1,"packages":4,"affected":0,"ratings":[]}`
+	sample(t, dir, in.Path, clean)
+	if r := review(t, dir, 0, Checked, in); !strings.Contains(r.Text(), "0 of 4 locked versions") {
+		t.Fatal("missing inventory size")
+	}
+	const affected = `{"pnpmAuditVersion":1,"packages":4,"affected":3,"ratings":["critical","unrated","moderate"]}`
+	sample(t, dir, in.Path, affected)
+	if r := review(t, dir, 0, Review, in); r.Checks[0].Severity != "critical" || !strings.Contains(r.Text(), "1 unrated") {
+		t.Fatal("highest severity or unrated count was lost")
+	}
+	sample(t, dir, in.Path, `{"pnpmAuditVersion":1,"packages":1,"affected":1,"ratings":["unrated"]}`)
+	if got := review(t, dir, 0, Review, in).Checks[0].Severity; got != "unknown" {
+		t.Fatal("a missing score became a clean result")
+	}
+	for _, bad := range []string{
+		strings.Replace(clean, `"packages":4`, `"packages":0`, 1),
+		strings.Replace(clean, `"ratings":[]`, `"ratings":null`, 1),
+		strings.Replace(clean, `"ratings":[]`, `"auditReportVersion":2`, 1),
+		strings.Replace(affected, `"critical"`, `"private-input"`, 1),
+		strings.Replace(affected, `"affected":3`, `"affected":2`, 1),
+		strings.Replace(affected, `"packages":4`, `"packages":1`, 1),
+		strings.Replace(affected, `"pnpmAuditVersion":1`, `"pnpmAuditVersion":2`, 1),
+		strings.Replace(affected, `"ratings"`, `"ratings":[],"ratings"`, 1),
+		strings.Replace(affected, `"packages"`, `"error":"private-input","packages"`, 1),
+	} {
+		sample(t, dir, in.Path, bad)
+		review(t, dir, 0, Incomplete, in)
+	}
+}
+
 // TestPartialAccess keeps unexpected success visible even if a different
 // identity had a server error. The review must describe both facts.
 func TestPartialAccess(t *testing.T) {

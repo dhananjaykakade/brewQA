@@ -132,6 +132,27 @@ To repeat the exercise, prepare a separate private folder for each build with th
 
 Leave the other categories missing until you have an approved dependency report and [isolated control observations](../docs/testing/security-review.md#read-the-control-evidence) from that build. The café fixture belongs to a separate exercise.
 
+## Dependency and control evidence
+
+On 23 December 2026 we repeated both reviews above with the same revisions and rebuilt bundles. The two previously missing inputs brought each review to **5 of 5 categories**. Read the warnings and release decision separately. Detailed results, package names, data and project-specific test setup stay outside this repository.
+
+1. We compared each root `pnpm-lock.yaml` with a complete local [OSV-Scanner report](../docs/testing/security-review.md#check-a-pnpm-lockfile-offline) using the 23 December npm database. We matched every locked package name and version before reducing the report to ratings. A workspace comparison includes development tools and can cover more than one service. It leaves independent lockfiles and other ecosystems outside its scope.
+2. We made two successful reads of different invented records in a disposable PostgreSQL 17 database. The [observation helper](query-evidence.mjs) counted distinct templates and values passed separately. We checked the returned record for each call, discarded the inputs and removed the temporary database.
+3. We compared three identities and exercised the selected local counter up to its documented allowance, one call beyond it and once more after advancing a test clock. Each control covers the selected operation only.
+
+| Test context | Database observation                                                      | Access comparison                                                                    | Request allowance                                                       |
+| ------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Get Invoice  | Document reads under a restricted role and local row policies             | Owner, another account and signed-out visitor using test sessions                    | Preview handler with an inert renderer and a per-process counter        |
+| Evolve AI    | Student reads through a client generated from the project's Prisma schema | Administrator, member and signed-out visitor at an administrator middleware boundary | Mounted middleware using an in-memory replacement for its counter store |
+
+For a new review, start from the same approved files as the first exercise. Add the matching `audit-summary.json` and a numeric `controls.json` from your own isolated tests. Choose the access policy and expected limit from the application's requirements. For example, the following command assumes a private document check and a limit of twelve. Use `--access admin` only for an administrator-only comparison.
+
+```sh
+./engine/bin/brewqa security --root /path/to/one-form --source component.tsx --bundle fixture.js --manifest package.json --audit audit-summary.json --controls controls.json --access owner --limit 12
+```
+
+Replace `security` with `readiness` to review release blockers and open checks. These tests do not exercise a hosted identity provider, the deployed database, shared counters across servers or an entire application. The [self-contained example](../docs/testing/security-review.md#try-a-complete-review-with-a-blocker) uses invented data and runs without either checkout.
+
 ## Scope and limits
 
 - The landing-page check reads `.next/server/app/index.html` and selects the expected heading and checkbox structure. It does not load the rest of Next.js. The editor uses the supplied bundle. The digest identifies the selected bytes. Verify build provenance separately.
