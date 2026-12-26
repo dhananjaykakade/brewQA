@@ -49,6 +49,8 @@ Check [validation and business rules](docs/testing/business-rules.md) with a gro
 
 [Capture a receipt and reproduce a visual regression](docs/testing/visual-checks.md) with an approved local browser. Compare a pinned reference, inspect changed pixels and check for six common image, layout and labeling problems. Images stay in the run directory. Ask your existing assistant to draft page checks with `brewqa_draft`, or use `brewqa draft` for an offline starting point.
 
+Try the [keyboard and receipt examples](docs/testing/qa-adapters.md) to see which checks catch a changed color, a wrong order status or a button that Tab skips.
+
 ## Use an assistant
 
 [Generate a Codex plugin or settings for Claude Code, Cursor and Gemini CLI](plugins/README.md). Start with read-only discovery. Enable execution only for an operator-reviewed local plan. See [host compatibility](docs/integrations/host-compatibility.md) for tested versions, repeatable connection checks and the limits of Cursor desktop and Codex Cloud coverage.

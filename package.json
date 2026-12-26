@@ -12,6 +12,7 @@
     "prepare": "node scripts/prepare.mjs",
     "dev": "pnpm --filter @brewqa/web dev",
     "benchmark": "node benchmarks/run.mjs",
+    "benchmark:adapters": "node benchmarks/adapters.mjs",
     "test:projects": "node projects/run.mjs",
     "package:native": "go -C engine run ./cmd/pack",
     "format": "prettier --write .",

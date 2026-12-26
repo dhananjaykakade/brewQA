@@ -12,4 +12,6 @@ In the [rendered order](rendered-workflows.md), keep the HTTP status and drink s
 
 For [replay](record-replay.md), change a label without changing the test ID, path or status. Check that the old action is blocked at its exact step, then restore the control and retest. Reject stale approvals and tampered files before a visit. Verify that cancellation saves nothing and that neither recordings nor reports include sample answers.
 
+Use the [receipt comparison](qa-adapters.md) to choose which checks to combine. A page can return 200 with the wrong order status. A mouse click can succeed when a keyboard user cannot reach the same button.
+
 Follow [test levels](test-levels.md), [quality gates](quality-gates.md) and the [measurement protocol](../../benchmarks/README.md).
