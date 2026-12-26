@@ -44,6 +44,16 @@ CPU time adds work across threads and can exceed elapsed time. Short worker samp
 
 An unavailable installation yields `BROWSER_MISSING`. Unsupported resource counters or an unreadable process yield `RESOURCE_FAILED`. Both count as failed trials. A batch with no successful browser measurements contributes no version. If all batches fail, the browser version and suite percentiles are null.
 
+## Compare check coverage
+
+Run the [QA comparison](../docs/testing/qa-adapters.md) separately. Each invocation exercises 21 fixed cases, including intentional failures and changes that a particular check misses. Only run this command if you approve temporary screenshots of the sample receipt.
+
+```sh
+pnpm --silent benchmark:adapters --browser chrome --allow-screenshots
+```
+
+Repeat five times for the guide's comparison. Each timed call starts a new CLI process. These samples use different timing boundaries from the cold and warm groups above. The separate axe-core and keyboard exercises are described in the guide.
+
 ## Remaining coverage
 
-Measure npm launcher overhead separately once packaging exists. Compare equivalent assertions before selecting another adapter. Use the same trial counts and report failures with raw timings. Blueprint targets remain hypotheses.
+Measure npm launcher overhead separately. Compare equivalent assertions before selecting another adapter. Use the same trial counts and report failures with raw timings. Blueprint targets remain hypotheses.

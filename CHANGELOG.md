@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Compare QA checks](docs/testing/qa-adapters.md) on a sample receipt and saved dependency reports. The opt-in `benchmark:adapters` command shows the time each check took and the changes it missed.
+
 - [Check a fix](docs/testing/project-connection.md#retest-a-saved-check) against the original plan. Compare two linked summaries in the report viewer, see which earlier problems still need a retest and review the selected checks with `brewqa connect --run` and `--only`.
 
 - [Connect a project](docs/testing/project-connection.md) with `brewqa connect`. Review the actual folder, address and steps on this computer. Cancel or grant specific permissions for one local page or browser run.

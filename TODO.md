@@ -22,12 +22,14 @@ Priorities here describe delivery order. The blueprint’s feature priorities de
 | N1  | P3       | [Package binaries and npm launcher](packages/npm/README.md) | Local only, ownership open  | E6, A1, F5 | Verify package ownership, checksums, exact versions, offline launch, signal forwarding and unsupported-platform errors            |
 | N2  | P3       | [Add typed test assertions](packages/npm/TESTING.md)        | Private dev build verified  | E5, N1     | Install offline, repeat with npm ci, enforce plan approval, test HTTP errors, verify typed calls and targeted retests             |
 | W1  | P4       | [Build documentation and report viewer](apps/web/README.md) | Guides and viewer verified  | E5         | Test examples, packages and community links. Reject invalid reports locally, prevent uploads and record hosting limits            |
-| X1  | P1       | Evaluate accessibility and other QA adapters                | Planned                     | E6         | Compare representative accessibility, dependency and regression checks on approved fixtures, including coverage gaps and cost     |
+| X1  | P1       | [Evaluate QA adapters](docs/testing/qa-adapters.md)         | Compared on fixtures        | E6         | Compare representative accessibility, dependency and regression checks on approved fixtures, including coverage gaps and cost     |
 | X2  | P5       | Assess optional remote planning                             | Planned                     | A2, W1     | Document quota, access and privacy review before exposing any stateless public metadata interface                                 |
 
 ## Real projects and guided testing
 
 The [code reading guide](docs/code-guide.md) traces a greeting check, a changing invoice form and an expected failure through the source. The [source guide](docs/engineering/third-party-sources.md) identifies dependencies and local adaptations. See the [recorded checks and limits](projects/README.md#local-verification-record) for evidence from local projects.
+
+On 26 December 2026 the [QA comparison](docs/testing/qa-adapters.md) recorded 105 timed checks and 30 separate axe-core sessions. The built-in audit caught two of five accessibility changes and axe-core caught four. Both missed a button that Tab skipped. Text and pixel checks caught different changes, and inconsistent dependency counts stayed incomplete. Five local profiles across Get Invoice and Evolve AI confirmed 11 expected cases and caught all five deliberate problems.
 
 On 24 December 2026 the [retest guide](docs/testing/project-connection.md#retest-a-saved-check) and [viewer](apps/web/README.md#compare-a-retest) linked saved failures to new results under the original expectations. The greeting recovered at step 3 and the café order at step 7. Five [local project comparisons](projects/README.md#linked-retest-checks) covered Get Invoice and Evolve AI. The viewer kept untested problems visible and rejected unrelated or edited reports.
 
