@@ -45,6 +45,8 @@ type Request struct {
 	Version string
 	// RetestOf identifies a saved report when the user asks to repeat selected checks.
 	RetestOf string
+	// Recording identifies an approved sequence, for example milk before decaf.
+	Recording string
 	// Only lists the checks to repeat. Their prerequisites are added automatically.
 	Only []string
 	// An explicit CLI request for transient metadata on already approved audits.
@@ -86,6 +88,22 @@ func RunRoot(parent context.Context, root *os.Root, req Request, progress func(e
 	review, err := LoadRoot(root, req.File)
 	if err != nil {
 		return report, err
+	}
+	var replay []browser.Gesture
+	if req.Recording != "" || review.Plan.SchemaVersion == "1.8" {
+		preview, actions, err := expandRecording(root, &review, req.Recording)
+		if err != nil {
+			return report, err
+		}
+		// Keep replay limited to the reviewed actions. A new inventory of the
+		// surrounding form, for example, needs its own approved visit.
+		if req.Forms != nil || req.Suggest || req.Permissions != (Permissions{}) || req.Node != "" {
+			return report, errors.New("RECORDING_SCOPE_DENIED")
+		}
+		if req.Browser != preview.Browser {
+			return report, errors.New("RECORDING_BROWSER_MISMATCH")
+		}
+		replay = actions
 	}
 	if req.Target != review.Plan.Target || req.Approved != review.Hash {
 		return report, errors.New("APPROVAL_MISMATCH")
@@ -130,6 +148,7 @@ func RunRoot(parent context.Context, root *os.Root, req Request, progress func(e
 		}()
 	}
 	execution.writer = writer
+	execution.replay = replay
 	err = execution.execute(parent, req, tasks, order, &report, progress)
 	if execution.app.Close() != nil {
 		return evidence.Report{}, errors.New("CLEANUP_FAILED")
@@ -163,6 +182,7 @@ func (e execution) execute(parent context.Context, req Request, tasks map[string
 			row.Audit = task.Audit
 			row.Capture = task.Visual != nil
 			row.Rule = browser.NewRule(task.RuleCase, task.Steps)
+			row.Workflow = browser.NewWorkflow(task.ErrorTestID, task.Steps)
 		}
 		if e.suite {
 			row.Kind = task.Kind
@@ -234,12 +254,17 @@ func (e execution) browserCheck(ctx context.Context, target string, t Task, row 
 	observe.Suggest = observe.CollectForms && e.suggest
 	observe.Journey = e.journey
 	observe.Rule = row.Rule
+	observe.ErrorTestID = t.ErrorTestID
+	observe.Replay = e.replay
 	observe.AllowSubmit = e.allowSubmit
 	result, step := browser.Observe(ctx, row.Browser, target, t.Path, t.Assets, t.Steps, &observe)
 	if observe.Forms != nil {
 		e.forms[t.ID] = *observe.Forms
 	}
 	row.FailedStep = step
+	if row.Workflow != nil {
+		row.Workflow.Matched = observe.Matched
+	}
 	// A deadline can interrupt the very last comparison. Never count a partial
 	// reading as evidence that the app rejected the answer.
 	if row.Rule != nil && step != 0 && result.Outcome != "FAIL" {

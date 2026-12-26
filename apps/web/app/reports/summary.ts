@@ -107,6 +107,13 @@ const taskFields = z.strictObject({
   issues: z.array(issue).min(1).max(6).optional(),
   visual: visual.optional(),
   rule: rule.optional(),
+  // A list such as [1, 3, 5] identifies checks without exposing the text or selectors.
+  workflow: z
+    .strictObject({
+      checkpoints: z.array(step).min(1).max(12),
+      matched: z.int().min(0).max(12),
+    })
+    .optional(),
   outcome: z.enum(['PASS', 'FAIL', 'BLOCKED', 'ERROR']),
   code: z
     .string()
@@ -162,8 +169,55 @@ function consistentRule(row: z.infer<typeof taskFields>) {
   return row.failedStep === row.steps && row.outcome === 'FAIL' && row.code === code;
 }
 
+/**
+ * Match the saved progress to the failed step. For example, an error at step 3
+ * cannot count the text at step 3 or any later result as a success.
+ */
+function consistentWorkflow(row: z.infer<typeof taskFields>) {
+  const screenFailure = row.code === 'SCREEN_ERROR' || row.code === 'SCREEN_UNSETTLED';
+  const changed = row.code === 'REPLAY_TARGET_CHANGED';
+  if (!row.workflow) return !screenFailure && !changed;
+  if (row.kind !== 'browser' || !row.audit || row.capture || row.rule || !row.steps) return false;
+  const { checkpoints, matched } = row.workflow;
+  if (
+    checkpoints[0] !== 1 ||
+    checkpoints.at(-1) !== row.steps ||
+    checkpoints.some((n, i) => n <= (checkpoints[i - 1] ?? 0)) ||
+    (matched > 0 && !row.actualStatus) ||
+    matched > checkpoints.length
+  )
+    return false;
+  // A changed button stops replay after the opening check, before the closing check.
+  if (changed)
+    return (
+      row.required &&
+      row.outcome === 'BLOCKED' &&
+      row.actualStatus === 200 &&
+      checkpoints.length === 2 &&
+      matched === 1 &&
+      !!row.failedStep &&
+      row.failedStep > 1 &&
+      row.failedStep < row.steps &&
+      !row.issues
+    );
+  if (row.outcome === 'PASS' || row.code === 'DOM_ISSUES')
+    return row.actualStatus === 200 && matched === checkpoints.length && !row.failedStep;
+  const failed = row.failedStep;
+  if (screenFailure || row.code === 'TEXT_MISMATCH') {
+    if (
+      row.outcome !== 'FAIL' ||
+      row.actualStatus !== 200 ||
+      !failed ||
+      (row.code !== 'SCREEN_ERROR' && !checkpoints.includes(failed))
+    )
+      return false;
+  }
+  return !failed || matched === checkpoints.filter((n) => n < failed).length;
+}
+
 /** Check the relationship between result fields before displaying a verdict. */
 const task = taskFields.refine(consistentRule).refine((row) => {
+  if (!consistentWorkflow(row)) return false;
   if ((row.audit || row.capture || row.visual || row.issues) && row.kind !== 'browser')
     return false;
   if (
@@ -261,6 +315,13 @@ const report = z
     if (
       data.results.some((row) => row.rule) &&
       (data.totalTasks > 4 || data.results.some((row) => !row.rule))
+    )
+      return false;
+    if (data.totalTasks !== 1 && data.results.some((row) => row.code === 'REPLAY_TARGET_CHANGED'))
+      return false;
+    if (
+      data.results.some((row) => row.workflow) &&
+      (data.totalTasks > 4 || data.results.some((row) => !row.workflow))
     )
       return false;
     if (

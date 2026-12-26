@@ -69,6 +69,36 @@ var errMissing = errors.New("BROWSER_MISSING")
 // local browser policy before trying again.
 var errDebugDenied = errors.New("BROWSER_DEBUG_DENIED")
 
+// exitWait bounds how long a browser may take to exit after its pipe closes.
+const exitWait = 2 * time.Second
+
+// errProfileCleanup names a failed cleanup without disclosing a local path.
+var errProfileCleanup = errors.New("BROWSER_PROFILE_CLEANUP")
+
+// removeProfile retries only the disposable folder created for this visit.
+// Windows helpers may hold a file after Chrome exits. If Chrome used half a
+// second of its two seconds, cleanup can use the remaining second and a half
+// in addition to its own second. No page action is repeated.
+func removeProfile(profile string, closing time.Time) error {
+	deadline := time.Now().Add(time.Second)
+	if runtime.GOOS == "windows" && !closing.IsZero() {
+		if shared := closing.Add(exitWait + time.Second); shared.After(deadline) {
+			deadline = shared
+		}
+	}
+	for {
+		err := os.RemoveAll(profile)
+		if err == nil {
+			return nil
+		}
+		left := time.Until(deadline)
+		if left <= 0 {
+			return errors.Join(errProfileCleanup, err)
+		}
+		time.Sleep(min(25*time.Millisecond, left))
+	}
+}
+
 // startupCheck watches for a browser that opened but refused test control. A normal warning
 // should not cancel a run.
 // Chrome can reject the debugging pipe and keep running. Recognize only
@@ -122,21 +152,8 @@ func withBrowser(ctx context.Context, name string, use func(*client) error) (err
 	if err != nil {
 		return err
 	}
-	defer func() {
-		// Chrome's helper processes can briefly retain file handles on Windows.
-		deadline := time.Now().Add(time.Second)
-		for {
-			cleanup := os.RemoveAll(profile)
-			if cleanup == nil {
-				return
-			}
-			if time.Now().After(deadline) {
-				err = errors.Join(err, cleanup)
-				return
-			}
-			time.Sleep(25 * time.Millisecond)
-		}
-	}()
+	var closing time.Time
+	defer func() { err = errors.Join(err, removeProfile(profile, closing)) }()
 	dataDir := filepath.Join(profile, "data")
 	if err := os.Mkdir(dataDir, 0700); err != nil {
 		return err
@@ -198,6 +215,7 @@ func withBrowser(ctx context.Context, name string, use func(*client) error) (err
 		return errors.Join(startErr, closed, send.Close())
 	}
 	defer func() {
+		closing = time.Now()
 		closeErr := send.Close()
 		// Limit shutdown even if Chromium stops processing its pipe.
 		done := make(chan error, 1)
@@ -205,7 +223,7 @@ func withBrowser(ctx context.Context, name string, use func(*client) error) (err
 		select {
 		case waitErr := <-done:
 			err = errors.Join(err, closeErr, waitErr)
-		case <-time.After(2 * time.Second):
+		case <-time.After(exitWait):
 			killErr := cmd.Process.Kill()
 			err = errors.Join(err, closeErr, killErr, <-done)
 		}

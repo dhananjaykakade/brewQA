@@ -7,7 +7,7 @@
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build --webpack",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test test/links.test.mjs test/summary.test.mjs test/status.test.mjs"
+    "test": "node --experimental-strip-types --test test/dashboard.test.mjs test/links.test.mjs test/summary.test.mjs test/status.test.mjs"
   },
   "dependencies": {
     "@brewqa/contracts": "workspace:*",

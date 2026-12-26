@@ -5,14 +5,48 @@
  * @see https://nodejs.org/api/test.html
  */
 
+import { checkOrder, main, previewServer, verifyResults } from './run.mjs';
 import { formMarkup, planFor, prepare } from './snapshots.mjs';
-import { main, previewServer, verifyResults } from './run.mjs';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { pnpmAudit } from './pnpm-audit.mjs';
 import { request } from 'node:http';
+import { spawnSync } from 'node:child_process';
+import { summarizeQueries } from './query-evidence.mjs';
 import test from 'node:test';
 import { tmpdir } from 'node:os';
+
+/** Two different IDs can share one database statement. Only the counts should survive. */
+test('counts observed bindings without retaining test values or SQL', () => {
+  const samples = ['cedar', 'maple'].map((input) => ({
+    input,
+    text: 'select $2::text',
+    params: ['fixture', input],
+  }));
+  assert.deepEqual(summarizeQueries(samples), {
+    samples: 2,
+    distinctInputs: 2,
+    boundSamples: 2,
+    distinctTemplates: 1,
+    literalOccurrences: 0,
+  });
+  samples[0].text = 'select $20, cedar';
+  const partial = summarizeQueries(samples);
+  assert.equal(partial.boundSamples, 1);
+  assert.equal(partial.literalOccurrences, 1);
+  assert.equal(partial.distinctTemplates, 2);
+  assert.equal(summarizeQueries([samples[1], samples[1]]).distinctInputs, 1);
+  for (const bad of [
+    [],
+    [samples[1]],
+    [null, null],
+    [samples[1], { ...samples[0], params: null }],
+  ]) {
+    assert.throws(() => summarizeQueries(bad), /observation/);
+  }
+});
 
 /**
  * Make a separate folder for one test and arrange its removal even if an assertion fails. Two
@@ -23,6 +57,136 @@ function workspace(t) {
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
   return root;
 }
+
+/** Invent one matching package and one or more advisory groups, without running any software. */
+function dependency(version, scores = []) {
+  const row = { package: { name: '@example/private-input', version, ecosystem: 'npm' } };
+  if (scores.length) {
+    row.vulnerabilities = scores.map((_, i) => ({ id: 'sample-' + i }));
+    row.groups = scores.map((score, i) => ({ ids: ['sample-' + i], max_severity: score }));
+  }
+  return row;
+}
+
+/** Make a version 9 lockfile and one OSV result. For example, two versions of the same name are distinct. */
+function auditFiles(root, rows) {
+  const packages = Object.fromEntries(
+    rows.map((row) => [row.package.name + '@' + row.package.version, {}]),
+  );
+  writeFileSync(join(root, 'pnpm-lock.yaml'), JSON.stringify({ lockfileVersion: '9.0', packages }));
+  const report = {
+    results: [
+      { source: { type: 'lockfile', path: 'private-input/pnpm-lock.yaml' }, packages: rows },
+    ],
+  };
+  writeFileSync(join(root, 'osv.json'), JSON.stringify(report));
+  return report;
+}
+
+/** The highest rating wins for each version, even with multiple advisory identifiers. */
+test('matches the full pnpm inventory and emits ratings without names', (t) => {
+  const root = workspace(t);
+  auditFiles(root, [dependency('1.0.0')]);
+  assert.deepEqual(pnpmAudit(root), { pnpmAuditVersion: 1, packages: 1, affected: 0, ratings: [] });
+  auditFiles(root, [
+    dependency('1.0.0', ['2.5', '9.0']),
+    dependency('1.1.0', ['7.0']),
+    dependency('1.2.0', ['4.0']),
+    dependency('1.3.0', ['3.9']),
+    dependency('1.4.0', ['']),
+    dependency('1.5.0', ['0.0']),
+    dependency('2.0.0'),
+  ]);
+  assert.deepEqual(pnpmAudit(root), {
+    pnpmAuditVersion: 1,
+    packages: 7,
+    affected: 6,
+    ratings: ['critical', 'high', 'info', 'low', 'moderate', 'unrated'],
+  });
+});
+
+/** A filtered report, a changed version or an unaccounted warning must never look clean. */
+test('rejects partial, conflicting and malformed advisory evidence', (t) => {
+  const root = workspace(t);
+  for (const mutate of [
+    (r) => r.results.push(r.results[0]),
+    (r) => {
+      r.error = 'private-input';
+    },
+    (r) => {
+      r.results[0].source.type = 'other';
+    },
+    (r) => {
+      r.results[0].packages[0].package.ecosystem = 'other';
+    },
+    (r) => {
+      r.results[0].packages[1].package.version = '1.0.0';
+    },
+    (r) => {
+      r.results[0].packages[0].package.version = '5.0.0';
+    },
+    (r) => r.results[0].packages.pop(),
+    (r) => {
+      delete r.results[0].packages[0].groups;
+    },
+    (r) => {
+      r.results[0].packages[0].groups[0].ids = ['other'];
+    },
+    (r) => {
+      r.results[0].packages[0].groups[0].max_severity = '10.1';
+    },
+    (r) => {
+      r.results[0].packages[0].groups[0].max_severity = null;
+    },
+    (r) => {
+      r.results[0].packages[0].vulnerabilities.push({ id: 'missing' });
+    },
+  ]) {
+    const report = auditFiles(root, [dependency('1.0.0', ['5.1']), dependency('1.1.0')]);
+    mutate(report);
+    writeFileSync(join(root, 'osv.json'), JSON.stringify(report));
+    assert.throws(() => pnpmAudit(root));
+  }
+  const report = auditFiles(root, [dependency('1.0.0')]);
+  writeFileSync(
+    join(root, 'osv.json'),
+    JSON.stringify(report).replace('"results":', '"results":[],"results":'),
+  );
+  assert.throws(() => pnpmAudit(root));
+  writeFileSync(join(root, 'pnpm-lock.yaml'), 'lockfileVersion: "8.0"');
+  assert.throws(() => pnpmAudit(root), /INVALID_LOCKFILE/);
+});
+
+/** A malformed file can contain private text, so the command must print only safe messages. */
+test('pnpm summary command keeps errors private and never follows extra file arguments', (t) => {
+  const root = workspace(t);
+  const tool = new URL('pnpm-audit.mjs', import.meta.url);
+  const run = (...args) =>
+    spawnSync(process.execPath, [fileURLToPath(tool), ...args], {
+      encoding: 'utf8',
+      timeout: 15000,
+    });
+  auditFiles(root, [dependency('1.0.0', ['8.3'])]);
+  const pass = run('--root', root);
+  assert.equal(pass.status, 0);
+  assert.deepEqual(JSON.parse(pass.stdout), {
+    pnpmAuditVersion: 1,
+    packages: 1,
+    affected: 1,
+    ratings: ['high'],
+  });
+  writeFileSync(join(root, 'osv.json'), '{"private-input":');
+  for (const args of [
+    ['--root', root],
+    ['--root', root, 'private-input'],
+    ['--root', 'relative'],
+  ]) {
+    const invalid = run(...args);
+    assert.equal(invalid.status, 2);
+    assert.equal(invalid.stdout, '');
+    assert.doesNotMatch(invalid.stderr, /private-input|brewqa-snapshot/);
+  }
+});
 
 /**
  * Describe a one-field Next.js example expected to contain one required control. Individual
@@ -116,6 +280,36 @@ test('landing and editor profiles pin independent assertions and fail on changed
   );
   writeFileSync(source, 'changed()');
   assert.notEqual(prepare(options).digest, editor.digest);
+});
+
+/**
+ * Verify the real editor workflow's approved sequence without loading the app.
+ * A wrong discount should stop the visit before the final confirmation.
+ */
+test('the invoice workflow checks the starting total, the new amount and an immediate error', (t) => {
+  const root = workspace(t);
+  writeFileSync(join(root, 'invoice-editor.js'), 'throw new Error("preview must not run this")');
+  const settings = { root, bundle: root, profile: 'invoice-workflow', browser: 'chrome' };
+  const { suite, digest } = prepare(settings);
+  const plan = planFor(suite, 'http://127.0.0.1:4173');
+  assert.equal(plan.schemaVersion, '1.7');
+  assert.ok(
+    plan.tasks.every(
+      (task) =>
+        task.audit &&
+        task.errorTestId === 'discount-error' &&
+        !task.ruleCase &&
+        !task.steps.some((step) => step.action === 'submit'),
+    ),
+  );
+  assert.deepEqual(
+    plan.tasks[0].steps.filter((s) => s.action === 'expectText').map((s) => s.value),
+    ['Add line item', 'USD 40.00', 'USD 36.00'],
+  );
+  assert.equal(plan.tasks[1].steps[8].value, '100.01');
+  assert.equal(suite.negative.failedStep, 9);
+  assert.deepEqual(suite.negative.workflow, { checkpoints: [1, 8, 10], matched: 2 });
+  assert.notEqual(digest, prepare({ ...settings, profile: 'discount' }).digest);
 });
 
 /**
@@ -361,6 +555,16 @@ test('exam snapshot uses one local module and binds changes to its approval', (t
   writeFileSync(index, html + '<script src="https://example.invalid/external.js"></script>');
   writeFileSync(js, 'throw new Error("must not run in Node")');
   const { suite, digest } = prepare(settings);
+  const workflow = prepare({ ...settings, profile: 'exam-workflow' });
+  assert.notEqual(workflow.digest, digest);
+  assert.doesNotMatch(workflow.suite.page, /external|example\.invalid/);
+  const visit = planFor(workflow.suite, 'http://127.0.0.1:4173');
+  assert.deepEqual(
+    visit.tasks.map((task) => task.path),
+    ['/submitted', '/error'],
+  );
+  assert.ok(visit.tasks.every((task) => task.errorTestId === 'alert' && task.steps.length === 1));
+  assert.deepEqual(visit.tasks[0].steps, visit.tasks[1].steps);
   assert.doesNotMatch(suite.page, /external|example\.invalid/);
   const plan = planFor(suite, 'http://127.0.0.1:4173');
   assert.deepEqual(
@@ -471,6 +675,138 @@ test('a failed case counts only for the expected failure reason', () => {
     change(next);
     assert.throws(() => verifyResults(suite, next));
   }
+});
+
+/** A 200 response with a missing heading is distinct from the app's actual error panel. */
+test('the exam workflow requires the right screen result on both routes', (t) => {
+  const root = workspace(t);
+  mkdirSync(join(root, 'dist', 'assets'), { recursive: true });
+  writeFileSync(
+    join(root, 'dist', 'index.html'),
+    '<div id="root"></div><script type="module" src="/assets/test.js"></script>',
+  );
+  writeFileSync(join(root, 'dist', 'assets', 'test.js'), '/* stub */');
+  const { suite } = prepare({ root, browser: 'chrome', profile: 'exam-workflow' });
+  const result = {
+    report: {
+      verdict: 'NOT READY',
+      results: [
+        {
+          id: 'confirmation',
+          actualStatus: 200,
+          outcome: 'PASS',
+          workflow: { checkpoints: [1], matched: 1 },
+        },
+        {
+          id: 'control',
+          actualStatus: 200,
+          outcome: 'FAIL',
+          code: 'SCREEN_ERROR',
+          failedStep: 1,
+          workflow: { checkpoints: [1], matched: 0 },
+        },
+      ],
+    },
+    forms: { confirmation: { fields: [], omitted: 0 } },
+  };
+  assert.equal(verifyResults(suite, result).control, 'SCREEN_ERROR');
+  for (const change of [
+    (rows) => (rows[0].workflow.matched = 0),
+    (rows) => (rows[1].workflow.matched = 1),
+    (rows) => (rows[1].code = 'ELEMENT_MISSING'),
+    (rows) => (rows[1].failedStep = 2),
+    (rows) => (rows[1].actualStatus = 404),
+  ]) {
+    const copy = structuredClone(result);
+    change(copy.report.results);
+    assert.throws(() => verifyResults(suite, copy));
+  }
+});
+
+/**
+ * A profile must receive a second grant for the exact replay. The changed
+ * label belongs to the negative visit only, on the same local page.
+ */
+test('recording profiles pin the real component, action order and replay permission', async (t) => {
+  const root = workspace(t);
+  for (const [profile, file, count, step] of [
+    ['invoice-replay', 'invoice-editor.js', 7, 7],
+    ['student-replay', 'evolve-student.js', 2, 3],
+  ]) {
+    writeFileSync(join(root, file), '/* local component */');
+    const settings = { profile, root, bundle: root, browser: 'chrome' };
+    const { suite, digest } = prepare(settings);
+    const plan = planFor(suite, 'http://127.0.0.1:4173');
+    assert.equal(plan.schemaVersion, '1.8');
+    assert.equal(plan.tasks.length, 1);
+    assert.equal(plan.tasks[0].steps.length, 2);
+    assert.equal(plan.tasks[0].choices.length, count);
+    assert.equal(suite.negative.failedStep, step);
+    assert.deepEqual(
+      suite.order.toSorted((a, b) => a - b),
+      Array.from({ length: count }, (_, i) => i + 1),
+    );
+    assert.ok(suite.choices.every((c) => c.action === 'fill' && c.testId !== 'password'));
+    assert.doesNotMatch(suite.page, /Different destination/);
+    assert.match(suite.negative.page, /Different destination/);
+    const args = [
+      '--profile',
+      profile,
+      '--root',
+      root,
+      '--bundle',
+      root,
+      '--browser',
+      'chrome',
+      '--approve',
+      digest,
+    ];
+    await assert.rejects(main(args), /REPLAY_APPROVAL_REQUIRED/);
+    await assert.rejects(main([...args, '--allow-replay', '--allow-submit']), /UNUSED_OPTIONS/);
+    writeFileSync(join(root, file), '/* changed */');
+    await assert.rejects(main([...args, '--allow-replay']), /APPROVAL_MISMATCH/);
+  }
+});
+
+/** Reject a student review that swaps the fields or accidentally includes an answer. */
+test('the profile refuses a different or unredacted replay before it can run', () => {
+  const suite = {
+    route: '/',
+    choices: [
+      { action: 'fill', label: 'Name' },
+      { action: 'fill', label: 'Email' },
+    ],
+    order: [2, 1],
+  };
+  const review = { sha256: 'a'.repeat(64), plan: { target: 'http://127.0.0.1:4173' } };
+  const replay = {
+    id: 'b'.repeat(32),
+    sha256: 'b'.repeat(64),
+    planSHA256: review.sha256,
+    browser: 'chrome',
+    path: '/',
+    target: review.plan.target,
+    actions: [
+      { choice: 2, action: 'fill', label: 'Email' },
+      { choice: 1, action: 'fill', label: 'Name' },
+    ],
+  };
+  checkOrder(suite, review, replay, 'chrome');
+  for (const change of [
+    { actions: replay.actions.toReversed() },
+    { pageText: 'private-input' },
+    { actions: replay.actions.map((a) => ({ ...a, value: 'private-input' })) },
+    { browser: 'edge' },
+    { path: '/other' },
+    { target: 'http://127.0.0.1:4174' },
+    { id: 'c'.repeat(32) },
+    { planSHA256: 'b'.repeat(64) },
+    { sha256: review.sha256, id: 'a'.repeat(32) },
+  ])
+    assert.throws(
+      () => checkOrder(suite, review, { ...replay, ...change }, 'chrome'),
+      /RECORDING_CHANGED/,
+    );
 });
 
 /** A passing result for the wrong reason must never satisfy a project regression check. */

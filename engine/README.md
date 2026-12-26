@@ -11,7 +11,17 @@ go build -trimpath -o ./bin/brewqa ./cmd/brewqa
 ./bin/brewqa discover --root ../apps/web --json
 ```
 
-On Windows use [the PowerShell instructions](../INSTRUCTIONS.md). Omit `--json` for readable text. The JSON envelope has `version`, `command` and one of `capabilities`, `project`, `result`, `review`, `report` or `error`. These development records may change.
+On Windows use [the PowerShell instructions](../INSTRUCTIONS.md). Omit `--json` for readable text. The JSON envelope has `version`, `command` and one of `capabilities`, `project`, `security`, `readiness`, `result`, `review`, `report` or `error`. These development records may change.
+
+## Review project access in a browser
+
+With the local BrewQA preview running on port 3000, use this command from the engine folder.
+
+```sh
+./bin/brewqa connect --root .. --plan packages/contracts/examples/espresso-dependencies.v1.json --target http://127.0.0.1:3000
+```
+
+Open the private link printed in the terminal. It expires in five minutes. Check the test folder, address and instructions, then cancel or grant access once. The [walkthrough](../docs/testing/project-connection.md) explains browser selection, saving and cancellation. This interactive command does not accept `--json`, `--approve` or permission flags. Use the existing commands for automated runs.
 
 ## Inspect a project
 
@@ -23,6 +33,26 @@ On Windows use [the PowerShell instructions](../INSTRUCTIONS.md). Omit `--json` 
 Workspace discovery accepts package.json workspaces arrays or packages lists, plus a simple pnpm-workspace.yaml packages block. Use literal directories or a final single-level wildcard like `apps/*`. Exclusions, recursive globs and unsupported lists stop package expansion with a coverage gap. Inspect up to 32 direct packages. Source inspection reads JS and TS files at package level and under src, app, api, routes, pages or server. It has a 256 KiB per-file limit, a 4 MiB budget per package and 512 source candidates per package. Nothing is fetched.
 
 Discovery uses Go's rooted file access. The manifest must be a regular file up to 1 MiB. Traversal has a budget of 5,000 entries, 32 nested directories and a cooperative ten-second deadline. An exceeded limit ends inspection with an error. No dependencies are installed.
+
+## Review local security evidence
+
+Both `security` and `readiness` show [how much evidence was evaluated](../docs/testing/security-review.md#how-much-did-we-check). For example, the source and controls below cover two categories. The other three stay visible even when these checks succeed.
+
+```sh
+./bin/brewqa security --root ../fixtures/security --source observe.mjs --controls controls.json --limit 2
+```
+
+The [security walkthrough](../docs/testing/security-review.md) explains the expected results and how to review named source files, browser assets and dependency reports. The CLI reads existing files offline. `CHECKED` (0) applies only to the selected evidence. `REVIEW` (3) calls for investigation. `INCOMPLETE` (2) preserves warnings and points out missing evidence. No plan approval, browser, registry or running app is involved.
+
+Use `--audit` with npm audit v2 or a [redacted pnpm summary](../docs/testing/security-review.md#check-a-pnpm-lockfile-offline). Controls default to an owner-only read. For example, `./bin/brewqa security --root ../fixtures/security --controls admin-controls.json --access admin --limit 2` compares the three test identities for an administrator-only operation.
+
+## Review release evidence
+
+```sh
+./bin/brewqa readiness --root ../fixtures/security --controls controls.json --limit 2 --audit audit.json
+```
+
+This [release review](../docs/testing/production-readiness.md) deliberately exits 1 for a sample high-severity advisory. Omit the audit for an incomplete review (2). Add up to eight `--plan FILE --run ID` pairs and security file flags to review your own evidence. Fully covered local checks still require a release decision (3). No tests are executed.
 
 ## Check one HTTP status
 
@@ -75,7 +105,7 @@ A required failure takes precedence over incomplete evidence, then optional gaps
 
 An Americano 1.1 plan describes a single-page interaction on a local test app. You need an installed system copy of Chrome, Chromium or Edge. Browser startup requires both `--profile americano` and `--browser chrome`, `--browser chromium` or `--browser edge`. The program checks fixed installation locations. A browser detected on PATH by `doctor` may still be unavailable for execution. It never attaches to an existing browser or installs a driver.
 
-Try a known failure first. From the repository root run `node fixtures/browser/serve.mjs buggy`. It serves only the greeting page and its script on 127.0.0.1 port 4173. In a second terminal inside `engine`, build the CLI as above and preview the [browser plan](../packages/contracts/examples/americano-browser.v1.1.json).
+Try a known failure first. From the repository root run `node fixtures/browser/serve.mjs buggy`. It serves the local practice pages and greeting script on 127.0.0.1 port 4173. In a second terminal inside `engine`, build the CLI as above and preview the [browser plan](../packages/contracts/examples/americano-browser.v1.1.json).
 
 ```sh
 ./bin/brewqa plan --root .. --plan packages/contracts/examples/americano-browser.v1.1.json
@@ -116,6 +146,16 @@ Start the same fixture with `node fixtures/browser/serve.mjs clean` at the repos
 
 The browser opens the menu, follows the approved link to options, chooses decaf, checks the selected value, clicks the milk checkbox and verifies the state and resulting text. The [1.2 contract](../docs/architecture/data-contracts.md#americano-12) keeps redirects, unrelated requests, form submission and login outside this scope. Use [MCP](../docs/integrations/mcp.md) to expose these checks to an assistant.
 
+## Check a rendered workflow
+
+Follow the [coffee order walkthrough](../docs/testing/rendered-workflows.md) with the [1.7 plan](../packages/contracts/examples/americano-workflow.v1.7.json). Start and end each audited task with `expectText`. Choose an `errorTestId` that should stay hidden or absent. The preview lists the expected steps and marker. The buggy shop returns 200 yet fails at step 7 with `SCREEN_ERROR`. The same order at the fixed shop confirms all four visible results.
+
+## Record and replay a visit
+
+Try the [step-by-step recording guide](../docs/testing/record-replay.md) with the [1.8 menu](../packages/contracts/examples/americano-recording.v1.8.json). Preview with `plan`. Approve that menu for `record --save` and enter `2`, `1` and `0` on separate lines. Review the saved order with `plan --recording ID`. To run `replay`, use that ID, the original browser and the full replay fingerprint. Saving the replay also enables a linked `retest` with `--recording ID`.
+
+Interactive recording has three minutes. Automated replay uses the task timeout. In `--json` mode the recorder reads the same single numbers from standard input without prompts. Only a finished visit returns `recordingId`. The offline review returns `replay.actions` and `replay.sha256`. The [local regression profiles](../projects/README.md#recording-checks) demonstrate how to check the exact approved order before running it.
+
 ## Test a local application
 
 Follow the [eight-step menu example](../docs/testing/app-checks.md) to verify a build, start the app, test login and a protected API, then sign out. Version 1.3 uses `--profile americano`. Add `--browser` only for plans with browser tasks. Approve the exact actions with `--allow-build`, `--allow-start`, `--allow-auth` and `--allow-write` as applicable. The first two also require `--node` with the absolute path of a trusted Node executable. Use the [application plan](../packages/contracts/examples/americano-app.v1.3.json) as a reference.
@@ -133,6 +173,14 @@ For [business rules](../docs/testing/business-rules.md), a 1.6 form visit labels
 Use `brewqa draft --root DIR --target ORIGIN` to print a proposed plan for discovered static pages. Select a workspace member with `--package`, narrow the scope with repeated `--path` and propose checks with `--audit` and `--capture`. Review the output and save the plan separately. Drafting sends no requests and grants no permission.
 
 ## Save a run and retest a fix
+
+For a running local page or browser example, use a [private retest review](../docs/testing/project-connection.md#retest-a-saved-check). From `engine`, replace `RUN_ID` with a saved two-page run ID. The review includes `home` because the selected `missing-page` check needs it. Choose **Save a local report** to compare results.
+
+```sh
+./bin/brewqa connect --root .. --plan packages/contracts/examples/espresso-dependencies.v1.json --target http://127.0.0.1:3000 --run RUN_ID --only missing-page
+```
+
+Supply `--run` once and at least one `--only`. Keep the original browser for a browser plan. The private page lists the checks in execution order. The runner rechecks the earlier summary, selected IDs and original expectations after approval. A changed plan needs a new full run.
 
 Both `test` and `retest` print results without saving by default. Add `--save` to authorize local evidence under the supplied root. Use the same reviewed example and authorized server as above.
 

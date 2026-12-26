@@ -12,9 +12,11 @@ import {
   formPlanSchema,
   journeyPlanSchema,
   planSchema,
+  recordingPlanSchema,
   rulePlanSchema,
   suitePlanSchema,
   visualPlanSchema,
+  workflowPlanSchema,
 } from '../dist/plan.js';
 import Ajv from 'ajv';
 import assert from 'node:assert/strict';
@@ -305,5 +307,88 @@ test('1.6 requires a known case on every form task and preserves 1.5', () => {
     Object.assign(invalid.tasks[1], change);
     assert.equal(validate(invalid), false);
     assert.equal(rulePlanSchema.safeParse(invalid).success, false);
+  }
+});
+
+/** Both readers must reject an executable step in place of a menu option. */
+test('1.8 accepts one recording menu with two fixed checks and bounded local choices', () => {
+  const plan = JSON.parse(readFileSync('examples/americano-recording.v1.8.json', 'utf8'));
+  const validate = new Ajv({ strict: true }).compile(
+    z.toJSONSchema(recordingPlanSchema, { target: 'draft-7' }),
+  );
+  const [menu] = plan.tasks;
+  /** Compare both schema readers when, for example, a click is changed to submit. */
+  function accepts(tasks, expected) {
+    const value = { ...plan, tasks };
+    assert.equal(validate(value), expected);
+    assert.equal(recordingPlanSchema.safeParse(value).success, expected);
+  }
+  accepts([menu], true);
+  accepts(
+    [
+      {
+        ...menu,
+        choices: [
+          { action: 'toggle', testId: 'details', label: 'Open details' },
+          { action: 'fill', testId: 'example', value: 'Coffee', label: 'Name the sample' },
+        ],
+      },
+    ],
+    true,
+  );
+  assert.equal(workflowPlanSchema.safeParse({ ...plan, schemaVersion: '1.7' }).success, false);
+  accepts([], false);
+  accepts([menu, menu], false);
+  for (const change of [
+    { choices: undefined },
+    { choices: [] },
+    { choices: Array(11).fill(menu.choices[0]) },
+    { required: false },
+    { dependsOn: ['earlier'] },
+    { audit: false },
+    { steps: [menu.steps[0]] },
+    { steps: [menu.steps[0], menu.choices[1]] },
+    { errorTestId: undefined },
+    { choices: [{ ...menu.choices[0], action: 'submit' }] },
+    { choices: [{ ...menu.choices[1], action: 'follow', value: '/new' }] },
+    { choices: [{ ...menu.choices[1], label: '<script>' }] },
+    { choices: [{ ...menu.choices[1], value: 'private' }] },
+    { choices: [{ ...menu.choices[1], selector: '.danger' }] },
+  ])
+    accepts([{ ...menu, ...change }], false);
+});
+
+/** A reviewed error marker belongs to a 1.7 audited task, never a 1.5 or 1.6 visit. */
+test('1.7 accepts a workflow and rejects missing or unsafe error markers in both schemas', () => {
+  const plan = JSON.parse(readFileSync('examples/americano-workflow.v1.7.json', 'utf8'));
+  const validate = new Ajv({ strict: true }).compile(
+    z.toJSONSchema(workflowPlanSchema, { target: 'draft-7' }),
+  );
+  assert.ok(validate(plan) && workflowPlanSchema.safeParse(plan).success);
+  assert.equal(formPlanSchema.safeParse({ ...plan, schemaVersion: '1.5' }).success, false);
+  assert.equal(
+    rulePlanSchema.safeParse({
+      ...plan,
+      schemaVersion: '1.6',
+      tasks: [{ ...plan.tasks[0], ruleCase: 'valid' }],
+    }).success,
+    false,
+  );
+  for (const change of [
+    { errorTestId: undefined },
+    { errorTestId: '' },
+    { errorTestId: '[role=alert]' },
+    { errorTestId: 'x'.repeat(65) },
+    { errorTestId: ['problem'] },
+    { audit: undefined },
+    { ruleCase: 'valid' },
+    { visual: { mode: 'capture' } },
+    { steps: [] },
+    { steps: [{ action: 'expectText', testId: 'heading' }] },
+  ]) {
+    const invalid = structuredClone(plan);
+    Object.assign(invalid.tasks[0], change);
+    assert.equal(validate(invalid), false);
+    assert.equal(workflowPlanSchema.safeParse(invalid).success, false);
   }
 });

@@ -25,6 +25,8 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/httpcheck"
 	"github.com/dhananjaykakade/brewQA/engine/internal/mcp"
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
+	"github.com/dhananjaykakade/brewQA/engine/internal/readiness"
+	"github.com/dhananjaykakade/brewQA/engine/internal/security"
 )
 
 const (
@@ -37,18 +39,33 @@ const (
 
   brewqa doctor [--root DIR] [--json]
   brewqa discover [--root DIR] [--json]
+  brewqa security --root DIR [--source FILE] [--bundle FILE] [--manifest package.json]
+      [--audit REPORT.json] [--controls OBSERVATIONS.json --limit N [--access owner|admin]] [--json]
+  brewqa readiness --root DIR [--plan FILE.json [--recording ID] --run ID]... [security file flags] [--json]
   brewqa espresso --target http://127.0.0.1:PORT [--path /] [--expect 200] [--json]
   brewqa draft --root DIR --target ORIGIN [--package DIR] [--path PAGE...] [--audit] [--capture] [--json]
-  brewqa plan --root DIR --plan FILE.json [--json]
+  brewqa plan --root DIR --plan FILE.json [--recording ID] [--json]
+  brewqa connect --root DIR --plan FILE.json --target ORIGIN [--browser NAME] [--run ID --only TASK...]
+  brewqa record --root DIR --plan MENU.json --target ORIGIN --browser NAME --approve MENU_SHA256 --save [--json]
+  brewqa replay --root DIR --plan MENU.json --recording ID --target ORIGIN --browser NAME --approve REPLAY_SHA256 [--save] [--json]
   brewqa test --root DIR --plan FILE.json --target ORIGIN --approve SHA256 [--save] [--json]
-  brewqa retest --root DIR --plan FILE.json --target ORIGIN --approve SHA256 --run ID --only TASK [--only TASK...] [--save] [--json]
+  brewqa retest --root DIR --plan FILE.json --target ORIGIN --approve SHA256 --run ID --only TASK [--only TASK...] [--recording ID] [--save] [--json]
   brewqa mcp --root DIR [--target ORIGIN --approve SHA256 [--browser NAME] [--allow-save]]
   brewqa --version
 
 Doctor and discover never start your app. Espresso makes one GET to an authorized
 local test server. Use an explicit port and a literal path. Redirects stop the check.
+Security reads 1 to 16 named local files offline. Repeat file flags except --controls.
+Supply the expected request allowance with --limit (1 to 100) for rate evidence.
+Access defaults to an owner-only read. Use --access admin for an administrator-only check.
+Readiness compares up to eight saved runs with their original plans, offline.
+Use --root alone for the checklist. A release always needs human confirmation.
 Plan previews the checks without contacting the app. Test requires the reviewed
 hash and exact loopback origin. Never approve a plan without reviewing it.
+Connect prints a private review link for an already running local test app.
+To repeat a saved check, add --run RUN_ID --only TASK. Review its prerequisites too.
+Open it on this computer within five minutes. Choose Cancel or press Ctrl+C to stop.
+For browser checks add --browser chrome, chromium or edge. Use test for app commands and APIs.
 For browser plans add --profile americano --browser chrome (or chromium or edge)
 to test or retest. This permits a temporary profile and the reviewed interactions.
 For app plans add --profile americano and explicitly approve the required actions
@@ -58,10 +75,16 @@ Retest runs selected checks and their prerequisites with the original assertions
 Screenshots require the reviewed visual task, --allow-screenshots and --save.
 Add --forms to test or retest for a field inventory on approved page audits.
 Use --suggest to include invented examples and questions. It adds no typing.
-On form plans (1.5 and 1.6), --forms also shows how fields change. A submit step
+On audited visits (1.5 through 1.7), --forms also shows how fields change. A submit step
 requires --allow-submit to rehearse a local event. No form request is sent.
 Rule plans (1.6) label valid, invalid and boundary examples. Each result compares
 the approved expectation with the observed field error, text match or value match.
+Workflow plans (1.7) start and end with expectText. A visible errorTestId stops
+the visit even if the page returned 200. Results count confirmed text checks.
+Recording menus (1.8) allow up to ten different choices in one browser visit.
+Use numbers only, 0 to finish or q to discard. The session lasts three minutes.
+Record needs --save for .brewqa/recordings. Review with plan --recording ID.
+Only replay accepts the new fingerprint for the first run of that sequence.
 Use --save to write a new local record under .brewqa/runs/ in the approved root.
 Exit codes: 0 completed, 1 required assertion failed, 2 incomplete or invalid, 3 review.`
 )
@@ -74,8 +97,12 @@ type output struct {
 	Error        string                           `json:"error,omitempty"`
 	Capabilities *doctor.Capabilities             `json:"capabilities,omitempty"`
 	Project      *discovery.Project               `json:"project,omitempty"`
+	Security     *security.Report                 `json:"security,omitempty"`
+	Readiness    *readiness.Report                `json:"readiness,omitempty"`
 	Result       *httpcheck.Result                `json:"result,omitempty"`
 	Review       *plan.Review                     `json:"review,omitempty"`
+	RecordingID  string                           `json:"recordingId,omitempty"`
+	Replay       *plan.ReplayReview               `json:"replay,omitempty"`
 	Report       *evidence.Report                 `json:"report,omitempty"`
 	Forms        map[string]browser.FormInventory `json:"forms,omitempty"`
 }
@@ -117,22 +144,32 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	jsonMode := slices.Contains(args, "--json") || slices.Contains(args, "--json=true")
-	result := execute(ctx, args, &jsonMode)
+	var result output
+	if args[0] == "connect" {
+		result = connectCommand(ctx, args[1:], stderr)
+	} else if args[0] == "record" {
+		result = recordCommand(ctx, args, &jsonMode, os.Stdin, stderr)
+	} else {
+		result = execute(ctx, args, &jsonMode)
+	}
 	code := 0
 	if result.Error != "" {
 		code = 2
 	}
-	if result.Report != nil {
-		switch result.Report.Verdict {
-		case plan.Passed:
+	if result.Security != nil {
+		switch result.Security.Verdict {
+		case security.Checked:
 			code = 0
-		case plan.NotReady:
-			code = 1
-		case plan.ReviewNeeded:
+		case security.Review:
 			code = 3
 		default:
 			code = 2
 		}
+	}
+	if result.Report != nil {
+		code = verdictCode(result.Report.Verdict)
+	} else if result.Readiness != nil {
+		code = verdictCode(result.Readiness.Verdict)
 	}
 	if result.Result != nil {
 		switch result.Result.Outcome {
@@ -152,9 +189,30 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return emit(stdout, string(data), code)
 	}
 	if result.Error != "" {
+		if result.Command == "connect" {
+			return emit(stderr, "BrewQA: "+result.Error+"\n"+connectHint(result.Error), code)
+		}
+		if hint := recordingHint(result.Command, result.Error); hint != "" {
+			return emit(stderr, "BrewQA: "+result.Error+"\n"+hint, code)
+		}
 		return emit(stderr, "BrewQA: "+result.Error+" (see brewqa --help)", code)
 	}
 	return emit(stdout, result.text(), code)
+}
+
+// verdictCode keeps test and release decisions consistent. For example,
+// a required failure returns 1 even when other evidence is missing.
+func verdictCode(verdict string) int {
+	switch verdict {
+	case plan.Passed:
+		return 0
+	case plan.NotReady:
+		return 1
+	case plan.ReviewNeeded:
+		return 3
+	default:
+		return 2
+	}
 }
 
 // emit writes one reply and preserves the result code. If the destination cannot receive it,
@@ -171,10 +229,13 @@ func emit(w io.Writer, s string, code int) int {
 func execute(ctx context.Context, args []string, jsonMode *bool) output {
 	out := output{Version: version, Command: "unknown"}
 	command := args[0]
+	if command == "security" || command == "readiness" {
+		return reviewCommand(ctx, args, jsonMode)
+	}
 	if command == "draft" {
 		return draftCommand(ctx, args, jsonMode)
 	}
-	if command == "plan" || command == "test" || command == "retest" {
+	if command == "plan" || command == "test" || command == "retest" || command == "replay" {
 		return planCommand(ctx, args, jsonMode)
 	}
 	if command != "doctor" && command != "discover" && command != "espresso" {
@@ -234,6 +295,12 @@ func execute(ctx context.Context, args []string, jsonMode *bool) output {
 // text turns the answer into a readable summary. A failed status check can show expected 200
 // and received 404 without displaying the page body.
 func (o output) text() string {
+	if o.RecordingID != "" {
+		return "Final check passed. Recording saved locally.\nRecording ID: " + o.RecordingID + "\nReview with plan --recording " + o.RecordingID + " and the same --root and --plan before replay."
+	}
+	if o.Replay != nil {
+		return replayText(o.Replay)
+	}
 	if o.Command == "draft" && o.Review != nil {
 		data, err := json.MarshalIndent(o.Review.Plan, "", "  ")
 		if err != nil {
@@ -243,6 +310,12 @@ func (o output) text() string {
 	}
 	if o.Review != nil || o.Report != nil {
 		return o.planText()
+	}
+	if o.Security != nil {
+		return o.Security.Text()
+	}
+	if o.Readiness != nil {
+		return o.Readiness.Text()
 	}
 	if c := o.Capabilities; c != nil {
 		browser := c.Browser

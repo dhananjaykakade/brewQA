@@ -7,17 +7,24 @@
  * @see https://react.dev/reference/react
  */
 
+import {
+  browsers,
+  type Check,
+  compareRuns,
+  type Comparison,
+  outcomes,
+  type Report,
+  type Sample,
+} from './retest';
 import { maxBytes, readSummary, type Summary } from './summary';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Chevron } from '../components/icons';
+import coffee from './coffee.json';
 import { Evidence } from './evidence';
 import example from './sample.json';
+import { Guidance } from './guidance';
 import Link from 'next/link';
 
-/** Use the checked report inside the file as the source of the overall decision. */
-type Report = Summary['report'];
-/** Read one row at a time so each explanation stays with the correct task. */
-type Check = Report['results'][number];
 /** Describe one owner-approved example, such as a group at the upper limit. */
 type Rule = NonNullable<Check['rule']>;
 
@@ -53,8 +60,26 @@ function observedLabel(rule: Rule) {
   return ruleLabels[rule.observed];
 }
 
-/** Translate short outcomes such as BLOCKED into readable labels. */
-const outcomes = { PASS: 'Passed', FAIL: 'Failed', BLOCKED: 'Blocked', ERROR: 'Error' };
+/** Point to the original plan, for example the drink checks at steps 1, 3, 5 and 7. */
+function expectedResult(row: Check) {
+  if (row.workflow) {
+    const steps = row.workflow.checkpoints;
+    return steps.length === 1
+      ? 'Visible text at step 1'
+      : 'Visible text at steps ' + steps.join(', ');
+  }
+  if (row.rule) return ruleLabels[row.rule.expected];
+  return row.kind === 'build' ? 'Exit 0' : row.expectedStatus;
+}
+
+/** Separate what someone saw, such as three confirmed results, from the HTTP status. */
+function actualResult(row: Check) {
+  if (row.workflow)
+    return row.workflow.matched + ' of ' + row.workflow.checkpoints.length + ' confirmed';
+  if (row.rule) return observedLabel(row.rule);
+  return row.exitCode !== undefined ? 'Exit ' + row.exitCode : (row.actualStatus ?? '—');
+}
+
 /** Give task types such as login or build a label for the results list. */
 const kinds = {
   build: 'Build',
@@ -64,9 +89,6 @@ const kinds = {
   api: 'API',
   browser: 'Browser',
 };
-/** Display the familiar browser name next to a browser check. */
-const browsers = { chrome: 'Chrome', edge: 'Edge', chromium: 'Chromium' };
-
 /**
  * Write a headline that reflects the outcome and scope. A successful retest describes only the
  * repeated checks.
@@ -90,6 +112,10 @@ function verdict({ verdict, results, retestOf }: Report) {
 /** Connect known reason codes to explanations a reader can act on. */
 const reasons: Record<string, string> = {
   STATUS_MISMATCH: 'The server returned a different status than expected.',
+  REPLAY_TARGET_CHANGED:
+    'Replay stopped because a control changed. Check its label and purpose. If the change was intentional, record a new visit and review it before replaying.',
+  SCREEN_ERROR: 'The page opened, but the app showed the warning marked in your plan.',
+  SCREEN_UNSETTLED: 'The page stayed busy or the expected text did not stay visible long enough.',
   HEADER_MISMATCH: 'A response header didn’t match the plan.',
   MEDIA_TYPE_MISMATCH: 'The server sent an unexpected type of content.',
   INVALID_JSON_RESPONSE: 'The response wasn’t valid JSON.',
@@ -111,13 +137,15 @@ const reasons: Record<string, string> = {
   ASSET_UNAVAILABLE: 'A file needed by the page failed to load.',
   CONSOLE_ERROR: 'The page logged an error in the browser.',
   PAGE_EXCEPTION: 'A script on the page ran into an error.',
-  DOM_ISSUES: 'See the page findings below.',
+  DOM_ISSUES: 'The page checks found a problem with the content or layout.',
   VISUAL_MISMATCH: 'More pixels changed than the plan allows.',
   SCREENSHOT_MASK_FAILED: 'BrewQA couldn’t hide the selected areas in the screenshot.',
   BUILD_FAILED: 'The build ended with an error.',
   APP_EXITED: 'The app stopped during the run.',
   PREREQUISITE_FAILED: 'An earlier check had to pass first.',
   BROWSER_MISSING: 'BrewQA couldn’t find the selected browser.',
+  BROWSER_PROFILE_CLEANUP:
+    'BrewQA could not remove the temporary browser profile. Verify cleanup on the test computer before repeating the check.',
   HTTP_UNAVAILABLE: 'Check that the app is running at the approved address.',
   REDIRECT_DENIED: 'BrewQA stopped at a redirect.',
   TARGET_BUSY: 'Another app is using the selected port.',
@@ -130,6 +158,10 @@ const reasons: Record<string, string> = {
 
 /** Choose the explanation for one result, including a fallback for an unfamiliar code. */
 function explain(row: Check) {
+  if (row.workflow && row.code === 'TEXT_MISMATCH')
+    return 'The visible text differed from your plan. Compare this step with the page.';
+  if (row.workflow && row.code === 'ELEMENT_COVERED')
+    return 'Another part of the page covered the expected result.';
   if (row.rule?.observed === 'notChecked') {
     const reason = reasons[row.code ?? ''] ?? 'Review the failed step or prerequisite.';
     return 'The rule could not be checked. ' + reason;
@@ -152,10 +184,48 @@ function explain(row: Check) {
 }
 
 /**
+ * Show the actual observation with its outcome. For example, HTTP 200 can
+ * accompany a failed order when only three of four screen checks matched.
+ */
+function Observation({ row }: { row: Check }) {
+  return (
+    <>
+      {actualResult(row)}
+      {(row.workflow || (row.rule && row.actualStatus !== 200)) &&
+        row.actualStatus !== undefined && <small>HTTP {row.actualStatus}</small>}
+    </>
+  );
+}
+
+/** Keep the failed step alongside the outcome, including on a narrow screen. */
+function Outcome({ row }: { row: Check }) {
+  return (
+    <span data-outcome={row.outcome}>
+      <strong className="outcome">{outcomes[row.outcome]}</strong>
+      {row.failedStep && ` at step ${row.failedStep} of ${row.steps}`}
+    </span>
+  );
+}
+
+/**
  * Show the counts, selected checks and evidence together. In a retest, distinguish the original
  * plan size from the checks repeated.
  */
-function Results({ data, sample, close }: { data: Summary; sample: boolean; close: () => void }) {
+function Results({
+  data,
+  sample,
+  earlier,
+  busy,
+  close,
+  children,
+}: {
+  data: Summary;
+  sample: Sample;
+  earlier: Report | undefined;
+  busy: boolean;
+  close: () => void;
+  children: ReactNode;
+}) {
   const { report } = data;
   const { results, selected, totalTasks } = report;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -171,14 +241,20 @@ function Results({ data, sample, close }: { data: Summary; sample: boolean; clos
       <div className="result-title">
         <div>
           <p>
-            {sample ? 'Sample report' : report.retestOf ? 'Retest' : 'Local report'} for{' '}
-            {report.planId}
+            {sample
+              ? 'Sample report'
+              : earlier
+                ? 'Retest comparison'
+                : report.retestOf
+                  ? 'Retest'
+                  : 'Local report'}{' '}
+            for {report.planId}
           </p>
-          <h2 ref={heading} tabIndex={-1}>
+          <h1 ref={heading} tabIndex={-1}>
             {verdict(report)}
-          </h2>
+          </h1>
         </div>
-        <button type="button" className="text-link" onClick={close}>
+        <button type="button" className="text-link" onClick={close} disabled={busy}>
           Close report
         </button>
       </div>
@@ -187,13 +263,16 @@ function Results({ data, sample, close }: { data: Summary; sample: boolean; clos
         {selected &&
           (totalTasks === 1
             ? ' This retest covered the only planned check.'
-            : ` This retest covered ${results.length} of ${totalTasks} planned checks, including any prerequisites.`)}
+            : ` Retested ${results.length} of ${totalTasks} planned checks.`)}
       </p>
-      {report.verdict === 'REVIEW' && (
+      <Guidance report={report} earlier={earlier} sample={sample}>
+        {children}
+      </Guidance>
+      {report.verdict === 'REVIEW' && results.some((row) => row.outcome !== 'PASS') && (
         <p className="result-note">
           {results.some((row) => row.required)
             ? 'The required checks passed. At least one optional check didn’t pass.'
-            : 'All checks in this run were optional. Decide whether the results are enough.'}
+            : 'All checks in this run were optional. Decide which results you need before proceeding.'}
         </p>
       )}
       {results[0]?.rule && (
@@ -202,9 +281,18 @@ function Results({ data, sample, close }: { data: Summary; sample: boolean; clos
           the exact answers and wording. The report keeps those private.
         </p>
       )}
+      {results[0]?.workflow && (
+        <p className="result-note">
+          HTTP 200 means the page opened. A match also needs the expected text with no warning.
+        </p>
+      )}
       {results.some(
         (row) =>
-          !row.rule && row.failedStep && row.expectedStatus === 200 && row.actualStatus === 200,
+          !row.workflow &&
+          !row.rule &&
+          row.failedStep &&
+          row.expectedStatus === 200 &&
+          row.actualStatus === 200,
       ) && (
         <p className="result-note">
           A 200 in both columns means the page opened as expected. The failed step tells you what
@@ -216,22 +304,24 @@ function Results({ data, sample, close }: { data: Summary; sample: boolean; clos
           <thead>
             <tr>
               <th scope="col">Check</th>
-              <th scope="col">Result</th>
+              <th scope="col">{earlier ? 'Earlier result' : 'Result'}</th>
               <th scope="col">Expected</th>
-              <th scope="col">Actual</th>
-              <th scope="col">Time</th>
+              <th scope="col">{earlier ? 'Retest' : 'Actual'}</th>
+              <th scope="col">{earlier ? 'Retest time' : 'Time'}</th>
             </tr>
           </thead>
           <tbody>
             {results.map((row) => {
+              const before = earlier?.results.find((item) => item.id === row.id);
               const reason = explain(row);
+              const previousReason = before && explain(before);
               const type = row.browser
                 ? browsers[row.browser]
                 : row.kind
                   ? kinds[row.kind]
                   : 'HTTP';
               return (
-                <tr key={row.id} data-outcome={row.outcome}>
+                <tr key={row.id}>
                   <th scope="row" data-label="Check">
                     {row.id}
                     {row.rule && <small>{caseLabels[row.rule.case]}</small>}
@@ -246,36 +336,25 @@ function Results({ data, sample, close }: { data: Summary; sample: boolean; clos
                       </small>
                     )}
                   </th>
-                  <td data-label="Result">
-                    <span>
-                      <strong className="outcome">{outcomes[row.outcome]}</strong>
-                      {row.failedStep && ` at step ${row.failedStep} of ${row.steps}`}
-                    </span>
-                    {reason && <small className="check-explanation">{reason}</small>}
-                    {row.code && (
+                  <td data-label={before ? 'Earlier' : 'Result'}>
+                    <Outcome row={before ?? row} />
+                    {before && (
                       <small>
-                        <code>{row.code}</code>
+                        <Observation row={before} />
                       </small>
                     )}
+                    {previousReason && <small>{previousReason}</small>}
+                    {!before && reason && <small>{reason}</small>}
                   </td>
-                  <td data-label="Expected">
-                    {row.rule
-                      ? ruleLabels[row.rule.expected]
-                      : row.kind === 'build'
-                        ? 'Exit 0'
-                        : row.expectedStatus}
+                  <td data-label="Expected">{expectedResult(row)}</td>
+                  <td data-label={before ? 'Retest' : 'Actual'}>
+                    {before && <Outcome row={row} />}
+                    <div>
+                      <Observation row={row} />
+                    </div>
+                    {before && reason && <small>{reason}</small>}
                   </td>
-                  <td data-label="Actual">
-                    {row.rule
-                      ? observedLabel(row.rule)
-                      : row.exitCode !== undefined
-                        ? 'Exit ' + row.exitCode
-                        : (row.actualStatus ?? '—')}
-                    {row.rule && row.actualStatus !== undefined && row.actualStatus !== 200 && (
-                      <small>HTTP {row.actualStatus}</small>
-                    )}
-                  </td>
-                  <td data-label="Time">{row.durationMs} ms</td>
+                  <td data-label={before ? 'Retest time' : 'Time'}>{row.durationMs} ms</td>
                 </tr>
               );
             })}
@@ -302,6 +381,20 @@ function Results({ data, sample, close }: { data: Summary; sample: boolean; clos
         <p>
           Plan SHA-256 <code>{report.sha256}</code>
         </p>
+        {earlier && (
+          <p>
+            The earlier run ID, plan fingerprint and recorded expectations match. The test computer
+            checks the full plan before running it.
+          </p>
+        )}
+        {results.map(
+          (row) =>
+            row.code && (
+              <p key={row.id}>
+                {row.id} · <code>{row.code}</code>
+              </p>
+            ),
+        )}
         <p>The checksum matches the file contents. It cannot prove who created the report.</p>
       </details>
     </section>
@@ -309,23 +402,28 @@ function Results({ data, sample, close }: { data: Summary; sample: boolean; clos
 }
 
 /**
- * Manage choosing, checking and clearing a single local file, whether selected by a button or
- * dragged into the page.
+ * Choose a local summary, then optionally compare its direct retest. For
+ * example, an unrelated second file leaves the original result on screen.
  */
 export function Viewer() {
   const input = useRef<HTMLInputElement>(null);
   const choose = useRef<HTMLButtonElement>(null);
   const showSample = useRef<HTMLButtonElement>(null);
+  const showCoffee = useRef<HTMLButtonElement>(null);
   const [data, setData] = useState<Summary | null>(null);
+  const [pair, setPair] = useState<Comparison | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [sample, setSample] = useState(false);
+  const [sample, setSample] = useState<Sample>(null);
   const [over, setOver] = useState(false);
 
   /** Dismiss the current results and return to the file chooser. */
   function close() {
+    setPair(null);
     setData(null);
-    const button = sample ? showSample : choose;
+    setError('');
+    const button = sample === 'coffee' ? showCoffee : sample ? showSample : choose;
+    setSample(null);
     requestAnimationFrame(() => button.current?.focus());
   }
 
@@ -333,11 +431,9 @@ export function Viewer() {
    * Validate a single file before displaying it. A changed checksum prompts the reader to find
    * the original saved copy.
    */
-  async function open(file: Blob | undefined, demo = false) {
+  async function open(file: Blob | undefined, demo: Sample = null) {
     if (busy) return;
-    setData(null);
     setError('');
-    setSample(demo);
     if (!file || !file.size || file.size > maxBytes) {
       setError('Choose one nonempty summary.json file up to 64 KiB.');
       return;
@@ -348,10 +444,23 @@ export function Viewer() {
     }
     setBusy(true);
     try {
-      setData(await readSummary(file));
+      const checked = await readSummary(file);
+      if (data) setPair(compareRuns(data, checked));
+      else {
+        setSample(demo);
+        setData(checked);
+      }
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : '';
-      if (reason === 'checksum' || reason === 'encoding') {
+      if (reason === 'unlinked') {
+        setError(
+          'These runs aren’t linked. Choose the summary that this retest came from, or the retest of the open run.',
+        );
+      } else if (reason === 'plan' || reason === 'expectations') {
+        setError(
+          'The plan, browser or expected results differ. Choose the matching file or start a new full run if the plan changed.',
+        );
+      } else if (reason === 'checksum' || reason === 'encoding') {
         setError(
           'The file didn’t pass the integrity check. Choose the original summary.json without editing or reformatting it.',
         );
@@ -372,7 +481,8 @@ export function Viewer() {
         type="file"
         ref={input}
         accept=".json,application/json"
-        aria-label="Choose summary.json"
+        aria-label={data ? 'Choose related summary.json' : 'Choose summary.json'}
+        disabled={busy || !!pair || !!sample}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
@@ -381,6 +491,10 @@ export function Viewer() {
       />
       {!data ? (
         <>
+          <h1>Report viewer</h1>
+          <p className="lead">
+            Find what went wrong and check the fix. Your files stay on this device.
+          </p>
           <div
             className={'dropzone' + (over ? ' over' : '')}
             onDragOver={(event) => {
@@ -428,9 +542,18 @@ export function Viewer() {
               type="button"
               className="text-link"
               disabled={busy}
-              onClick={() => void open(new Blob([JSON.stringify(example)]), true)}
+              onClick={() => void open(new Blob([JSON.stringify(example)]), 'pages')}
             >
               View a sample report <Chevron />
+            </button>
+            <button
+              ref={showCoffee}
+              type="button"
+              className="text-link"
+              disabled={busy}
+              onClick={() => void open(new Blob([JSON.stringify(coffee.earlier)]), 'coffee')}
+            >
+              Try a failed order <Chevron />
             </button>
             <Link className="text-link" href="/docs#reports" prefetch={false}>
               Where to find your file <Chevron />
@@ -438,7 +561,50 @@ export function Viewer() {
           </div>
         </>
       ) : (
-        <Results data={data} sample={sample} close={close} />
+        <Results
+          key={pair ? 'comparison' : 'single'}
+          data={pair?.retest ?? data}
+          earlier={pair?.earlier.report}
+          sample={sample}
+          busy={busy}
+          close={close}
+        >
+          {sample !== 'pages' && (
+            <div className="compare-actions">
+              {pair ? (
+                <button type="button" className="text-link" onClick={() => setPair(null)}>
+                  Back to first report
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (sample === 'coffee') void open(new Blob([JSON.stringify(coffee.retest)]));
+                    else input.current?.click();
+                  }}
+                >
+                  {busy
+                    ? 'Checking…'
+                    : sample
+                      ? 'See the fix'
+                      : data.report.retestOf
+                        ? 'Compare reports'
+                        : 'Compare a retest'}
+                </button>
+              )}
+              {!pair && !sample && (
+                <small>
+                  {data.report.retestOf
+                    ? 'Choose the previous run or a direct retest.'
+                    : 'Choose the new summary.json after a fix.'}
+                </small>
+              )}
+              {error && <p role="alert">{error}</p>}
+            </div>
+          )}
+        </Results>
       )}
     </>
   );

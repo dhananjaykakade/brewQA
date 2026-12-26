@@ -56,6 +56,9 @@ export default function Layout({ children }: Readonly<{ children: ReactNode }>) 
             </Link>
             <div>
               <strong>Try BrewQA</strong>
+              <Link href="/dashboard" prefetch={false}>
+                Testing dashboard
+              </Link>
               <Link href="/#demo" prefetch={false}>
                 Try the demo
               </Link>

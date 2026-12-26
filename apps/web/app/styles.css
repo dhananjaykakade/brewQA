@@ -498,15 +498,26 @@ summary:hover {
 .details .text-link {
   font-size: 16px;
 }
-@media (max-width: 1150px) {
+/* Keep all seven destinations visible until the phone menu takes over. */
+@media (max-width: 1250px) {
   .github span {
     display: none;
   }
-  .nav-links {
-    gap: 20px;
-  }
+  .navigation,
+  .nav-links,
   .nav-actions {
     gap: 16px;
+  }
+}
+@media (min-width: 961px) and (max-width: 1060px) {
+  .navigation .brand {
+    font-size: 23px;
+  }
+  .nav-links a {
+    font-size: 15px;
+  }
+  .nav-actions .button {
+    padding-inline: 12px;
   }
 }
 @media (max-width: 1080px) {

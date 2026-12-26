@@ -174,6 +174,17 @@ func Observe(parent context.Context, name, target, route string, assets []string
 	start := time.Now()
 	defer func() { result.DurationMS = time.Since(start).Milliseconds() }()
 	result.Expected = 200
+	if o != nil && o.Replay != nil && !validReplay(o, steps) {
+		result.Outcome, result.Code = "BLOCKED", "BROWSER_SCOPE_DENIED"
+		return
+	}
+	if o != nil && o.ErrorTestID != "" {
+		o.Matched = 0
+		if !journey || o.Rule != nil || NewWorkflow(o.ErrorTestID, steps) == nil {
+			result.Outcome, result.Code = "BLOCKED", "BROWSER_SCOPE_DENIED"
+			return
+		}
+	}
 	if o != nil && o.Rule != nil {
 		// The observation must describe the reviewed final step, never a previous pass.
 		expected := NewRule(o.Rule.Case, steps)
@@ -187,12 +198,20 @@ func Observe(parent context.Context, name, target, route string, assets []string
 		result.Outcome, result.Code = "BLOCKED", "BROWSER_SCOPE_DENIED"
 		return
 	}
-	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
+	limit := 15 * time.Second
+	if o != nil && o.recorder != nil {
+		// A person may take time to choose. Automated replays retain the ordinary deadline.
+		limit = 3 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(parent, limit)
 	defer cancel()
 	err := withBrowser(ctx, name, func(c *client) error {
 		page := newPage(c, target, route, assets)
 		page.observe = observe
 		page.journey = journey
+		if journey {
+			page.errorTestID = o.ErrorTestID
+		}
 		if err := page.open(); err != nil {
 			result.Actual = page.status
 			return err
@@ -205,12 +224,21 @@ func Observe(parent context.Context, name, target, route string, assets []string
 			}
 		}
 		for i, step := range steps {
+			if i == 1 && o != nil && o.recorder != nil {
+				if err := o.recorder.choose(page); err != nil {
+					return err
+				}
+			}
+			if o != nil && o.Replay != nil && i > 0 && i < len(steps)-1 {
+				page.guard = o.Replay[i-1].Stamp
+			}
 			var err error
 			if journey && o.Rule != nil && i+1 == len(steps) {
 				err = page.compareRule(step, o.Rule)
 			} else {
 				err = page.perform(step)
 			}
+			page.guard = ""
 			if err != nil {
 				result.Actual = page.status
 				failedStep = i + 1
@@ -220,6 +248,9 @@ func Observe(parent context.Context, name, target, route string, assets []string
 					return errors.Join(err, page.observePage(o, i+1, step.Action, true))
 				}
 				return err
+			}
+			if page.errorTestID != "" && step.Action == "expectText" {
+				o.Matched++
 			}
 			if track && i+1 < len(steps) {
 				if err := page.observePage(o, i+1, step.Action, false); err != nil {
@@ -256,6 +287,8 @@ func Observe(parent context.Context, name, target, route string, assets []string
 		result.Code = "BROWSER_DEBUG_DENIED"
 	case errors.Is(err, errProtocol):
 		result.Code = "BROWSER_PROTOCOL"
+	case errors.Is(err, errProfileCleanup):
+		result.Code = "BROWSER_PROFILE_CLEANUP"
 	case err != nil:
 		result.Code = "BROWSER_UNAVAILABLE"
 	default:

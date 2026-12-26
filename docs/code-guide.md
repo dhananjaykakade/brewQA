@@ -30,6 +30,8 @@ The same [practice page](../fixtures/browser/index.html) can load the [broken re
 
 ### Who can do what?
 
+For a [private connection](testing/project-connection.md), follow the [folder and plan selection](../engine/cmd/brewqa/connect.go), [required permissions](../engine/internal/connection/review.go) and [one-use form](../engine/internal/connection/server.go). For example, the student form needs a separate submission rehearsal. The [command tests](../engine/cmd/brewqa/connect_test.go) show what happens when a person cancels or the file changes.
+
 1. **Find possible pages.** [Discovery](../engine/internal/discovery/discovery.go) reads project files. A page appearing in the list means it was found. It might still be broken.
 2. **Suggest checks.** A person or a connected assistant can [draft a plan](../engine/internal/plan/draft.go). The draft is a suggestion. It cannot open the page or submit a form.
 3. **Review the details.** [Plan review](../engine/internal/plan/plan.go) checks limits and puts prerequisites in order. A long code called a SHA-256 fingerprint identifies the reviewed instructions. Changing “Sam” to “Alex” changes that code.
@@ -75,6 +77,8 @@ The list appears in local command output only. It does not fill fields, prove th
 
 ## How can a failure be a good result?
 
+Try the [testing dashboard](../apps/web/README.md#testing-dashboard). A 100.01% discount stops an invoice journey. In a test of the limit, the same warning confirms the rule. In [the examples](../apps/web/app/dashboard/checks.ts), compare the last row of `workflows` with `rules`. Each row lists the action, expectation and observation in that order. The [dashboard](../apps/web/app/dashboard/planner.tsx) displays those rows. The `checklist` function turns the chosen steps and expectations into text for a person to review.
+
 On the [examples page](../apps/web/app/examples/page.tsx), choose the missing page. Expecting 200 fails because the recorded reply was 404. Expecting 404 passes when the question is “Does the app correctly report a missing page?” The [example code](../apps/web/app/examples/status.ts) keeps whichever answer you chose.
 
 The [project tests](../projects/run.mjs) go one step further. They deliberately try a wrong expectation and require BrewQA to catch that specific mistake. If a missing label is expected, a browser timeout cannot stand in for the label problem. This explains how a successful test of BrewQA can include a deliberately failed app check.
@@ -88,7 +92,27 @@ The [project tests](../projects/run.mjs) go one step further. They deliberately 
 
 For a saved run, [retesting](../engine/internal/plan/retest.go) repeats the chosen checks and their prerequisites. It needs the same approved plan. The old report remains available for comparison. The [report reader](../apps/web/app/reports/summary.ts) checks for damaged files but cannot prove who created them.
 
+To follow a fix, open the [coffee example](../apps/web/app/reports/coffee.json). The [comparison](../apps/web/app/reports/retest.ts) matches the earlier ID to `retestOf` and checks the recorded expectations. For example, three confirmed messages can become four, but the steps that expect them must stay the same. The [guidance](../apps/web/app/reports/guidance.tsx) keeps earlier problems visible when the new run did not repeat them. The [private review](testing/project-connection.md#retest-a-saved-check) gets its instructions from the local plan.
+
+## How can a page open and still fail?
+
+The [coffee order](testing/rendered-workflows.md) checks the menu, the initial drink, the new blend and the milk choice. The [workflow code](../engine/internal/browser/workflow.go) records those four step numbers. The [browser](../engine/internal/browser/actions.go) checks for the chosen error panel before accepting the text. At the broken shop, the drink name still matches. The warning stops the visit at step 7. The [report reader](../apps/web/app/reports/summary.ts) checks that only the first three results counted.
+
+## How does BrewQA know what to replay?
+
+In the [practice order](testing/record-replay.md), you enter `2` before `1`. The [terminal](../engine/cmd/brewqa/record.go) shows the labels and reads the numbers. The [browser](../engine/internal/browser/record.go) compares each control before acting. For example, “Milk” becoming “Oat milk” changes its fingerprint even if its test ID stays the same.
+
+The [recording file](../engine/internal/evidence/recording.go) holds choice numbers and fingerprints. The [review](../engine/internal/plan/recording.go) gets actions and sample answers from the original approved menu. A recording cannot add a new instruction. The first and last checks stay in place even when you change the order in the middle.
+
 ## Where to read next
+
+For a security review, start with [the coverage count](testing/security-review.md#how-much-did-we-check). In [the report code](../engine/internal/security/report.go), `summarize` uses the original file number to group observations. The query, account access and request limit can produce several messages from one controls file. They still count as one category, and a missing observation keeps it open.
+
+For a pnpm workspace, [the importer](../projects/pnpm-audit.mjs) matches each version once and checks the group IDs against the advisories. A missing version stops the import. [The Go reader](../engine/internal/security/dependencies.go) checks the resulting counts and keeps unrated findings visible. Try the [invented blocker](testing/security-review.md#try-a-complete-review-with-a-blocker) to see why a complete checklist can still require a fix.
+
+For [control comparisons](../engine/internal/security/controls.go), the operator selects the policy. For example, a membership check can confirm that a regular user cannot enter an administrator-only operation. It cannot confirm who owns an invoice. The [PostgreSQL helper](../projects/query-evidence.mjs) keeps only counts from observations made by the project's own test.
+
+For a release decision, follow the [readiness walkthrough](testing/production-readiness.md). The [plan reader](../engine/internal/plan/saved.go) checks the saved results against what you asked to test. The [review](../engine/internal/readiness/review.go) keeps a failed order visible alongside a successful retest and lists checks that still need evidence.
 
 | If you want to understand…                           | Start here                                                                                                                                                                                                    |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

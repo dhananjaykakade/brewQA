@@ -72,6 +72,11 @@ func TestLiveRuleExamples(t *testing.T) {
 		retry.Report.Results[0].Rule.Observed != "stepMismatch" {
 		t.Fatal(retry.text())
 	}
+	full := invokeJSON(t, 2, "readiness", "--root", args[1], "--plan", args[3], "--run", out.Report.RunID).Readiness
+	part := invokeJSON(t, 2, "readiness", "--root", args[1], "--plan", args[3], "--run", retry.Report.RunID).Readiness
+	if len(full.Checked) != 4 || len(full.Missing) != 8 || len(part.Checked) != 1 || part.Missing[0].Area != "Partial retest" || visits.Load() != 5 {
+		t.Fatal("rule coverage or offline retest scope changed")
+	}
 }
 
 // TestLiveRuleDifferences gives the runner a wrong price, a wrong error reason

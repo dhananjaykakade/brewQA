@@ -17,9 +17,11 @@ import { Guide } from '../components/guide';
 import http from '../../../../packages/contracts/examples/espresso-dependencies.v1.json';
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import recording from '../../../../packages/contracts/examples/americano-recording.v1.8.json';
 import rulePlan from '../../../../packages/contracts/examples/americano-rules.v1.6.json';
 import tasting from '../../../../fixtures/browser/inspect-tasting.json';
 import visualPlan from '../../../../packages/contracts/examples/americano-visual.v1.4.json';
+import workflow from '../../../../packages/contracts/examples/americano-workflow.v1.7.json';
 
 /** Set a recognizable page title and description for the documentation. */
 export const metadata: Metadata = {
@@ -38,6 +40,8 @@ const examples = {
   visual: { file: 'americano-visual.v1.4.json', plan: visualPlan },
   tasting: { file: 'americano-forms.v1.5.json', plan: formJourney },
   rules: { file: 'americano-rules.v1.6.json', plan: rulePlan },
+  workflow: { file: 'americano-workflow.v1.7.json', plan: workflow },
+  recording: { file: 'americano-recording.v1.8.json', plan: recording },
 };
 
 /**
@@ -72,6 +76,16 @@ const greeting =
   browser.target +
   ' --approve REVIEWED_SHA256 --profile americano --browser chrome --save';
 
+/** Reuse the same coffee order after the fix so only the shop changes. */
+const order =
+  planArgs('workflow') +
+  ' --target ' +
+  workflow.target +
+  ' --profile americano --browser chrome --approve REVIEWED_SHA256 --save';
+
+/** Record and replay at the same coffee shop. Each visit needs its own reviewed fingerprint. */
+const practice = planArgs('recording') + ' --target ' + recording.target + ' --browser chrome';
+
 /** Use the same two-control sample for the preview and the approved local field listing. */
 const formArgs = ' --root .. --plan fixtures/browser/inspect-options.json';
 
@@ -89,13 +103,18 @@ export default function Docs() {
       sections={[
         ['start', 'Quickstart'],
         ['install', 'Local setup'],
+        ['connect', 'Connect a project'],
         ['http', 'HTTP checks'],
         ['browser', 'Browser checks'],
         ['reports', 'Retest a fix'],
+        ['workflows', 'Visible results'],
+        ['recording', 'Record and replay'],
         ['forms', 'Form fields'],
         ['rules', 'Business rules'],
         ['app', 'Login and APIs'],
         ['visual', 'Visual checks'],
+        ['security', 'Security evidence'],
+        ['readiness', 'Release readiness'],
         ['assistants', 'AI assistants'],
         ['benchmarks', 'Benchmarks'],
       ]}
@@ -118,6 +137,11 @@ export default function Docs() {
         <p>
           No setup needed. In the viewer, choose <strong>View a sample report</strong>. The missing
           page passes because the check expected a 404 and got one.
+        </p>
+        <p>
+          Unsure what to test? Open the <Link href="/dashboard">testing dashboard</Link>, choose a
+          question and compare two examples. Copy the checklist for the person preparing your local
+          test. Review the real steps and permissions together before running anything.
         </p>
         <p>
           To check your own site, follow the local setup below. Already writing JavaScript tests?{' '}
@@ -171,6 +195,59 @@ export default function Docs() {
             The launcher checks the native program’s version and SHA-256 before it starts. Offline
             installs were tested on Windows x64 and Linux x64 under WSL. The other four targets were
             built only. See the <a href={source + 'packages/npm/README.md'}>install guide</a>.
+          </p>
+        </details>
+      </section>
+
+      <section id="connect">
+        <h2>Connect a project</h2>
+        <p>
+          BrewQA asks for permission on the computer running your test app. Keep the private link
+          there. This website never needs a project folder, password or link.
+        </p>
+        <ol>
+          <li>
+            <strong>Choose a test copy.</strong> Ask your teammate to start it with invented data
+            and prepare the checks you chose in the <Link href="/dashboard">dashboard</Link>. Use
+            the <a href={source + 'docs/testing/project-connection.md'}>local setup guide</a>{' '}
+            together.
+          </li>
+          <li>
+            <strong>Open the private link</strong> printed by <code>brewqa connect</code>. Check the
+            folder, local address and every step. If anything looks wrong, choose{' '}
+            <strong>Cancel</strong>.
+          </li>
+          <li>
+            <strong>Choose permissions for one run.</strong> For example, filling in a name and
+            rehearsing a form submission need different access. Select{' '}
+            <strong>Approve and run</strong> when you agree. See the result in the terminal. Press{' '}
+            <kbd>Ctrl+C</kbd> there to stop.
+          </li>
+        </ol>
+        <h3>Try it with two sample pages</h3>
+        <p>
+          Follow <a href="#install">local setup</a> first. With BrewQA running at{' '}
+          <code>{http.target}</code>, use terminal 2 to open a review. The command alone visits no
+          pages.
+        </p>
+        <Code
+          label="Review the sample pages"
+          text={cli + ' connect ' + planArgs('http') + ' --target ' + http.target}
+        />
+        <p>
+          The home page should open and the missing page should return 404. Both count as a match.
+          Try cancelling first. Start again for a fresh link. Each link expires in five minutes.
+        </p>
+        <details>
+          <summary>What can the private page approve?</summary>
+          <p>
+            It covers page and browser checks against an already running local app. Screenshots
+            require both capture and saving. To see a saved result, open the run’s{' '}
+            <code>summary.json</code> in the <Link href="/reports">report viewer</Link>.
+          </p>
+          <p>
+            For builds, sign-in or API changes, follow <a href="#app">Login&nbsp;and&nbsp;APIs</a>.
+            Use the <a href="#recording">recording&nbsp;guide</a> to record or replay a visit.
           </p>
         </details>
       </section>
@@ -250,9 +327,9 @@ export default function Docs() {
       <section id="reports">
         <h2>Read a report and retest</h2>
         <p>
-          In the BrewQA folder, find <code>.brewqa/runs/RUN_ID/summary.json</code>. Use the run ID
-          printed by the command with <code>--save</code>. For an offline view, open{' '}
-          <code>report.html</code> in the same folder.
+          Try a sample first. Choose <strong>Try a failed order</strong> in the viewer. The café
+          couldn’t add milk at step 7. Choose <strong>See the fix</strong> to compare three
+          confirmed results with four after the fix.
         </p>
         <div className="actions">
           <Link href="/reports" className="button">
@@ -262,10 +339,27 @@ export default function Docs() {
             CLI reference <Chevron external />
           </a>
         </div>
+        <h3>Check your own result</h3>
+        <ol>
+          <li>
+            In the test folder, find <code>.brewqa/runs/RUN_ID/summary.json</code>. Use the ID
+            printed when you saved the report. Open that original file in the viewer, or use{' '}
+            <code>report.html</code> offline.
+          </li>
+          <li>
+            Compare <strong>Expected</strong> with <strong>Actual</strong>. A page can return 200
+            and still show the wrong greeting. Open <strong>How to retest a check</strong> to choose
+            a check and copy a request for a trusted teammate.
+          </li>
+          <li>
+            After the fix, review the same plan and save a new report. Choose{' '}
+            <strong>Compare a retest</strong> and open the new summary. If you opened the newer file
+            first, use <strong>Compare reports</strong> and choose the earlier file.
+          </li>
+        </ol>
         <p>
-          Choose the original version 1 summary, up to 64 KiB. The viewer checks the file in this
-          tab without uploading it. Compare <strong>Expected</strong> with <strong>Actual</strong>{' '}
-          and look for a failed step. A page can return 200 and still show the wrong greeting.
+          Each version 1 summary can be up to 64 KiB. Both stay in this tab. Only the repeated
+          checks have new results. Use the earlier run to retest any other failures.
         </p>
         <details>
           <summary>What does the verdict mean?</summary>
@@ -289,24 +383,177 @@ export default function Docs() {
         </p>
         <Code label="Terminal 3 — Fixed greeting" text="node fixtures/browser/serve.mjs clean" />
         <p>
-          In terminal 2, use the original greeting plan’s SHA-256 and replace <code>RUN_ID</code>{' '}
-          with the failed run’s ID. If you changed the plan, preview it again and start a new test.
+          In terminal 2, replace <code>RUN_ID</code> with the failed run’s ID. Leave the original
+          plan unchanged. If the expectation changed, review a new plan and start a full test.
         </p>
         <Code
-          label="Terminal 2 — Retest the failed check"
-          text={cli + ' retest ' + greeting + ' --run RUN_ID --only greeting'}
+          label="Terminal 2 — Review the greeting retest"
+          text={
+            cli +
+            ' connect ' +
+            planArgs('browser') +
+            ' --target ' +
+            browser.target +
+            ' --browser chrome --run RUN_ID --only greeting'
+          }
         />
         <p>
-          Expect <strong>PASSED CHECKED SCOPE</strong>. Open{' '}
-          <code>.brewqa/runs/NEW_RUN_ID/summary.json</code> using the new ID. The retest links back
-          to the failure. Stop the example in terminal 3 with Ctrl+C.
+          Open the private link on this computer. Check the earlier run ID and the three greeting
+          steps. If you agree, allow the visit and Chrome, choose{' '}
+          <strong>Save a local report</strong>, then <strong>Approve and run</strong>. Compare the
+          new summary with the failed run. The greeting should now pass. Stop the example with
+          Ctrl+C in terminal 3.
         </p>
+        <details>
+          <summary>Retest entirely in the terminal</summary>
+          <p>
+            Use this alternative with the original, reviewed fingerprint and run ID. Check the
+            requested access before you run it.
+          </p>
+          <Code
+            label="Terminal 2 — Retest the failed check"
+            text={cli + ' retest ' + greeting + ' --run RUN_ID --only greeting'}
+          />
+        </details>
         <p>
           For a longer example, the{' '}
           <a href={source + 'engine/README.md#test-a-two-page-journey'}>
             Americano 1.2 walkthrough
           </a>{' '}
           follows a link, selects decaf and checks the milk option.
+        </p>
+      </section>
+
+      <section id="workflows">
+        <h2>The page opened. Did the order work?</h2>
+        <p>
+          The menu and order page both return HTTP 200. Then the shop shows “Decaf with milk”
+          alongside “Milk is unavailable”. BrewQA stops at the warning, even though the drink looks
+          right.
+        </p>
+        <ol>
+          <li>Open the menu and look for “Customize your coffee”.</li>
+          <li>Follow the link. The drink starts as “Regular”.</li>
+          <li>Choose decaf. Check that the summary changes to “Decaf”.</li>
+          <li>Add milk. Expect “Decaf with milk” with no order error.</li>
+        </ol>
+        <details>
+          <summary>Try the order and retest the fix</summary>
+          <p>
+            Use two terminals at the project root. Stop any earlier practice server with Ctrl+C.
+            This example never places a real order.
+          </p>
+          <Code
+            label="Start the broken shop in terminal 1"
+            text="node fixtures/browser/serve.mjs buggy"
+          />
+          <Preview example="workflow" />
+          <p>
+            In terminal 2, review the four text checks and the error marker <code>order-error</code>
+            . If you agree, replace <code>REVIEWED_SHA256</code> with the preview’s fingerprint.
+          </p>
+          <Code label="Check the order in terminal 2" text={cli + ' test ' + order} />
+          <p>
+            Expect <strong>3 of 4 confirmed</strong>. Step 7 shows <code>SCREEN_ERROR</code>. Keep
+            the run ID. Stop the shop with Ctrl+C and start the fixed version.
+          </p>
+          <Code
+            label="Start the fixed shop in terminal 1"
+            text="node fixtures/browser/serve.mjs clean"
+          />
+          <p>
+            Use the same fingerprint and replace <code>RUN_ID</code> with the failed run’s ID.
+          </p>
+          <Code
+            label="Retest the order in terminal 2"
+            text={cli + ' retest ' + order + ' --run RUN_ID --only customize'}
+          />
+          <p>
+            In the <Link href="/reports">report&nbsp;viewer</Link>, open the failed summary, choose{' '}
+            <strong>Compare a retest</strong> and open the new summary. Look for{' '}
+            <strong>4 of 4 confirmed</strong>. Stop the shop with Ctrl+C.
+          </p>
+        </details>
+        <p>
+          For your own app,{' '}
+          <a href={source + 'docs/testing/rendered-workflows.md'}>
+            choose text that proves each step worked
+          </a>{' '}
+          and ask a developer to identify the error panel that should stop the check.
+        </p>
+      </section>
+
+      <section id="recording">
+        <h2>Record and replay an order</h2>
+        <p>
+          Add milk first, then switch to decaf. On the next visit, BrewQA checks each control before
+          repeating your choice.
+        </p>
+        <ol>
+          <li>Choose actions by number in the terminal. BrewQA runs them in a fresh browser.</li>
+          <li>Review the steps in order. The recording leaves out field values and page text.</li>
+          <li>Approve the replay only if the steps look right. Expect “Decaf with milk”.</li>
+        </ol>
+        <details>
+          <summary>Record a practice order</summary>
+          <p>
+            Use two terminals at the project root. Stop any earlier practice server first. The menu
+            uses sample data. No order leaves your computer.
+          </p>
+          <Code label="Start the shop in terminal 1" text="node fixtures/browser/serve.mjs clean" />
+          <Preview example="recording" />
+          <p>
+            In terminal 2, check the two choices and the expected drink. If you agree, replace{' '}
+            <code>MENU_SHA256</code> with the preview’s fingerprint.
+          </p>
+          <Code
+            label="Start recording in terminal 2"
+            text={cli + ' record ' + practice + ' --approve MENU_SHA256 --save'}
+          />
+          <p>
+            Enter <strong>2</strong> to add milk, <strong>1</strong> to change the blend and{' '}
+            <strong>0</strong> to finish. Press Enter after each number. Use <strong>q</strong> to
+            discard the visit. You have three minutes. Keep the recording ID.
+          </p>
+          <p>
+            Replace <code>RECORDING_ID</code> with that 32-character ID. This review stays offline.
+          </p>
+          <Code
+            label="Review the recording"
+            text={cli + ' plan ' + planArgs('recording') + ' --recording RECORDING_ID'}
+          />
+          <p>
+            Check that “Add milk” comes first. Use the same ID and replace{' '}
+            <code>REPLAY_SHA256</code> with the new fingerprint marked <strong>Replay</strong>.
+          </p>
+          <Code
+            label="Replay the reviewed steps"
+            text={
+              cli +
+              ' replay ' +
+              practice +
+              ' --recording RECORDING_ID --approve REPLAY_SHA256 --save'
+            }
+          />
+          <p>
+            Open the run’s <code>summary.json</code> in the{' '}
+            <Link href="/reports">report&nbsp;viewer</Link>. Look for{' '}
+            <strong>2 of 2 confirmed</strong>. Stop the shop with Ctrl+C.
+          </p>
+          <p>
+            Now try a shop that has replaced “Milk” with “Oat milk”. Start it in terminal 1 and
+            repeat the replay command in terminal 2.
+          </p>
+          <Code label="Start the changed shop" text="node fixtures/browser/serve.mjs changed" />
+          <p>
+            Expect <strong>Blocked at step 2 of 4</strong> in the new report. BrewQA left the
+            renamed checkbox alone. Stop the shop with Ctrl+C.
+          </p>
+        </details>
+        <p>
+          If a control changes, check its purpose with your developer. Follow the{' '}
+          <a href={source + 'docs/testing/record-replay.md'}>recording&nbsp;guide</a> to retest a
+          fix or record a new visit.
         </p>
       </section>
 
@@ -510,6 +757,47 @@ export default function Docs() {
           image hash and run ID to catch a color change. The{' '}
           <Link href="/reports">report&nbsp;viewer</Link> checks each PNG you choose against the
           summary. Stop the example with Ctrl+C when you finish.
+        </p>
+      </section>
+
+      <section id="security">
+        <h2>Who can read a private receipt?</h2>
+        <p>
+          In the <Link href="/dashboard#security">security example</Link>, the owner gets the
+          receipt and a second person is turned away. Switch to the request limit to see why a
+          blocked request needs more context.
+        </p>
+        <p>
+          After <a href="#install">local setup</a>, try these invented observations. The file
+          records two allowed requests and a third refusal. Supply the agreed limit of two so BrewQA
+          can compare them. The reviewer reads the named files offline.
+        </p>
+        <Code
+          label="Review the sample observations"
+          text={cli + ' security --root ../fixtures/security --controls controls.json --limit 2'}
+        />
+        <p>
+          Expect <strong>CHECKED</strong> for the selected comparisons. Follow the{' '}
+          <a href={source + 'docs/testing/security-review.md'}>security walkthrough</a> to review
+          selected source files, browser files and package reports. Keep private files on your
+          computer and confirm any warnings with your team.
+        </p>
+      </section>
+
+      <section id="readiness">
+        <h2>What still needs checking before release?</h2>
+        <p>
+          Compare the <Link href="/dashboard#readiness">two release examples</Link>. Four pages can
+          open successfully while the checkout still needs testing. Start with the empty checklist
+          from the BrewQA folder after <a href="#install">local setup</a>.
+        </p>
+        <Code label="Show missing evidence" text={cli + ' readiness --root ..'} />
+        <p>
+          Expect <strong>INCOMPLETE</strong>. Follow the{' '}
+          <a href={source + 'docs/testing/production-readiness.md'}>release walkthrough</a> to pair
+          saved runs with their original plans. <strong>NOT READY</strong> means a blocker needs
+          attention. <strong>REVIEW</strong> still needs a person to check the build, settings,
+          stored data, outside services and recovery.
         </p>
       </section>
 

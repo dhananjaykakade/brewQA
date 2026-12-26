@@ -13,6 +13,48 @@ import (
 	"github.com/dhananjaykakade/brewQA/engine/internal/plan"
 )
 
+// TestRecordingContract locks the menu and both expected results to one
+// fingerprint. Changing the safe sample or a label requires a new approval.
+func TestRecordingContract(t *testing.T) {
+	const name = "packages/contracts/examples/americano-recording.v1.8.json"
+	r, err := plan.Load("..", name)
+	if err != nil || r.Hash != "a84ab43addcbb859b07e7e1fb1b3d320e1324b065ccf850ff0dda268b40f6d75" ||
+		!slices.Equal(r.Order, []string{"drink"}) || len(r.Plan.Tasks[0].Choices) != 2 {
+		t.Fatal("review the recording contract", err, r.Hash)
+	}
+	data, err := os.ReadFile(filepath.Join("..", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		from, to string
+		ok       bool
+	}{
+		{`"1.8"`, `"1.7"`, false}, {`"click"`, `"submit"`, false},
+		{`"select"`, `"follow"`, false}, {`"choices"`, `"Choices"`, false},
+		{`"label": "Add milk"`, `"label":"X","label":"Y"`, false},
+		{`"Add milk"`, `"change the blend"`, false},
+		{`"Add milk"`, `"<unsafe>"`, false},
+		{`"milk"`, `"order-error"`, false}, {`"required": true`, `"required": false`, false},
+		{`"Regular"`, `" Regular"`, false}, {`"expectText"`, `"expectValue"`, false},
+		{`"decaf"`, `"house"`, true}, {`"Add milk"`, `"Extra milk"`, true},
+		{`"Decaf with milk"`, `"Decaf only"`, true},
+	} {
+		mod := bytes.Replace(data, []byte(tc.from), []byte(tc.to), 1)
+		if bytes.Equal(mod, data) {
+			t.Fatal("stale test", tc)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "check.json"), mod, 0600); err != nil {
+			t.Fatal(err)
+		}
+		next, err := plan.Load(dir, "check.json")
+		if (err == nil) != tc.ok || r.Hash == next.Hash {
+			t.Fatal(tc, err)
+		}
+	}
+}
+
 // TestAmericanoBrowserExample loads the greeting plan, checks its three steps and rejects
 // unsafe changes to the browser instructions.
 func TestAmericanoBrowserExample(t *testing.T) {
@@ -116,6 +158,55 @@ func TestVisualContract(t *testing.T) {
 	review, err := plan.Load("..", "packages/contracts/examples/americano-visual.v1.4.json")
 	if err != nil || review.Hash != "1c63c5533126826f26ae52dd3fd9debcca25847e06469d7b64ab4703f6b32fbb" || len(review.Plan.Tasks) != 1 || !review.Plan.Tasks[0].Audit || review.Plan.Tasks[0].Visual.Mode != "capture" {
 		t.Fatal("review visual contract and migration notes", review.Hash, err)
+	}
+}
+
+// TestWorkflowContract pins the approved drink order. Even changing only the
+// error marker, for example from order-error to sold-out, needs fresh approval.
+func TestWorkflowContract(t *testing.T) {
+	const name = "packages/contracts/examples/americano-workflow.v1.7.json"
+	review, err := plan.Load("..", name)
+	if err != nil || review.Hash != "eb648e1133f1cdcaf29830a26142c0d265a7e368025b6e85f9406163c5103240" ||
+		!slices.Equal(review.Order, []string{"customize"}) {
+		t.Fatal("review workflow contract and migration notes", review.Hash, err)
+	}
+	raw, err := os.ReadFile(filepath.Join("..", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	for _, change := range []struct {
+		from, to string
+		allowed  bool
+	}{
+		{`"1.7"`, `"1.5"`, false},
+		{`"errorTestId": "order-error",`, "", false},
+		{`"order-error"`, `""`, false},
+		{`"order-error"`, `"summary"`, false},
+		{`"order-error"`, `"milk"`, false},
+		{`"order-error"`, `"[role=alert]"`, false},
+		{`"order-error"`, `"order-error","errorTestId":"other"`, false},
+		{`"errorTestId"`, `"ErrorTestID"`, false},
+		{`"audit": true`, `"audit": false`, false},
+		{`"audit": true`, `"audit": true,"visual":{"mode":"capture"}`, false},
+		{`"audit": true`, `"audit": true,"ruleCase":"valid"`, false},
+		{`"expectText"`, `"expectValue"`, false},
+		{`"expectText", "testId": "summary", "value": "Decaf with milk"`, `"expectValue", "testId": "summary", "value": "Decaf with milk"`, false},
+		{`"Regular"`, `" Regular"`, false},
+		{`"order-error"`, `"sold-out"`, true},
+		{`"Regular"`, `"Strong"`, true},
+	} {
+		input := bytes.Replace(raw, []byte(change.from), []byte(change.to), 1)
+		if bytes.Equal(input, raw) {
+			t.Fatal("stale mutation", change)
+		}
+		if err := os.WriteFile(filepath.Join(root, "case.json"), input, 0600); err != nil {
+			t.Fatal(err)
+		}
+		updated, err := plan.Load(root, "case.json")
+		if (err == nil) != change.allowed || updated.Hash == review.Hash {
+			t.Fatal(change, err)
+		}
 	}
 }
 

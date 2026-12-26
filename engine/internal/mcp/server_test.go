@@ -80,6 +80,39 @@ func TestToolValidation(t *testing.T) {
 	}
 }
 
+// TestWorkflowDraft lets a person review the heading and failure panel together.
+// Even a matching fingerprint on a draft cannot open the page.
+func TestWorkflowDraft(t *testing.T) {
+	s, scope := session(t, func(http.ResponseWriter, *http.Request) {
+		t.Error("draft contacted the app")
+	})
+	if err := s.root.WriteFile("package.json", []byte(`{"dependencies":{"vite":"1"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.root.WriteFile("index.html", []byte("<title>Menu</title>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	target, err := json.Marshal(scope.Target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const check = `[{"path":"/","status":200,"audit":true,"errorTestId":"offline","steps":[{"action":"expectText","testId":"title","value":"Menu"}]}]`
+	values := fields{"target": target, "checks": json.RawMessage(check)}
+	req, ok := arguments("brewqa_draft", values)
+	if !ok {
+		t.Fatal("workflow rejected")
+	}
+	result, err := s.call(t.Context(), "brewqa_draft", req)
+	draft, typed := result.(plan.Review)
+	if err != nil || !typed || draft.Plan.SchemaVersion != "1.7" || draft.Plan.Tasks[0].ErrorTestID != "offline" {
+		t.Fatal("lost workflow", err)
+	}
+	req.Approved = draft.Hash
+	if _, err := s.call(t.Context(), "brewqa_run", req); err == nil || err.Error() != "OPERATOR_APPROVAL_REQUIRED" {
+		t.Fatal("draft became a grant", err)
+	}
+}
+
 // TestRuleDraft lets an assistant propose the minimum group size without
 // contacting the page. It cannot turn that suggestion into an approved run.
 func TestRuleDraft(t *testing.T) {

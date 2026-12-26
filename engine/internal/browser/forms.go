@@ -93,15 +93,16 @@ func (f *FormInventory) valid(suggest, track bool) bool {
 }
 
 // privateControl recognizes fields where a plausible answer would be unsafe. For example,
-// some pages use a plain text box for a one-time code. Only the decision leaves Chrome.
+// some pages use a plain text box for a one-time code. During recording the
+// reviewed test ID can identify that field too. Only the decision leaves Chrome.
 const privateControl = `
- const sensitive=el=>{
+ const sensitive=(el,reviewedID='')=>{
   if(['password','file'].includes(el.type) ||
    /(?:^|\s)(?:cc-\S+|one-time-code|current-password|new-password|webauthn|transaction-\S+)(?:\s|$)/i.test(el.getAttribute('autocomplete')||''))return true;
   const refs=el.getAttribute('aria-labelledby')?.trim().split(/\s+/,9)||[];
   // Unusually many labels need manual review. Keep the extra text checks bounded.
   if(refs.length>8 || el.labels?.length>8)return true;
-  return [el.name,el.id,el.title,el.getAttribute('aria-label'),el.getAttribute('placeholder'),
+  return [reviewedID,el.name,el.id,el.title,el.getAttribute('aria-label'),el.getAttribute('placeholder'),
     ...Array.from(el.labels||[],label=>label.textContent),
     ...refs.map(id=>document.getElementById(id)?.textContent)].some(hint=>
     hint?.length>512 || /password|passcode|credit.?card|card.?number|security.?code|one.?time|secret|api.?key|token|bank|payment.?instructions|account.?number|tax.?id|social.?security|(?:^|[^a-z])(?:pin|otp|cvc|cvv|ssn|iban)(?:$|[^a-z])/i.test(hint||''));

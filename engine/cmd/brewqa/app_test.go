@@ -94,6 +94,10 @@ func TestAppLifecycleAndRetest(t *testing.T) {
 	if len(rows) != 8 || rows[0].ExitCode == nil || *rows[0].ExitCode != 0 || rows[2].Actual != 401 || rows[5].Actual != 200 || rows[7].Actual != 401 || !strings.Contains(first.planText(), "received exit 0") {
 		t.Fatal(rows)
 	}
+	release := invokeJSON(t, 2, "readiness", "--root", dir, "--plan", "plan.json", "--run", first.Report.RunID).Readiness
+	if len(release.Checked) != 8 || release.Checked[0].Area != "Build" || release.Checked[1].Area != "Startup" || strings.Contains(release.Text(), address) {
+		t.Fatal("offline review lost the build, startup or API evidence")
+	}
 	for _, name := range []string{"summary.json", "events.jsonl", "report.html"} {
 		data, err := os.ReadFile(filepath.Join(dir, ".brewqa", "runs", first.Report.RunID, name))
 		if err != nil {
@@ -120,6 +124,11 @@ func TestAppLifecycleAndRetest(t *testing.T) {
 	}
 	if err := listener.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if name := os.Getenv("BREWQA_TEST_BROWSER"); name != "" {
+		t.Run("offline readiness after three plans", func(t *testing.T) {
+			checkCombinedReadiness(t, dir, name, first.Report.RunID)
+		})
 	}
 }
 

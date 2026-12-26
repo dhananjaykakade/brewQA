@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- [Compare QA checks](docs/testing/qa-adapters.md) on a sample receipt and saved dependency reports. The opt-in `benchmark:adapters` command shows the time each check took and the changes it missed.
+
+- [Check a fix](docs/testing/project-connection.md#retest-a-saved-check) against the original plan. Compare two linked summaries in the report viewer, see which earlier problems still need a retest and review the selected checks with `brewqa connect --run` and `--only`.
+
+- [Connect a project](docs/testing/project-connection.md) with `brewqa connect`. Review the actual folder, address and steps on this computer. Cancel or grant specific permissions for one local page or browser run.
+
+- Choose a check in the [testing dashboard](apps/web/README.md#testing-dashboard), compare sample results from Get Invoice and Evolve AI and copy a checklist for your team. The guides explain which steps need permission on the test computer.
+
+- Allow Windows browser helpers to release temporary files during the remaining shutdown time. A persistent cleanup failure has its own reason code and [follow-up instructions](docs/testing/production-readiness.md#read-the-decision).
+
+- Combine selected saved runs and local security checks in an [offline release review](docs/testing/production-readiness.md). `brewqa readiness` explains blockers, missing evidence and remaining manual checks. A partial retest cannot silently replace a full plan.
+
+- Show [security evidence coverage](docs/testing/security-review.md#how-much-did-we-check) in both local reviews. Count each category once and keep warnings visible alongside missing evidence.
+
+- Match pnpm lockfiles to [offline OSV reports](docs/testing/security-review.md#check-a-pnpm-lockfile-offline). Both review commands now accept the redacted summary and support `--access admin` for administrator-only checks. Existing owner checks remain the default.
+
+- [Record and replay a local visit](docs/testing/record-replay.md) with an Americano 1.8 menu. Choose actions by number, review their order without field values and approve replay separately. A changed control stops the run before use. The local project checks cover Get Invoice and Evolve AI.
+
+- Check [visible workflow results](docs/testing/rendered-workflows.md) with Americano 1.7. A marked error can fail a page returning HTTP 200. The terminal and both report viewers show progress, including the last failed step. Local exercises cover a changing invoice total and the Evolve AI exam screens.
+
+- Review [selected security evidence](docs/testing/security-review.md) offline with `brewqa security`. The CLI flags possible credential exposure, summarizes dependency evidence and compares isolated database, access and rate-limit observations. Text and JSON explain how to investigate and repeat each check.
+
 - Compare valid, invalid and boundary examples with [Americano 1.6 rule checks](docs/testing/business-rules.md). The CLI, offline report and local viewer show the expected result and what happened. New [project checks](projects/README.md) cover invoice discounts and student name length.
 
 - Suggest invented answers with reasons, ask before uncertain choices and track conditional fields with [guided form checks](docs/testing/form-journeys.md). Version 1.5 can rehearse the local submit handler with a separate grant. [Local project examples](projects/README.md) exercise Get Invoice’s optional sections and Evolve AI’s student validation.

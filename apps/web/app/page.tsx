@@ -167,8 +167,8 @@ export default function Home() {
               Your app, test data and saved reports stay in your workspace. You choose which checks
               to run.
             </p>
-            <Link className="text-link" href="/docs">
-              Read the guide <Chevron />
+            <Link className="text-link" href="/dashboard">
+              Open testing dashboard <Chevron />
             </Link>
           </div>
           <div className="details">

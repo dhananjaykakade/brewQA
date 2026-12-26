@@ -373,3 +373,59 @@ export const rulePlanSchema = formPlanSchema.extend({
 
 /** A checklist for one rule, such as testing the permitted sizes of a booking. */
 export type AmericanoRulePlan = z.infer<typeof rulePlanSchema>;
+
+/**
+ * A workflow checks visible text while watching for a named problem. For example,
+ * a correct drink summary still fails if the shop shows an unavailable item.
+ * The Go policy also checks the opening and closing text and the distinct marker.
+ */
+export const workflowPlanSchema = formPlanSchema.extend({
+  schemaVersion: z.literal('1.7'),
+  tasks: z
+    .array(formPlanSchema.shape.tasks.element.extend({ errorTestId: identifier }))
+    .min(1)
+    .max(4),
+});
+
+/** A 1.7 visit can verify one heading or several results during an order. */
+export type AmericanoWorkflowPlan = z.infer<typeof workflowPlanSchema>;
+
+/**
+ * An owner gives each approved action a plain description. For example, the
+ * tester can choose "Change the blend" without entering a value in the terminal.
+ */
+const menuLabel = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,47}$/);
+/** Limit recording to local controls. A submit or link is never a menu choice. */
+const recordingChoice = z.discriminatedUnion('action', [
+  basicActions[0].extend({ label: menuLabel }),
+  basicActions[1].extend({ label: menuLabel }),
+  z.strictObject({
+    label: menuLabel,
+    action: z.literal('select'),
+    testId: identifier,
+    value: literal,
+  }),
+  z.strictObject({ label: menuLabel, action: z.literal('toggle'), testId: identifier }),
+]);
+
+/**
+ * A 1.8 menu fixes the first and last result. Only the tester chooses the
+ * intervening actions. For example, add milk before changing the blend.
+ * A saved recording and a new approval are required for replay.
+ */
+export const recordingPlanSchema = workflowPlanSchema.extend({
+  schemaVersion: z.literal('1.8'),
+  tasks: z
+    .array(
+      workflowPlanSchema.shape.tasks.element.extend({
+        required: z.literal(true),
+        dependsOn: z.array(identifier).max(0),
+        steps: z.array(basicActions[2]).length(2),
+        choices: z.array(recordingChoice).min(1).max(10),
+      }),
+    )
+    .length(1),
+});
+
+/** An approved menu is separate from the redacted list of choices made in one visit. */
+export type AmericanoRecordingPlan = z.infer<typeof recordingPlanSchema>;

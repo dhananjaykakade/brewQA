@@ -5,9 +5,91 @@
  * @see https://nodejs.org/api/test.html
  */
 
+import { adapterBrowser, receiptPlan, receipts } from './adapters.mjs';
 import { aggregate, parseBrowser, readBatch, summarize } from './results.mjs';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+
+/** Only the fixed comparison can run. A URL or an implicit screenshot grant must fail. */
+test('the adapter comparison requires a browser and explicit screenshot permission', () => {
+  const args = ['--browser', 'chrome', '--allow-screenshots'];
+  for (const name of ['chrome', 'chromium', 'edge'])
+    assert.equal(adapterBrowser([args[0], name, args[2]]), name);
+  for (const invalid of [
+    [],
+    args.slice(0, 2),
+    ['--browser', 'other', args[2]],
+    [...args, '--target', 'http://127.0.0.1:3000'],
+    ['--browser', 'chrome', '--save'],
+  ]) {
+    assert.throws(() => adapterBrowser(invalid), /--allow-screenshots/);
+  }
+});
+
+/** Refuse a custom target before building anything, without printing a user's private URL. */
+test('the adapter command rejects extra arguments without emitting a report or echoing input', () => {
+  const script = fileURLToPath(new URL('./adapters.mjs', import.meta.url));
+  const attempt = spawnSync(
+    process.execPath,
+    [script, '--browser', 'chrome', '--allow-screenshots', '--target', 'https://private.invalid'],
+    { encoding: 'utf8', timeout: 5000, windowsHide: true },
+  );
+  assert.equal(attempt.status, 1);
+  assert.equal(attempt.stdout, '');
+  assert.match(attempt.stderr, /^Comparison incomplete\. Use --browser /);
+  assert.doesNotMatch(attempt.stderr, /private\.invalid/);
+});
+
+/** Each tool sees the same single change. A faded footer must not alter the order text. */
+test('the receipt controls isolate naming, visibility, keyboard and order changes', () => {
+  const pages = receipts();
+  assert.equal(new Set(Object.values(pages)).size, 8);
+  assert.ok(pages.clean.includes('>Mark as ready<'));
+  assert.equal(
+    pages.button.replace('data-testid="pay"></button>', 'data-testid="pay">Mark as ready</button>'),
+    pages.clean,
+  );
+  assert.equal(pages.field.replace('<input>', ''), pages.clean);
+  assert.equal(pages.language.replace('<html>', '<html lang="en">'), pages.clean);
+  assert.equal(pages.contrast.replace('#eeeeee', '#626e67'), pages.clean);
+  assert.equal(pages.keyboard.replace(' tabindex="-1"', ''), pages.clean);
+  assert.equal(pages.color.replaceAll('#912d31', '#21483b'), pages.clean);
+  assert.equal(pages.message.replace("'Order delayed'", "'Order ready'"), pages.clean);
+});
+
+/** A timing comparison must never give a read-only audit the receipt's click or capture grants. */
+test('each receipt plan keeps only its intended checks and pins the original screenshot', () => {
+  const task = (mode, reference) => receiptPlan(4173, mode, reference).tasks[0];
+  assert.equal(receiptPlan(4173, 'audit').target, 'http://127.0.0.1:4173');
+  for (const port of ['https://example.invalid', 0, 1.5, 65536])
+    assert.throws(() => receiptPlan(port, 'audit'));
+  const audit = task('audit');
+  assert.equal(audit.audit, true);
+  assert.ok(!audit.steps && !audit.visual);
+  const text = task('text');
+  assert.ok(!text.audit && !text.visual);
+  assert.equal(text.steps.at(-1).value, 'Order ready');
+  const capture = task('capture');
+  assert.deepEqual(capture.steps, text.steps);
+  assert.deepEqual(capture.visual, { mode: 'capture' });
+  const runId = '1'.repeat(32);
+  const sha256 = 'a'.repeat(64);
+  const compare = task('pixels', { runId, results: [{ visual: { sha256 } }] });
+  assert.deepEqual(compare.steps, text.steps);
+  assert.deepEqual(compare.visual, {
+    mode: 'compare',
+    baselineRun: runId,
+    sha256,
+    maxChangedPixels: 0,
+  });
+  assert.throws(() => task('pixels'));
+  assert.throws(() => task('pixels', { runId: 'invalid', results: [{ visual: { sha256 } }] }));
+  assert.throws(() => task('pixels', { runId, results: [{ visual: { sha256: [sha256] } }] }));
+  assert.throws(() => task('pixels', { runId, results: [{ visual: { sha256: 'missing' } }] }));
+  assert.throws(() => task('upload'));
+});
 
 /** Create a complete sample group of basic measurements. */
 function batch() {

@@ -1,5 +1,5 @@
-// Package evidence stores local run records. Only the fields in Report may
-// cross this boundary. In particular a request URL, plan or response cannot.
+// Package evidence stores local reports and redacted recordings.
+// A request URL, plan or response must stay outside this boundary.
 package evidence
 
 // Keep a local record only when saving was approved. Progress is recorded as the checks finish.
@@ -62,7 +62,61 @@ type TaskResult struct {
 	Visual *visual.Result `json:"visual,omitempty"`
 	// Rule compares the approved expectation with a safe label, for example "above the maximum".
 	Rule *browser.Rule `json:"rule,omitempty"`
+	// Workflow shows which visible results were confirmed, for example two of three.
+	Workflow *browser.Workflow `json:"workflow,omitempty"`
 	httpcheck.Result
+}
+
+// auditedVisit checks the common limits for rules and workflows. For example,
+// a browser comparison cannot be attached to a screenshot or an API request.
+func (t TaskResult) auditedVisit() bool {
+	return t.Kind == "browser" && t.Audit && !t.Capture && t.Visual == nil &&
+		browser.Supported(t.Browser) && t.Steps >= 1 && t.Steps <= 12 && t.Expected == 200 &&
+		t.FailedStep >= 0 && t.FailedStep <= t.Steps && (t.Outcome == "PASS") == (t.Code == "")
+}
+
+// validWorkflow rejects impossible progress. When a click fails at step 2, the
+// first screen must have passed and no later screen can count as confirmed.
+func (t TaskResult) validWorkflow() bool {
+	w := t.Workflow
+	screenFailure := t.Code == "SCREEN_ERROR" || t.Code == "SCREEN_UNSETTLED"
+	changed := t.Code == "REPLAY_TARGET_CHANGED"
+	if w == nil {
+		return !screenFailure && !changed
+	}
+	if t.Rule != nil || !t.auditedVisit() || w.Matched > 0 && t.Actual == 0 || len(w.Checkpoints) == 0 || w.Checkpoints[0] != 1 ||
+		w.Checkpoints[len(w.Checkpoints)-1] != t.Steps || w.Matched < 0 || w.Matched > len(w.Checkpoints) {
+		return false
+	}
+	before := 0
+	for i, step := range w.Checkpoints {
+		if i > 0 && step <= w.Checkpoints[i-1] {
+			return false
+		}
+		if step < t.FailedStep {
+			before++
+		}
+	}
+	// A changed control blocks only an intervening action. The opening check
+	// passed and the closing check cannot have run.
+	if changed {
+		return t.Required && t.Outcome == "BLOCKED" && t.Actual == 200 && len(w.Checkpoints) == 2 &&
+			t.FailedStep > 1 && t.FailedStep < t.Steps && w.Matched == 1 && len(t.Issues) == 0
+	}
+	if t.Outcome == "PASS" {
+		return t.Actual == 200 && t.FailedStep == 0 && w.Matched == len(w.Checkpoints) && len(t.Issues) == 0
+	}
+	// The page audit runs only after the final confirmation.
+	if t.Code == "DOM_ISSUES" {
+		return t.Outcome == "FAIL" && len(t.Issues) != 0 && t.Actual == 200 && t.FailedStep == 0 && w.Matched == len(w.Checkpoints)
+	}
+	if screenFailure || t.Code == "TEXT_MISMATCH" {
+		if t.Outcome != "FAIL" || t.Actual != 200 || t.FailedStep == 0 ||
+			t.Code != "SCREEN_ERROR" && !slices.Contains(w.Checkpoints, t.FailedStep) {
+			return false
+		}
+	}
+	return t.FailedStep == 0 || w.Matched == before
 }
 
 // validRule prevents a raw answer or an impossible comparison reaching evidence.
@@ -72,9 +126,7 @@ func (t TaskResult) validRule() bool {
 	if r == nil {
 		return true
 	}
-	if !r.Valid() || t.Kind != "browser" || !t.Audit || t.Capture || t.Visual != nil ||
-		!browser.Supported(t.Browser) || t.Steps < 1 || t.Steps > 12 || t.Expected != 200 ||
-		t.FailedStep < 0 || t.FailedStep > t.Steps || (t.Outcome == "PASS") != (t.Code == "") {
+	if !r.Valid() || !t.auditedVisit() {
 		return false
 	}
 	if r.Observed == "notChecked" {
@@ -118,19 +170,25 @@ type Report struct {
 	Results []TaskResult `json:"results"`
 }
 
-// validRules keeps a set of up to four examples together. A retest can select
-// just one, but a missing rule on another row makes the report inconsistent.
-func (r Report) validRules() bool {
-	count := 0
+// validComparisons keeps each set of up to four visits together. A retest can
+// select one workflow, but a rule and a workflow cannot share the same plan.
+func (r Report) validComparisons() bool {
+	rules, workflows := 0, 0
 	for _, row := range r.Results {
+		if row.Code == "REPLAY_TARGET_CHANGED" && r.TotalTasks != 1 {
+			return false
+		}
+		if !row.validRule() || !row.validWorkflow() {
+			return false
+		}
 		if row.Rule != nil {
-			count++
-			if !row.validRule() {
-				return false
-			}
+			rules++
+		}
+		if row.Workflow != nil {
+			workflows++
 		}
 	}
-	return count == 0 || count == len(r.Results) && count <= r.TotalTasks && r.TotalTasks <= 4
+	return rules+workflows == 0 || (rules == len(r.Results) || workflows == len(r.Results)) && len(r.Results) <= r.TotalTasks && r.TotalTasks <= 4
 }
 
 // summary wraps the report with the file format version and an integrity check. This is the
@@ -191,11 +249,17 @@ func child(parent *os.Root, name string, create, exclusive bool) (*os.Root, erro
 // runDir opens or creates the folder for one validated run identifier. A pasted path cannot
 // select an arbitrary destination.
 func runDir(root *os.Root, id string, create bool) (*os.Root, error) {
+	return privateDir(root, "runs", id, create)
+}
+
+// privateDir pins each level of a fixed evidence area. For example, a link
+// named recordings cannot direct a new file into another project.
+func privateDir(root *os.Root, area, id string, create bool) (*os.Root, error) {
 	if !runID.MatchString(id) {
 		return nil, ErrRead
 	}
 	dir := root
-	for _, name := range []string{".brewqa", "runs", id} {
+	for _, name := range []string{".brewqa", area, id} {
 		next, err := child(dir, name, create, name == id)
 		if dir != root {
 			err = errors.Join(err, dir.Close())
@@ -221,7 +285,7 @@ func Read(root *os.Root, id string) (Report, error) {
 	if err != nil {
 		return Report{}, ErrRead
 	}
-	data, err := readSummary(dir)
+	data, err := readEvidence(dir, "summary.json")
 	if closeErr := dir.Close(); err != nil || closeErr != nil {
 		return Report{}, ErrRead
 	}
@@ -229,7 +293,7 @@ func Read(root *os.Root, id string) (Report, error) {
 	if json.Unmarshal(data, &s) != nil || s.SchemaVersion != 1 || s.Report.RunID != id {
 		return Report{}, ErrRead
 	}
-	if !s.Report.validRules() {
+	if !s.Report.validComparisons() {
 		return Report{}, ErrRead
 	}
 	expected, err := s.encode()
@@ -239,10 +303,9 @@ func Read(root *os.Root, id string) (Report, error) {
 	return s.Report, nil
 }
 
-// readSummary loads only the expected summary file within its size limit. A similarly named
-// temporary file is ignored.
-func readSummary(dir *os.Root) ([]byte, error) {
-	const name = "summary.json"
+// readEvidence loads only the final file within its size limit. For example,
+// a temporary recording left by an interruption cannot be reviewed.
+func readEvidence(dir *os.Root, name string) ([]byte, error) {
 	info, err := dir.Lstat(name)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSummaryBytes {
 		return nil, ErrRead
@@ -316,7 +379,7 @@ func (w *Writer) Close() error {
 // Record adds the completed result of one task to the local log. A failed check is recorded
 // just as a passed one is.
 func (w *Writer) Record(result TaskResult) error {
-	if !result.validRule() {
+	if !result.validRule() || !result.validWorkflow() {
 		return ErrWrite
 	}
 	return w.appendEvent(event{Type: "result", Result: &result})
@@ -340,7 +403,7 @@ func (w *Writer) appendEvent(entry event) error {
 // The viewer can open the HTML report after the run, and the retest command reads the matching
 // finished summary.
 func (w *Writer) Finish(report *Report, version string) error {
-	if !report.validRules() {
+	if !report.validComparisons() {
 		return ErrWrite
 	}
 	report.RunID = w.id

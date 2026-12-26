@@ -1,0 +1,70 @@
+{
+  "earlier": {
+    "schemaVersion": 1,
+    "engineVersion": "0.1.0-dev",
+    "startedAt": "2026-12-20T10:00:00.000Z",
+    "finishedAt": "2026-12-20T10:00:01.100Z",
+    "report": {
+      "runId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "totalTasks": 1,
+      "planId": "coffee-order",
+      "sha256": "eb648e1133f1cdcaf29830a26142c0d265a7e368025b6e85f9406163c5103240",
+      "verdict": "NOT READY",
+      "results": [
+        {
+          "id": "customize",
+          "required": true,
+          "kind": "browser",
+          "browser": "chrome",
+          "steps": 7,
+          "failedStep": 7,
+          "audit": true,
+          "workflow": {
+            "checkpoints": [1, 3, 5, 7],
+            "matched": 3
+          },
+          "outcome": "FAIL",
+          "code": "SCREEN_ERROR",
+          "expectedStatus": 200,
+          "actualStatus": 200,
+          "durationMs": 1100
+        }
+      ]
+    },
+    "checksum": "fc5c861616b511e84d10c88732f16b6de211e9a74241a7b2dd9fe58fe121ec91"
+  },
+  "retest": {
+    "schemaVersion": 1,
+    "engineVersion": "0.1.0-dev",
+    "startedAt": "2026-12-20T10:05:00.000Z",
+    "finishedAt": "2026-12-20T10:05:01.100Z",
+    "report": {
+      "runId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "retestOf": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "selected": ["customize"],
+      "totalTasks": 1,
+      "planId": "coffee-order",
+      "sha256": "eb648e1133f1cdcaf29830a26142c0d265a7e368025b6e85f9406163c5103240",
+      "verdict": "PASSED CHECKED SCOPE",
+      "results": [
+        {
+          "id": "customize",
+          "required": true,
+          "kind": "browser",
+          "browser": "chrome",
+          "steps": 7,
+          "audit": true,
+          "workflow": {
+            "checkpoints": [1, 3, 5, 7],
+            "matched": 4
+          },
+          "outcome": "PASS",
+          "expectedStatus": 200,
+          "actualStatus": 200,
+          "durationMs": 1100
+        }
+      ]
+    },
+    "checksum": "ea54355a6f56e31f3600f48247bf119f6d0d26ddaa965595166e5936437e300c"
+  }
+}

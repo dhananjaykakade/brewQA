@@ -23,6 +23,14 @@ test('home page opens', async () => {
 
 Use `expectPlan` to check a reviewed plan and `expectRetest` to repeat selected checks with their prerequisites. The [package guide](packages/npm/README.md) explains how to verify the build and choose the smaller CLI-only install.
 
+## Review security evidence
+
+Try the [offline receipt example](docs/testing/security-review.md) to see who could open a private record, when a request was blocked and how to follow up on a warning. `brewqa security` reads only the files you name. It can check source and browser files for possible credentials, count declared dependencies and explain an existing npm advisory report. A checked example leaves production readiness open.
+
+## Review a release
+
+Run `brewqa readiness --root .` for a starting checklist. The [release walkthrough](docs/testing/production-readiness.md) shows how to combine saved test runs and security evidence. You can see blockers, missing checks and what the release owner still needs to verify, even after the test servers have stopped.
+
 ## Check a form
 
 [Try the field inventory](docs/testing/form-discovery.md) on a local example. Add `--forms` to an approved browser audit to list visible controls, required fields and missing labels without printing their values. See the [real-project checks](projects/README.md) for repeatable Get Invoice, Evolve AI and private form examples.
@@ -31,9 +39,17 @@ Use `expectPlan` to check a reviewed plan and `expectRetest` to repeat selected 
 
 Check [validation and business rules](docs/testing/business-rules.md) with a group of 4, a rejected group of 3 and both size limits. The local report explains what you expected and what the app showed without recording the answers.
 
+## Check what someone sees
+
+[Try a coffee order that fails with HTTP 200](docs/testing/rendered-workflows.md). Follow the drink from the menu to the final summary. See why a visible order error stops the check, then retest the fix with the same plan.
+
+[Record your own order and replay it](docs/testing/record-replay.md). Choose milk before decaf, check the recorded steps and try again after the shop changes the checkbox label.
+
 ## Check a page visually
 
 [Capture a receipt and reproduce a visual regression](docs/testing/visual-checks.md) with an approved local browser. Compare a pinned reference, inspect changed pixels and check for six common image, layout and labeling problems. Images stay in the run directory. Ask your existing assistant to draft page checks with `brewqa_draft`, or use `brewqa draft` for an offline starting point.
+
+Try the [keyboard and receipt examples](docs/testing/qa-adapters.md) to see which checks catch a changed color, a wrong order status or a button that Tab skips.
 
 ## Use an assistant
 
@@ -49,7 +65,11 @@ pnpm verify
 pnpm dev
 ```
 
-Open [the local preview](http://127.0.0.1:3000). Try the simulated greeting check, open [the quickstart](http://127.0.0.1:3000/docs) or view a [saved summary](http://127.0.0.1:3000/reports). The site never executes a plan or uploads reports.
+Open [the local preview](http://127.0.0.1:3000). On the [testing dashboard](http://127.0.0.1:3000/dashboard), compare a 10% invoice discount with one over the limit. Copy a checklist for your team, follow [the quickstart](http://127.0.0.1:3000/docs) or view a [saved summary](http://127.0.0.1:3000/reports). The site never executes a plan or uploads reports.
+
+Choose **Connect a project** to [practice a private review](docs/testing/project-connection.md). The local runner shows the selected folder, test address, steps and requested access. Cancel or approve one run on the test computer.
+
+In [Reports](http://127.0.0.1:3000/reports), choose **Try a failed order**, then **See the fix**. The café confirms three of four results before the repair and all four afterward. To check your own fix, [repeat a saved check](docs/testing/project-connection.md#retest-a-saved-check) and compare both summaries on this device.
 
 Try [a page check](http://127.0.0.1:3000/examples) with a saved response. Choose a missing page and see when a 404 passes. The [package walkthrough](http://127.0.0.1:3000/packages) shows how to verify the private archive, install it offline and run the same test on your computer.
 
