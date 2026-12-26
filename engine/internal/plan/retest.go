@@ -16,6 +16,17 @@ import (
 // saved run.
 var errSelection = errors.New("INVALID_RETEST_SELECTION")
 
+// RetestOrder lists the checks a person will approve, without starting a run.
+// For example, choosing the cart also includes the home page it depends on.
+// RunRoot checks the saved run and the plan again after the person decides.
+func (review Review) RetestOrder(root *os.Root, req Request) ([]string, error) {
+	tasks := make(map[string]Task, len(review.Plan.Tasks))
+	for _, task := range review.Plan.Tasks {
+		tasks[task.ID] = task
+	}
+	return retestOrder(root, req, review, tasks)
+}
+
 // retestOrder matches the previous report to the current plan and browser. A changed
 // expectation requires a new full run.
 // Rebuild the scope from the freshly approved plan. Prior results establish

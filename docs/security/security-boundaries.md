@@ -16,6 +16,10 @@ The [listener](../../engine/internal/connection/server.go) binds only to IPv4 lo
 
 After approval the [command](../../engine/cmd/brewqa/connect.go) passes the same open directory and reviewed fingerprint to the shared runner. The fingerprint covers the plan, not the contents of the running app. Cancellation before approval does not start a test or write evidence. Ctrl+C during execution cannot reverse earlier effects.
 
+A [guided retest](../testing/project-connection.md#retest-a-saved-check) accepts the run ID and check names only from the local operator. A saved summary limits membership. The original plan supplies all steps and expectations. Each retest needs new permission for the selected checks and any prerequisites. A previous grant cannot authorize another visit, screenshot or write.
+
+The browser independently validates both summaries before comparing them. It checks their direct relationship and visible expectations, but has no access to the original dependency graph. The optional copy action includes plan and check names and a run ID. Review them before sharing. A copied request carries no permission.
+
 ## Chromium checks
 
 The operator explicitly selects a supported browser and approves the reviewed interaction plan. Each task starts a new headless process with a disposable data directory, no existing profile, no debugging port and a private [Chromium pipe](https://developer.chrome.com/blog/remote-debugging-port). The engine closes its pipes, waits for its child and removes its temporary profile. It never requests sandbox deactivation. Restricted hosts may prevent startup.

@@ -75,6 +75,26 @@ func TestRequiredAccess(t *testing.T) {
 	}
 }
 
+// TestRetestPermissions excludes unselected actions. Rechecking the delivery
+// fields needs a fresh browser, but only the confirmation step submits a form.
+func TestRetestPermissions(t *testing.T) {
+	req, review := example(t, "americano-forms.v1.5")
+	req.RetestOf, req.Only = strings.Repeat("a", 32), []string{"delivery"}
+	review.Order = req.Only
+	p, err := preview(req, review)
+	if err != nil || len(p.Tasks) != 1 || p.Total != 2 {
+		t.Fatal("unexpected selection", err)
+	}
+	choices := url.Values{"decision": {"approve"}, "visit": {"yes"}, "browser": {"yes"}}
+	if !p.valid(choices) {
+		t.Fatal("asked for unrelated permissions")
+	}
+	choices.Set("submit", "yes")
+	if p.valid(choices) {
+		t.Fatal("unexpected submit grant")
+	}
+}
+
 // TestWrongScope never offers an approval page for a different port, browser
 // path or a recording that needs its own guided visit.
 func TestWrongScope(t *testing.T) {

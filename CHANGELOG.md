@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Check a fix](docs/testing/project-connection.md#retest-a-saved-check) against the original plan. Compare two linked summaries in the report viewer, see which earlier problems still need a retest and review the selected checks with `brewqa connect --run` and `--only`.
+
 - [Connect a project](docs/testing/project-connection.md) with `brewqa connect`. Review the actual folder, address and steps on this computer. Cancel or grant specific permissions for one local page or browser run.
 
 - Choose a check in the [testing dashboard](apps/web/README.md#testing-dashboard), compare sample results from Get Invoice and Evolve AI and copy a checklist for your team. The guides explain which steps need permission on the test computer.

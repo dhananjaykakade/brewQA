@@ -6,6 +6,7 @@
  * @see https://nodejs.org/api/test.html
  */
 
+import { compareRuns, firstProblem, nextStep } from '../app/reports/retest.ts';
 import { maxBytes, readScreenshot, readSummary } from '../app/reports/summary.ts';
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
@@ -28,6 +29,84 @@ function sign(report) {
   const checksum = createHash('sha256').update(JSON.stringify(body)).digest('hex');
   return JSON.stringify({ ...body, checksum });
 }
+
+/** The café always expects the same drink, including when milk is unavailable. */
+test('compares both sample files in either order and keeps the failed step', async () => {
+  const coffee = JSON.parse(readFileSync(new URL('../app/reports/coffee.json', import.meta.url)));
+  const earlier = await load(JSON.stringify(coffee.earlier));
+  const retest = await load(JSON.stringify(coffee.retest));
+  for (const pair of [compareRuns(earlier, retest), compareRuns(retest, earlier)]) {
+    assert.equal(pair.earlier.report.results[0].failedStep, 7);
+    assert.equal(pair.earlier.report.results[0].workflow.matched, 3);
+    assert.equal(pair.retest.report.results[0].workflow.matched, 4);
+    assert.match(nextStep(firstProblem(pair.earlier.report.results)), /warning/);
+    assert.equal(firstProblem(pair.retest.report.results), undefined);
+  }
+  // Each change can pass a single-file check. The pair must still agree.
+  for (const fields of [
+    { browser: 'edge' },
+    { workflow: { checkpoints: [1, 4, 5, 7], matched: 4 } },
+    { steps: 8, workflow: { checkpoints: [1, 3, 5, 8], matched: 4 } },
+  ]) {
+    const changed = await load(
+      sign({
+        ...retest.report,
+        results: [{ ...retest.report.results[0], ...fields }],
+      }),
+    );
+    assert.throws(() => compareRuns(earlier, changed), /expectations/);
+  }
+});
+
+/** An identical plan name or a fresh checksum cannot link independent runs. */
+test('requires a direct link, matching scope and unchanged expectations', async () => {
+  const { runId, ...rest } = sample.report;
+  const [home, missing] = rest.results;
+  const retest = { runId: '4'.repeat(32), retestOf: runId, selected: ['missing-page'], ...rest };
+  const first = await load(JSON.stringify(sample));
+  const repeat = await load(sign(retest));
+  assert.equal(compareRuns(repeat, first).earlier, first);
+  assert.throws(() => compareRuns(first, first), /unlinked/);
+  for (const change of [
+    { retestOf: '5'.repeat(32) },
+    { sha256: '0'.repeat(64) },
+    { totalTasks: 3 },
+    { planId: 'different' },
+    { results: [missing, home] },
+    { results: [home, { ...missing, required: false }] },
+    { results: [home, { ...missing, expectedStatus: 200, actualStatus: 200 }] },
+  ]) {
+    const other = await load(sign({ ...retest, ...change }));
+    assert.throws(() => compareRuns(first, other), /unlinked|plan|expectations/);
+  }
+  // When someone rechecks a retest, the immediate parent limits the selection.
+  const part = await load(sign({ ...retest, selected: ['home'], results: [home] }));
+  const next = await load(sign({ ...part.report, runId: '6'.repeat(32), retestOf: retest.runId }));
+  assert.equal(compareRuns(part, next).earlier, part);
+  assert.throws(() => compareRuns(first, next), /unlinked/);
+  const wider = await load(sign({ ...next.report, results: [home, missing] }));
+  assert.throws(() => compareRuns(part, wider), /expectations/);
+  const cycle = await load(sign({ ...part.report, retestOf: next.report.runId }));
+  assert.throws(() => compareRuns(cycle, next), /unlinked/);
+});
+
+/** Prefer the failed sign-in to a blocked basket and keep optional issues visible. */
+test('guidance points to the earlier cause, cancellation and optional checks', () => {
+  const blocked = { required: true, outcome: 'BLOCKED', code: 'PREREQUISITE_FAILED' };
+  const optional = { required: false, outcome: 'FAIL', code: 'VISUAL_MISMATCH' };
+  const signIn = { required: true, outcome: 'FAIL', code: 'STATUS_MISMATCH' };
+  const app = { required: true, outcome: 'ERROR', code: 'HTTP_UNAVAILABLE' };
+  assert.equal(firstProblem([optional, blocked, signIn]), signIn);
+  assert.equal(firstProblem([app, signIn]), signIn);
+  assert.match(nextStep(app), /original address/);
+  assert.equal(firstProblem([optional]), optional);
+  assert.equal(firstProblem([blocked]), blocked);
+  assert.match(nextStep(blocked), /earlier check/);
+  assert.match(nextStep({ code: 'CANCELLED' }), /unfinished/);
+  assert.match(nextStep({ code: 'REPLAY_TARGET_CHANGED' }), /record and review/);
+  assert.match(nextStep({ code: 'VALIDITY_MISMATCH' }), /practice answer/);
+  assert.match(nextStep({ outcome: 'ERROR', code: 'OTHER' }), /could not finish/);
+});
 /** Check that even a re-signed report cannot skip a screen or count a failed result. */
 test('workflow progress follows the approved steps and keeps private text out', async () => {
   const row = {
@@ -131,7 +210,9 @@ test('reads canonical Go retest bytes with a prerequisite and rejects reordered 
     '"expectedStatus":200,"actualStatus":200,"durationMs":23},{"id":"missing-page","required":true,' +
     '"outcome":"PASS","expectedStatus":404,"actualStatus":404,"durationMs":14}]},' +
     '"checksum":"514ab1154e53e9944f8c5936a4f94b055dafeb648ea4cf7ef437a9be1f7c372a"}';
-  const { report } = await load(raw);
+  const saved = await load(raw);
+  const { report } = saved;
+  assert.equal(compareRuns(await load(JSON.stringify(sample)), saved).retest, saved);
   assert.deepEqual(report.selected, ['missing-page']);
   assert.deepEqual(
     report.results.map((row) => row.id),
@@ -252,7 +333,14 @@ test('distinguishes a rule mismatch from an incomplete comparison and a failed p
         results: [{ ...row, ...change }],
       }),
     );
-  await read({});
+  const original = await read({});
+  // The same input can show a different error after a change. A different
+  // expected error, even one that makes the new result pass, changes the test.
+  const { runId, ...plan } = original.report;
+  const retry = { runId: '7'.repeat(32), retestOf: runId, selected: [row.id], ...plan };
+  const otherRule = { ...row.rule, expected: 'typeMismatch' };
+  const altered = await load(sign({ ...retry, results: [{ ...row, rule: otherRule }] }));
+  assert.throws(() => compareRuns(original, altered), /expectations/);
   const unchecked = { ...row.rule, observed: 'notChecked' };
   await read({ rule: unchecked, code: 'ELEMENT_MISSING' });
   await read({ rule: unchecked, failedStep: 1 });
@@ -378,6 +466,17 @@ test('reports keep screenshot hashes, diagnostics and threshold outcomes consist
   };
   const report = { ...sample.report, totalTasks: 1, verdict: 'NOT READY', results: [row] };
   assert.deepEqual((await load(sign(report))).report, report);
+  // A receipt may change, but raising the allowed difference is a new plan.
+  const { runId, ...plan } = report;
+  const retry = { runId: '8'.repeat(32), retestOf: runId, selected: [row.id], ...plan };
+  const altered = await load(
+    sign({
+      ...retry,
+      results: [{ ...row, visual: { ...image, maxChangedPixels: 12 } }],
+    }),
+  );
+  const earlier = await load(sign(report));
+  assert.throws(() => compareRuns(earlier, altered), /expectations/);
   for (const change of [
     { visual: { ...image, changedPixels: 2 } },
     { visual: { ...image, diffSha256: undefined } },

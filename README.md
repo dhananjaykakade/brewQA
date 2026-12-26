@@ -67,6 +67,8 @@ Open [the local preview](http://127.0.0.1:3000). On the [testing dashboard](http
 
 Choose **Connect a project** to [practice a private review](docs/testing/project-connection.md). The local runner shows the selected folder, test address, steps and requested access. Cancel or approve one run on the test computer.
 
+In [Reports](http://127.0.0.1:3000/reports), choose **Try a failed order**, then **See the fix**. The café confirms three of four results before the repair and all four afterward. To check your own fix, [repeat a saved check](docs/testing/project-connection.md#retest-a-saved-check) and compare both summaries on this device.
+
 Try [a page check](http://127.0.0.1:3000/examples) with a saved response. Choose a missing page and see when a 404 passes. The [package walkthrough](http://127.0.0.1:3000/packages) shows how to verify the private archive, install it offline and run the same test on your computer.
 
 ## Try the CLI

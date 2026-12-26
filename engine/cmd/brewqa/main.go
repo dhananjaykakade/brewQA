@@ -45,7 +45,7 @@ const (
   brewqa espresso --target http://127.0.0.1:PORT [--path /] [--expect 200] [--json]
   brewqa draft --root DIR --target ORIGIN [--package DIR] [--path PAGE...] [--audit] [--capture] [--json]
   brewqa plan --root DIR --plan FILE.json [--recording ID] [--json]
-  brewqa connect --root DIR --plan FILE.json --target ORIGIN [--browser NAME]
+  brewqa connect --root DIR --plan FILE.json --target ORIGIN [--browser NAME] [--run ID --only TASK...]
   brewqa record --root DIR --plan MENU.json --target ORIGIN --browser NAME --approve MENU_SHA256 --save [--json]
   brewqa replay --root DIR --plan MENU.json --recording ID --target ORIGIN --browser NAME --approve REPLAY_SHA256 [--save] [--json]
   brewqa test --root DIR --plan FILE.json --target ORIGIN --approve SHA256 [--save] [--json]
@@ -63,6 +63,7 @@ Use --root alone for the checklist. A release always needs human confirmation.
 Plan previews the checks without contacting the app. Test requires the reviewed
 hash and exact loopback origin. Never approve a plan without reviewing it.
 Connect prints a private review link for an already running local test app.
+To repeat a saved check, add --run RUN_ID --only TASK. Review its prerequisites too.
 Open it on this computer within five minutes. Choose Cancel or press Ctrl+C to stop.
 For browser checks add --browser chrome, chromium or edge. Use test for app commands and APIs.
 For browser plans add --profile americano --browser chrome (or chromium or edge)

@@ -246,8 +246,8 @@ export default function Docs() {
             <code>summary.json</code> in the <Link href="/reports">report viewer</Link>.
           </p>
           <p>
-            For builds, sign-in or API changes, follow <a href="#app">Login and APIs</a>. Use the{' '}
-            <a href="#recording">recording guide</a> to record or replay a visit.
+            For builds, sign-in or API changes, follow <a href="#app">Login&nbsp;and&nbsp;APIs</a>.
+            Use the <a href="#recording">recording&nbsp;guide</a> to record or replay a visit.
           </p>
         </details>
       </section>
@@ -327,9 +327,9 @@ export default function Docs() {
       <section id="reports">
         <h2>Read a report and retest</h2>
         <p>
-          In the BrewQA folder, find <code>.brewqa/runs/RUN_ID/summary.json</code>. Use the run ID
-          printed by the command with <code>--save</code>. For an offline view, open{' '}
-          <code>report.html</code> in the same folder.
+          Try a sample first. Choose <strong>Try a failed order</strong> in the viewer. The café
+          couldn’t add milk at step 7. Choose <strong>See the fix</strong> to compare three
+          confirmed results with four after the fix.
         </p>
         <div className="actions">
           <Link href="/reports" className="button">
@@ -339,10 +339,27 @@ export default function Docs() {
             CLI reference <Chevron external />
           </a>
         </div>
+        <h3>Check your own result</h3>
+        <ol>
+          <li>
+            In the test folder, find <code>.brewqa/runs/RUN_ID/summary.json</code>. Use the ID
+            printed when you saved the report. Open that original file in the viewer, or use{' '}
+            <code>report.html</code> offline.
+          </li>
+          <li>
+            Compare <strong>Expected</strong> with <strong>Actual</strong>. A page can return 200
+            and still show the wrong greeting. Open <strong>How to retest a check</strong> to choose
+            a check and copy a request for a trusted teammate.
+          </li>
+          <li>
+            After the fix, review the same plan and save a new report. Choose{' '}
+            <strong>Compare a retest</strong> and open the new summary. If you opened the newer file
+            first, use <strong>Compare reports</strong> and choose the earlier file.
+          </li>
+        </ol>
         <p>
-          Choose the original version 1 summary, up to 64 KiB. The viewer checks the file in this
-          tab without uploading it. Compare <strong>Expected</strong> with <strong>Actual</strong>{' '}
-          and look for a failed step. A page can return 200 and still show the wrong greeting.
+          Each version 1 summary can be up to 64 KiB. Both stay in this tab. Only the repeated
+          checks have new results. Use the earlier run to retest any other failures.
         </p>
         <details>
           <summary>What does the verdict mean?</summary>
@@ -366,18 +383,38 @@ export default function Docs() {
         </p>
         <Code label="Terminal 3 — Fixed greeting" text="node fixtures/browser/serve.mjs clean" />
         <p>
-          In terminal 2, use the original greeting plan’s SHA-256 and replace <code>RUN_ID</code>{' '}
-          with the failed run’s ID. If you changed the plan, preview it again and start a new test.
+          In terminal 2, replace <code>RUN_ID</code> with the failed run’s ID. Leave the original
+          plan unchanged. If the expectation changed, review a new plan and start a full test.
         </p>
         <Code
-          label="Terminal 2 — Retest the failed check"
-          text={cli + ' retest ' + greeting + ' --run RUN_ID --only greeting'}
+          label="Terminal 2 — Review the greeting retest"
+          text={
+            cli +
+            ' connect ' +
+            planArgs('browser') +
+            ' --target ' +
+            browser.target +
+            ' --browser chrome --run RUN_ID --only greeting'
+          }
         />
         <p>
-          Expect <strong>PASSED CHECKED SCOPE</strong>. Open{' '}
-          <code>.brewqa/runs/NEW_RUN_ID/summary.json</code> using the new ID. The retest links back
-          to the failure. Stop the example in terminal 3 with Ctrl+C.
+          Open the private link on this computer. Check the earlier run ID and the three greeting
+          steps. If you agree, allow the visit and Chrome, choose{' '}
+          <strong>Save a local report</strong>, then <strong>Approve and run</strong>. Compare the
+          new summary with the failed run. The greeting should now pass. Stop the example with
+          Ctrl+C in terminal 3.
         </p>
+        <details>
+          <summary>Retest entirely in the terminal</summary>
+          <p>
+            Use this alternative with the original, reviewed fingerprint and run ID. Check the
+            requested access before you run it.
+          </p>
+          <Code
+            label="Terminal 2 — Retest the failed check"
+            text={cli + ' retest ' + greeting + ' --run RUN_ID --only greeting'}
+          />
+        </details>
         <p>
           For a longer example, the{' '}
           <a href={source + 'engine/README.md#test-a-two-page-journey'}>
@@ -432,8 +469,8 @@ export default function Docs() {
             text={cli + ' retest ' + order + ' --run RUN_ID --only customize'}
           />
           <p>
-            Open the new <code>summary.json</code> in the{' '}
-            <Link href="/reports">report&nbsp;viewer</Link>. Look for{' '}
+            In the <Link href="/reports">report&nbsp;viewer</Link>, open the failed summary, choose{' '}
+            <strong>Compare a retest</strong> and open the new summary. Look for{' '}
             <strong>4 of 4 confirmed</strong>. Stop the shop with Ctrl+C.
           </p>
         </details>

@@ -92,6 +92,8 @@ The [project tests](../projects/run.mjs) go one step further. They deliberately 
 
 For a saved run, [retesting](../engine/internal/plan/retest.go) repeats the chosen checks and their prerequisites. It needs the same approved plan. The old report remains available for comparison. The [report reader](../apps/web/app/reports/summary.ts) checks for damaged files but cannot prove who created them.
 
+To follow a fix, open the [coffee example](../apps/web/app/reports/coffee.json). The [comparison](../apps/web/app/reports/retest.ts) matches the earlier ID to `retestOf` and checks the recorded expectations. For example, three confirmed messages can become four, but the steps that expect them must stay the same. The [guidance](../apps/web/app/reports/guidance.tsx) keeps earlier problems visible when the new run did not repeat them. The [private review](testing/project-connection.md#retest-a-saved-check) gets its instructions from the local plan.
+
 ## How can a page open and still fail?
 
 The [coffee order](testing/rendered-workflows.md) checks the menu, the initial drink, the new blend and the milk choice. The [workflow code](../engine/internal/browser/workflow.go) records those four step numbers. The [browser](../engine/internal/browser/actions.go) checks for the chosen error panel before accepting the text. At the broken shop, the drink name still matches. The warning stops the visit at step 7. The [report reader](../apps/web/app/reports/summary.ts) checks that only the first three results counted.

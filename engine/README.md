@@ -174,6 +174,14 @@ Use `brewqa draft --root DIR --target ORIGIN` to print a proposed plan for disco
 
 ## Save a run and retest a fix
 
+For a running local page or browser example, use a [private retest review](../docs/testing/project-connection.md#retest-a-saved-check). From `engine`, replace `RUN_ID` with a saved two-page run ID. The review includes `home` because the selected `missing-page` check needs it. Choose **Save a local report** to compare results.
+
+```sh
+./bin/brewqa connect --root .. --plan packages/contracts/examples/espresso-dependencies.v1.json --target http://127.0.0.1:3000 --run RUN_ID --only missing-page
+```
+
+Supply `--run` once and at least one `--only`. Keep the original browser for a browser plan. The private page lists the checks in execution order. The runner rechecks the earlier summary, selected IDs and original expectations after approval. A changed plan needs a new full run.
+
 Both `test` and `retest` print results without saving by default. Add `--save` to authorize local evidence under the supplied root. Use the same reviewed example and authorized server as above.
 
 ```sh

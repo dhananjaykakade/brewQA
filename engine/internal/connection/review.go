@@ -24,6 +24,9 @@ type permission struct {
 // the browser can never substitute a folder, target, browser or plan.
 type page struct {
 	Root, File, Target, PlanID, Hash string
+	RetestOf                         string
+	Selected                         []string
+	Total                            int
 	Tasks                            []plan.Task
 	Permissions                      []permission
 }
@@ -45,6 +48,7 @@ func Review(ctx context.Context, terminal io.Writer, req plan.Request, review pl
 	}
 	return plan.Request{
 		Root: req.Root, File: req.File, Target: req.Target, Browser: req.Browser, Version: req.Version,
+		RetestOf: req.RetestOf, Only: req.Only,
 		Approved: review.Hash, Profile: review.Plan.Profile, Save: choices.Has("save"),
 		Permissions: plan.Permissions{Submit: choices.Has("submit"), Screenshots: choices.Has("capture")},
 	}, nil
@@ -56,9 +60,12 @@ func preview(req plan.Request, review plan.Review) (page, error) {
 	if req.Target != review.Plan.Target {
 		return page{}, errors.New("APPROVAL_MISMATCH")
 	}
-	p := page{Root: req.Root, File: req.File, Target: req.Target, PlanID: review.Plan.ID, Hash: review.Hash}
-	tasks := make(map[string]plan.Task, len(review.Order))
-	var needsBrowser, submit, capture bool
+	p := page{
+		Root: req.Root, File: req.File, Target: req.Target, PlanID: review.Plan.ID, Hash: review.Hash,
+		RetestOf: req.RetestOf, Selected: req.Only, Total: len(review.Plan.Tasks),
+	}
+	tasks := make(map[string]plan.Task, p.Total)
+	var hasBrowser bool
 	for _, task := range review.Plan.Tasks {
 		switch task.Kind {
 		case "http":
@@ -66,19 +73,24 @@ func preview(req plan.Request, review plan.Review) (page, error) {
 			if len(task.Choices) != 0 {
 				return page{}, errors.New("CONNECTION_SCOPE_DENIED")
 			}
-			needsBrowser = true
-			submit = submit || browser.Submits(task.Steps)
-			capture = capture || task.Visual != nil
+			hasBrowser = true
 		default:
 			return page{}, errors.New("CONNECTION_SCOPE_DENIED")
 		}
 		tasks[task.ID] = task
 	}
-	if needsBrowser && !browser.Supported(req.Browser) || !needsBrowser && req.Browser != "" {
+	if hasBrowser && !browser.Supported(req.Browser) || !hasBrowser && req.Browser != "" {
 		return page{}, errors.New("PROFILE_SCOPE_MISMATCH")
 	}
+	// Ask only for access needed by the displayed selection and its
+	// prerequisites. For example, an omitted screenshot needs no grant.
+	var needsBrowser, submit, capture bool
 	for _, id := range review.Order {
-		p.Tasks = append(p.Tasks, tasks[id])
+		task := tasks[id]
+		p.Tasks = append(p.Tasks, task)
+		needsBrowser = needsBrowser || task.Kind == "browser"
+		submit = submit || browser.Submits(task.Steps)
+		capture = capture || task.Visual != nil
 	}
 	p.Permissions = append(p.Permissions, permission{
 		Key: "visit", Label: "Visit the listed pages", Detail: "Only use a test app you control. Even opening a page can change data.",
